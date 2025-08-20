@@ -54,6 +54,17 @@
 /** @brief Pin function selector: SCI channel 11 */
 #define RX_PSEL_SCI_11       0xD
 
+/** @brief Pin function selector: clock output */
+#define RX_PSEL_CLKOUT            0x1F
+/** @brief Pin function selector: Ethernet RMAC, GMII/MII interface */
+#define RX_PSEL_ETH_RMAC_GMII_MII 0x20
+/** @brief Pin function selector: Ethernet RMAC, RMII interface */
+#define RX_PSEL_ETH_RMAC_RMII     0x21
+/** @brief Pin function selector: Ethernet RMAC, RGMII interface */
+#define RX_PSEL_ETH_RMAC_RGMII    0x22
+/** @brief Pin function selector: USB high-speed */
+#define RX_PSEL_USBHS             0x14
+
 /** @brief Pin function selector bit position */
 #define RX_PSEL_POS  9
 /** @brief Pin function selector mask */
