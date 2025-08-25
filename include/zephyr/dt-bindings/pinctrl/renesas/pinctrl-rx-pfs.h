@@ -62,6 +62,8 @@
 #define RX_PSEL_ETH_RMAC_RMII     0x21
 /** @brief Pin function selector: Ethernet RMAC, RGMII interface */
 #define RX_PSEL_ETH_RMAC_RGMII    0x22
+/** @brief Pin function selector: USB full-speed */
+#define RX_PSEL_USBFS             0x13
 /** @brief Pin function selector: USB high-speed */
 #define RX_PSEL_USBHS             0x14
 
