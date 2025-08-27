@@ -18,4 +18,10 @@ config INITIALIZATION_STACK_SIZE
 config BUILD_OUTPUT_HEX
 	default y
 
+config FPU
+	default y if CPU_HAS_FPU
+
+config DFPU
+	default y if CPU_HAS_FPU_DOUBLE_PRECISION
+
 endif # SOC_SERIES_RX74M
