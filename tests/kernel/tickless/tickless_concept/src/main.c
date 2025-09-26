@@ -12,24 +12,26 @@
 static K_THREAD_STACK_ARRAY_DEFINE(tstack, NUM_THREAD, STACK_SIZE);
 static struct k_thread tdata[NUM_THREAD];
 
-/* Sleep duration for the tickless / tickful cases, in milliseconds (the
- * unit kernel sleep APIs accept).
- */
-#define SLEEP_TICKLESS_MS  k_ticks_to_ms_floor64(k_ms_to_ticks_floor64(200))
-#define SLEEP_TICKFUL_MS   k_ticks_to_ms_floor64(k_ms_to_ticks_floor64(200) - 1)
+#define IDLE_THRESH k_ms_to_ticks_floor64(200)
 
-/* Slice is half of the sleep duration.  Defined in ms (kernel slicing
- * API takes ms) and ticks (measurements compare in ticks).
- */
-#define SLICE_SIZE_MS      (SLEEP_TICKLESS_MS / 2)
-#define SLICE_TICKS        k_ms_to_ticks_ceil32(SLICE_SIZE_MS)
+/*sleep duration tickless*/
+#define SLEEP_TICKLESS k_ticks_to_ms_floor64(IDLE_THRESH)
+
+/*sleep duration with tick*/
+#define SLEEP_TICKFUL k_ticks_to_ms_floor64(IDLE_THRESH - 1)
+
+/*slice size is set as half of the sleep duration*/
+#define SLICE_SIZE k_ticks_to_ms_floor64(IDLE_THRESH >> 1)
+
+/*maximum slice duration accepted by the test*/
+#define SLICE_SIZE_LIMIT k_ticks_to_ms_floor64((IDLE_THRESH >> 1) + 1)
 
 /*align to millisecond boundary*/
-#define ALIGN_MS_BOUNDARY()		       \
-	do {				       \
-		uint32_t t = k_uptime_get_32();   \
-		while (t == k_uptime_get_32()) \
-			Z_SPIN_DELAY(50);       \
+#define ALIGN_MS_BOUNDARY()                                                                        \
+	do {                                                                                       \
+		uint32_t t = k_uptime_get_32();                                                    \
+		while (t == k_uptime_get_32())                                                     \
+			Z_SPIN_DELAY(50);                                                          \
 	} while (0)
 
 K_SEM_DEFINE(sema, 0, NUM_THREAD);
@@ -47,28 +49,29 @@ static uint32_t ticks_delta(uint64_t *reftime)
 
 static void thread_tslice(void *p1, void *p2, void *p3)
 {
-	uint32_t tick_delta = ticks_delta(&elapsed_slice);
+	int64_t now = k_uptime_get();
+	volatile int64_t *p = &elapsed_slice;
+	int64_t old = *p;
+	int64_t delta = now - old;
+	*p = now;
 
-	TC_PRINT("elapsed slice %u ticks, expected ~%u\n",
-		 tick_delta, (uint32_t)SLICE_TICKS);
+	int64_t t = delta;
 
-	/* TESTPOINT: a measured slice falls on either the configured tick
-	 * boundary or the next one (kernel "+1" round-up).
-	 */
-	zassert_between_inclusive(tick_delta, SLICE_TICKS, SLICE_TICKS + 1,
-				  "elapsed %u ticks, expected ~%u",
-				  tick_delta, (uint32_t)SLICE_TICKS);
+	TC_PRINT("elapsed slice %" PRId64 ", expected: <%" PRId64 ", %" PRId64 ">\n", t, SLICE_SIZE,
+		 SLICE_SIZE_LIMIT);
 
-	/*keep the current thread busy for more than one slice*/
-	k_busy_wait(1000 * SLEEP_TICKLESS_MS);
+	zassert_true(t >= SLICE_SIZE);
+	zassert_true(t <= SLICE_SIZE_LIMIT);
+
+	k_busy_wait(1000 * SLEEP_TICKLESS);
 	k_sem_give(&sema);
 }
+
 /**
  * @defgroup  kernel_tickless_tests Tickless
  * @ingroup all_tests
  * @{
  */
-
 
 /**
  * @brief Verify system clock with and without tickless idle
@@ -113,10 +116,8 @@ ZTEST(tickless_concept, test_tickless_slice)
 
 	/*create delayed threads with equal preemptive priority*/
 	for (int i = 0; i < NUM_THREAD; i++) {
-		tid[i] = k_thread_create(&tdata[i], tstack[i], STACK_SIZE,
-					 thread_tslice, NULL, NULL, NULL,
-					 K_PRIO_PREEMPT(0), 0,
-					 K_MSEC(SLICE_SIZE_MS));
+		tid[i] = k_thread_create(&tdata[i], tstack[i], STACK_SIZE, thread_tslice, NULL,
+					 NULL, NULL, K_PRIO_PREEMPT(0), 0, K_MSEC(SLICE_SIZE));
 	}
 	ticks_delta(&elapsed_slice);
 	/*relinquish CPU and wait for each thread to complete*/
@@ -136,5 +137,4 @@ ZTEST(tickless_concept, test_tickless_slice)
  * @}
  */
 
-ZTEST_SUITE(tickless_concept, NULL, NULL,
-		ztest_simple_1cpu_before, ztest_simple_1cpu_after, NULL);
+ZTEST_SUITE(tickless_concept, NULL, NULL, ztest_simple_1cpu_before, ztest_simple_1cpu_after, NULL);
