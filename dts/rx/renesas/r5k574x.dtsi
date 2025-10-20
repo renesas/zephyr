@@ -342,6 +342,20 @@
 			ranges;
 			#address-cells = <1>;
 			#size-cells = <1>;
+
+			code_mram: mram@fff00000 {
+				compatible = "renesas,rx-nv-mram";
+				reg = <0xfff00000 DT_SIZE_M(1)>;
+				write-block-size = <1>;
+				erase-block-size = <32>;
+			};
+
+			data_mram: mram@86900000 {
+				compatible = "renesas,rx-nv-mram";
+				reg = <0x86900000 DT_SIZE_K(48)>;
+				write-block-size = <16>;
+				erase-block-size = <16>;
+			};
 		};
 
 		usbhs: usbhs@87451000 {
