@@ -66,6 +66,7 @@
 #define RX_PSEL_USBFS             0x13
 /** @brief Pin function selector: USB high-speed */
 #define RX_PSEL_USBHS             0x14
+#define RX_PSEL_CANFD             0x12
 
 /** @brief Pin function selector bit position */
 #define RX_PSEL_POS  9
