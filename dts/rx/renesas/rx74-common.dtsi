@@ -949,6 +949,13 @@
 				compatible = "renesas,rx-uart-sci-b";
 				status = "disabled";
 			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
 		};
 
 		sci1: sci1@87458100 {
@@ -956,10 +963,20 @@
 			reg = <0x87458100 0x100>;
 			channel = <1>;
 			clocks = <&sciclk MSTPB 30>;
+			interrupts-extended = <&icu 145 1>,
+					      <&group_irq_al0 3 1>;
+			interrupt-names = "txi", "tei";
 			status = "disabled";
 
 			uart {
 				compatible = "renesas,rx-uart-sci-b";
+				status = "disabled";
+			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
 				status = "disabled";
 			};
 		};
@@ -975,6 +992,13 @@
 				compatible = "renesas,rx-uart-sci-b";
 				status = "disabled";
 			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
 		};
 
 		sci3: sci3@87458300 {
@@ -986,6 +1010,13 @@
 
 			uart {
 				compatible = "renesas,rx-uart-sci-b";
+				status = "disabled";
+			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
 				status = "disabled";
 			};
 		};
@@ -1001,6 +1032,13 @@
 				compatible = "renesas,rx-uart-sci-b";
 				status = "disabled";
 			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
 		};
 
 		sci5: sci5@87458500 {
@@ -1012,6 +1050,13 @@
 
 			uart {
 				compatible = "renesas,rx-uart-sci-b";
+				status = "disabled";
+			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
 				status = "disabled";
 			};
 		};
@@ -1027,6 +1072,13 @@
 				compatible = "renesas,rx-uart-sci-b";
 				status = "disabled";
 			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
 		};
 
 		sci7: sci7@87458700 {
@@ -1038,6 +1090,13 @@
 
 			uart {
 				compatible = "renesas,rx-uart-sci-b";
+				status = "disabled";
+			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
 				status = "disabled";
 			};
 		};
@@ -1053,6 +1112,13 @@
 				compatible = "renesas,rx-uart-sci-b";
 				status = "disabled";
 			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
 		};
 
 		sci9: sci9@87458900 {
@@ -1064,6 +1130,13 @@
 
 			uart {
 				compatible = "renesas,rx-uart-sci-b";
+				status = "disabled";
+			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
 				status = "disabled";
 			};
 		};
@@ -1079,6 +1152,13 @@
 				compatible = "renesas,rx-uart-sci-b";
 				status = "disabled";
 			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
 		};
 
 		sci11: sci11@87458b00 {
@@ -1090,6 +1170,13 @@
 
 			uart {
 				compatible = "renesas,rx-uart-sci-b";
+				status = "disabled";
+			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
 				status = "disabled";
 			};
 		};
@@ -1106,6 +1193,13 @@
 
 			uart {
 				compatible = "renesas,rx-uart-sci-b";
+				status = "disabled";
+			};
+
+			i2c {
+				compatible = "renesas,rx-i2c-sci-b";
+				#address-cells = <1>;
+				#size-cells = <0>;
 				status = "disabled";
 			};
 		};
@@ -1491,6 +1585,39 @@
 			// 	status = "okay";
 			// };
 		};
+
+		// option_setting_anti_rollback_sec: option-setting-anti-rollback-sec@86f41d00 {
+		// 	compatible = "zephyr,memory-region";
+		// 	reg = <0x86f41d00 0x00000210>;
+		// 	zephyr,memory-region = "OFS_ANTI_ROLLBACK_SEC";
+		// 	#address-cells = <1>;
+		// 	#size-cells = <0>;
+		// 	status = "okay";
+
+		// 	option_setting_arcs: option-setting-arcs@86f41d00 {
+		// 		compatible = "zephyr,memory-region";
+		// 		reg = <0x86f41d00 0x80>;
+		// 		status = "okay";
+		// 	};
+
+		// 	option_setting_arcnsn: option-setting-arcnsn@86f41e00 {
+		// 		compatible = "zephyr,memory-region";
+		// 		reg = <0x86f41e00 0x80>;
+		// 		status = "okay";
+		// 	};
+
+		// 	option_setting_arcns: option-setting-arcns0@86f41e00 {
+		// 		compatible = "zephyr,memory-region";
+		// 		reg = <0x86f41e00 0x80>;
+		// 		status = "okay";
+		// 	};
+
+		// 	option_setting_arcoembl: option-setting-arcoembl@86f41f00 {
+		// 		compatible = "zephyr,memory-region";
+		// 		reg = <0x86f41f00 0x8>;
+		// 		status = "okay";
+		// 	};
+		// };
 
 		group_irq_il0: grp_intc@87006550 {
 			compatible = "renesas,rx-grp-intc-fsp";
