@@ -10,5 +10,6 @@ toolchain:
 supported:
   - gpio
   - uart
+  - i2c
 ram: 1664
 flash: 1024
