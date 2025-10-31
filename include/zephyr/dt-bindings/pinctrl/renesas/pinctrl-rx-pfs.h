@@ -27,6 +27,26 @@
 
 /** @brief Pin function selector: high impedance, JTAG/SWD */
 #define RX_PSEL_HIZ_JTAG_SWD 0x0
+/** @brief Pin function selector: RTCIC */
+#define RX_PSEL_RTCIC             0x00
+/** @brief Pin function selector: GPT0 */
+#define RX_PSEL_GPT0              0x01
+/** @brief Pin function selector: GPT1 */
+#define RX_PSEL_GPT1              0x02
+/** @brief Pin function selector: GPT2 */
+#define RX_PSEL_GPT2              0x03
+/** @brief Pin function selector: GPT3 */
+#define RX_PSEL_GPT3              0x04
+/** @brief Pin function selector: TMR */
+#define RX_PSEL_TMR               0x05
+/** @brief Pin function selector: RTC */
+#define RX_PSEL_RTC               0x06
+/** @brief Pin function selector: CAC */
+#define RX_PSEL_CAC               0x07
+/** @brief Pin function selector: POEG */
+#define RX_PSEL_POEG              0x08
+/** @brief Pin function selector: ADC */
+#define RX_PSEL_ADC               0x09
 /** @brief Pin function selector: SCI channel 0 */
 #define RX_PSEL_SCI_0        0xA
 /** @brief Pin function selector: SCI channel 2 */
@@ -53,7 +73,62 @@
 #define RX_PSEL_SCI_9        0xD
 /** @brief Pin function selector: SCI channel 11 */
 #define RX_PSEL_SCI_11       0xD
-
+/** @brief Pin function selector: SCI channel 1 CTS/DE */
+#define RX_PSEL_SCI_1_CTS_DE      0x0E
+/** @brief Pin function selector: SCI channel 3 CTS/DE */
+#define RX_PSEL_SCI_3_CTS_DE      0x0E
+/** @brief Pin function selector: SCI channel 5 CTS/DE */
+#define RX_PSEL_SCI_5_CTS_DE      0x0E
+/** @brief Pin function selector: SCI channel 7 CTS/DE */
+#define RX_PSEL_SCI_7_CTS_DE      0x0E
+/** @brief Pin function selector: SCI channel 9 CTS/DE */
+#define RX_PSEL_SCI_9_CTS_DE      0x0E
+/** @brief Pin function selector: SCI channel 11 CTS/DE */
+#define RX_PSEL_SCI_11_CTS_DE     0x0E
+/** @brief Pin function selector: SCI channel 1 HBS */
+#define RX_PSEL_SCI_1_HBS         0x0F
+/** @brief Pin function selector: SCI channel 3 HBS */
+#define RX_PSEL_SCI_3_HBS         0x0F
+/** @brief Pin function selector: SCI channel 5 HBS */
+#define RX_PSEL_SCI_5_HBS         0x0F
+/** @brief Pin function selector: SCI channel 7 HBS */
+#define RX_PSEL_SCI_7_HBS         0x0F
+/** @brief Pin function selector: SCI channel 9 HBS */
+#define RX_PSEL_SCI_9_HBS         0x0F
+/** @brief Pin function selector: SCI channel 11 HBS */
+#define RX_PSEL_SCI_11_HBS        0x0F
+/** @brief Pin function selector: SPI */
+#define RX_PSEL_SPI               0x10
+/** @brief Pin function selector: I3C */
+#define RX_PSEL_I3C               0x11
+/** @brief Pin function selector: CAN FD */
+#define RX_PSEL_CANFD             0x12
+/** @brief Pin function selector: USB full-speed */
+#define RX_PSEL_USBFS             0x13
+/** @brief Pin function selector: USB high-speed */
+#define RX_PSEL_USBHS             0x14
+/** @brief Pin function selector: DSMIF */
+#define RX_PSEL_DSMIF	          0x15
+/** @brief Pin function selector: PDMIF */
+#define RX_PSEL_PDMIF             0x16
+/** @brief Pin function selector: SSIE */
+#define RX_PSEL_SSIE              0x17
+/** @brief Pin function selector: PCIF */
+#define RX_PSEL_PCIF              0x18
+/** @brief Pin function selector: SDHI */
+#define RX_PSEL_SDHI              0x19
+/** @brief Pin function selector: XSPI channel 0, group 1A */
+#define RX_PSEL_XSPI0_1A          0x1A
+/** @brief Pin function selector: XSPI channel 0, group 1B */
+#define RX_PSEL_XSPI0_1B          0x1B
+/** @brief Pin function selector: XSPI channel 1, group 1A */
+#define RX_PSEL_XSPI1_1A          0x1C
+/** @brief Pin function selector: XSPI channel 1, group 1B */
+#define RX_PSEL_XSPI1_1B          0x1D
+/** @brief Pin function selector: PDC */
+#define RX_PSEL_PDC               0x1C
+/** @brief Pin function selector: CMTW */
+#define RX_PSEL_CMTW              0x1D
 /** @brief Pin function selector: clock output */
 #define RX_PSEL_CLKOUT            0x1F
 /** @brief Pin function selector: Ethernet RMAC, GMII/MII interface */
@@ -62,11 +137,18 @@
 #define RX_PSEL_ETH_RMAC_RMII     0x21
 /** @brief Pin function selector: Ethernet RMAC, RGMII interface */
 #define RX_PSEL_ETH_RMAC_RGMII    0x22
-/** @brief Pin function selector: USB full-speed */
-#define RX_PSEL_USBFS             0x13
-/** @brief Pin function selector: USB high-speed */
-#define RX_PSEL_USBHS             0x14
-#define RX_PSEL_CANFD             0x12
+/** @brief Pin function selector: Ethernet PTP */
+#define RX_PSEL_ETH_PTP           0x23
+/** @brief Pin function selector: Ethernet ESC channel 0 */
+#define RX_PSEL_ETH_ESC0          0x24
+/** @brief Pin function selector: Ethernet ESC channel 1 */
+#define RX_PSEL_ETH_ESC1          0x25
+/** @brief Pin function selector: external bus SDRAM, group 0 */
+#define RX_PSEL_EXBUS_SDRAM_0     0x3D
+/** @brief Pin function selector: external bus SDRAM, group 1 */
+#define RX_PSEL_EXBUS_SDRAM_1     0x3E
+/** @brief Pin function selector: PIO */
+#define RX_PSEL_PIO               0x40
 
 /** @brief Pin function selector bit position */
 #define RX_PSEL_POS  9
