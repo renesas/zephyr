@@ -11,5 +11,7 @@ supported:
   - gpio
   - uart
   - i2c
+  - can
+  - spi
 ram: 1664
 flash: 1024
