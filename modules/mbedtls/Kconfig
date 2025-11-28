@@ -36,8 +36,8 @@ menuconfig MBEDTLS
 if MBEDTLS
 
 choice MBEDTLS_IMPLEMENTATION
-	prompt "Mbed TLS implementation"
-	default MBEDTLS_BUILTIN
+	prompt "Select implementation"
+	default MBEDTLS_ALT
 
 config MBEDTLS_BUILTIN
 	bool "Zephyr in-tree Mbed TLS version"
