@@ -20,6 +20,11 @@ else()
   list(APPEND TOOLCHAIN_LD_FLAGS -nofpu)
 endif()
 
+if(CONFIG_SOC_FLASH_RENESAS_RX_MRAM)
+  list(APPEND TOOLCHAIN_C_FLAGS  -mjsr)
+  list(APPEND TOOLCHAIN_LD_FLAGS -mjsr)
+endif()
+
 if(CONFIG_CPU_RXV1)
   list(APPEND TOOLCHAIN_C_FLAGS -misa=v1)
   list(APPEND TOOLCHAIN_LD_FLAGS -misa=v1)
