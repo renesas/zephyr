@@ -24,7 +24,7 @@ manifest:
     - name: babblesim
       url-base: https://github.com/BabbleSim
     - name: renesas
-      url-base: https://gitlab.global.renesas.com/ra-zephyr-bsp-dev
+      url-base: https://github.com/renesas
 
   group-filter: [-babblesim, -optional, -testing]
 
@@ -237,7 +237,7 @@ manifest:
         - hal
     - name: hal_renesas
       path: modules/hal/renesas
-      revision: develop-official-rx74m
+      revision: 05349da9b2a70fa3275833f17cbdc6f9f465df03
       groups:
         - hal
     - name: hal_rpi_pico
@@ -326,13 +326,22 @@ manifest:
     - name: lvgl
       revision: c9ffd4692de246eb911c7ba49b78a331b2c63c74
       path: modules/lib/gui/lvgl
+    - name: psa-crypto-driver
+      remote: renesas
+      repo-path: psa-crypto-driver
+      revision: fsp-rx.0.10.0+mbedtls-3.6.2+renesas.3
+      path: modules/crypto/psa-crypto-driver
+      groups:
+        - crypto
     - name: mbedtls
       revision: c43f34b93797e81fd0257c30004dcd0ae332ae51
       path: modules/crypto/mbedtls
       groups:
         - crypto
     - name: mcuboot
-      revision: 725d63c9d5bc1bb572d802e7a768daf504186daf
+      remote: renesas
+      repo-path: mcuboot
+      revision: support_mcuboot_rx_alpha5
       path: bootloader/mcuboot
       groups:
         - bootloader
