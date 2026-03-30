@@ -234,8 +234,9 @@ manifest:
       groups:
         - hal
     - name: hal_renesas
+      url: https://github.com/renesas/hal_renesas.git
+      revision: wip_rh850
       path: modules/hal/renesas
-      revision: 445939f67cd06271db07efe1daa3fff8135e161c
       groups:
         - hal
     - name: hal_rpi_pico
