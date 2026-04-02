@@ -60,7 +60,7 @@ The key features of the RH850/U2B are as follows:
 
 Hardware
 ********
-Detailed hardware features for the RH850/U2B MCU group can be found at `RH850/U2B Group User's Manual Hardware`_
+Detailed hardware features for the RH850/U2B MCU group can be found at `RH850 U2B Group User Manual Hardware`_
 
 .. figure:: rh850u2b_468pin_block_diagram.webp
 	:width: 442px
@@ -69,7 +69,7 @@ Detailed hardware features for the RH850/U2B MCU group can be found at `RH850/U2
 
 	RH850/U2B Block diagram (Credit: Renesas Electronics Corporation)
 
-Detailed hardware features for the RH850/U2B MCU can be found at `RH850/U2B 468pin User's Manual Piggy Board`_
+Detailed hardware features for the RH850/U2B MCU can be found at `RH850 U2B 468pin User Manual Piggy Board`_
 
 Supported Features
 ==================
@@ -82,9 +82,30 @@ Programming and Debugging
 .. zephyr:board-supported-runners::
 
 Applications for the ``pb_rh850u2b_468pin`` board target configuration can be
-built, flashed, and debugged in the usual way. See
-:ref:`build_an_application` and :ref:`application_run` for more details on
+built, flashed, and debugged in the usual way. There are many supported soc in
+``pb_rh850u2b_468pin`` board such as ``r7f70254xafabg-c`` and ``r7f70254xfabg-c``.
+See :ref:`build_an_application` and :ref:`application_run` for more details on
 building and running.
+
+**Note:** Currently, the pb_rh850u2b_468pin is built and programmed using the IAR for RH850 toolchain.
+Please follow the steps below to program it onto the board:
+
+  1. Download and install IAR toolchain:
+     https://www.iar.com/embedded-development-tools/free-trials
+
+  2. Set env variable:
+
+   .. code-block:: console
+
+      export ZEPHYR_TOOLCHAIN_VARIANT=iar
+      export IAR_TOOLCHAIN_PATH=<Path/to/your/toolchain>/rh850
+
+  3. Build the Blinky Sample for pb_rh850u2b_468pin
+
+   .. code-block:: console
+
+      cd ~/zephyrproject/zephyr
+      west build -p always -b pb_rh850u2b_468pin/@socname samples/basic/blinky
 
 Flashing
 ========
@@ -101,11 +122,13 @@ To flash a program to the board:
 1. Connect to E2 emulator via 46-pin Aurora debug connector to host PC
 
 2. Make sure 46-pin Aurora debug connector is in default configuration as
-described in `RH850/U2468pin User's Manual Piggy Board`_
+described in `RH850 U2B 468pin User Manual Piggy Board`_
 
-3. Using IAR Embedded Workbench for Renesas RH850 IDE to load external executable file.
+3. Execute west command
 
-	.. code-block:: console
+   .. code-block:: console
+
+      west flash -- --tool-opt="-auth id FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF -osc 20“
 
 Debugging
 =========
@@ -115,7 +138,7 @@ You can use IAR Embedded Workbench for Renesas RH850 (`IAR Embedded Workbench Do
 Once downloaded and installed, open IarIdePm and configure the debug project
 like so:
 
-* Target Device: RH850 - R7F70255x
+* Target Device: RH850 - R7F70254x
 * Driver: E2
 * Power Supply: 5V
 * Program File: <path/to/your/build/zephyr.elf>
@@ -129,15 +152,15 @@ References
 - `RH850 U2B MCU group Website`_
 
 .. _RH850 U2B Website:
-   https://www.renesas.com/en/design-resources/boards-kits/y-rh850-u2b-468pin-pb-t1-v1
-
-.. _RH850 U2B MCU group Website:
    https://www.renesas.com/en/products/rh850-u2b
 
-.. _RH850/U2B Group User's Manual Hardware:
+.. _RH850 U2B MCU group Website:
+   https://www.renesas.com/en/document/dst/rh850u2b-datasheet-rev-100
+
+.. _RH850 U2B Group User Manual Hardware:
    https://www.renesas.com/en/document/mah/rh850u2b-hardware-users-manual-rev-120-r01uh0923ej0120?r=1539266
 
-.. _RH850/U2B 468pin User's Manual Piggy Board:
+.. _RH850 U2B 468pin User Manual Piggy Board:
    https://www.renesas.com/en/design-resources/boards-kits/y-rh850-u2b-468pin-pb-t1-v1
 
 .. _IAR Embedded Workbench Download:
