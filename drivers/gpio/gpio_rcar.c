@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2020-2023 IoT.bzh
+ * Copyright (c) 2026 Renesas Electronics Corporation
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -33,6 +34,9 @@ struct gpio_rcar_cfg {
 	const struct device *clock_dev;
 	rcar_generic_clk_t mod_clk;
 	const struct pinctrl_dev_config *pcfg;
+#ifdef CONFIG_SOC_SERIES_RCAR_GEN5
+	int channel;
+#endif
 };
 
 struct gpio_rcar_data {
@@ -143,6 +147,13 @@ static void gpio_rcar_config_general_input_output_mode(
 static int gpio_rcar_configure(const struct device *dev,
 			       gpio_pin_t pin, gpio_flags_t flags)
 {
+#ifdef CONFIG_SOC_SERIES_RCAR_GEN5
+	pinctrl_soc_pin_t pincfg = {0};
+
+	pincfg.pin = DEV_CFG(dev)->channel * 32 + pin;
+	pincfg.flags = 0;
+#endif
+
 	if ((flags & GPIO_OUTPUT) && (flags & GPIO_INPUT)) {
 		/* Pin cannot be configured as input and output */
 		return -ENOTSUP;
@@ -162,6 +173,9 @@ static int gpio_rcar_configure(const struct device *dev,
 		gpio_rcar_config_general_input_output_mode(dev, pin, false);
 	}
 
+#ifdef CONFIG_SOC_SERIES_RCAR_GEN5
+	return pinctrl_configure_pins(&pincfg, 1, PINCTRL_REG_NONE);
+#endif
 	return 0;
 }
 
@@ -307,6 +321,13 @@ static DEVICE_API(gpio, gpio_rcar_driver_api) = {
 	.manage_callback = gpio_rcar_manage_callback,
 };
 
+#ifdef CONFIG_SOC_SERIES_RCAR_GEN5
+#define RCAR_GPIO_CHANNEL_GET(n) \
+	.channel = DT_INST_PROP(n, channel),
+#else
+#define RCAR_GPIO_CHANNEL_GET(n)
+#endif
+
 /* Device Instantiation */
 #define GPIO_RCAR_INIT(n)					      \
 	PINCTRL_DT_INST_DEFINE(n);				      \
@@ -317,7 +338,8 @@ static DEVICE_API(gpio, gpio_rcar_driver_api) = {
 		.init_func = gpio_rcar_##n##_init,		      \
 		.clock_dev = DEVICE_DT_GET(DT_INST_CLOCKS_CTLR(n)),   \
 		.mod_clk = RCAR_DT_INST_CLOCKS_CELL_BY_IDX(n, 0),     \
-		.pcfg = PINCTRL_DT_INST_DEV_CONFIG_GET(n)	      \
+		.pcfg = PINCTRL_DT_INST_DEV_CONFIG_GET(n),	      \
+		RCAR_GPIO_CHANNEL_GET(n)			      \
 	};							      \
 	static struct gpio_rcar_data gpio_rcar_data_##n;	      \
 								      \
