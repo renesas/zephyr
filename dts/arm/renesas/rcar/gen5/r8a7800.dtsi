@@ -35,6 +35,16 @@
 			clocks = <&clkc CLKC_MOD R8A78000_MOD_PFC_PERE_GPIODM0>;
 		};
 
+		i2c5: i2c@c06e0000 {
+			interrupts = <GIC_SPI 577 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&clkc CLKC_MOD R8A78000_MOD_I2C5>;
+		};
+
+		i2c6: i2c@c06e8000 {
+			interrupts = <GIC_SPI 578 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&clkc CLKC_MOD R8A78000_MOD_I2C6>;
+		};
+
 		scif1: serial@c0704000 {
 			interrupts = <GIC_SPI 588 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
 			clocks = <&clkc CLKC_MOD R8A78000_MOD_SCIF1>,
