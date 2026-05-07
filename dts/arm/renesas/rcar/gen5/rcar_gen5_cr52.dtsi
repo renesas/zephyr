@@ -10,7 +10,6 @@
 #include <zephyr/dt-bindings/interrupt-controller/arm-gic.h>
 #include <zephyr/dt-bindings/gpio/gpio.h>
 #include <zephyr/dt-bindings/i2c/i2c.h>
-#include <dt-bindings/clock/renesas_cpg_mssr.h>
 
 / {
 	cpus {
