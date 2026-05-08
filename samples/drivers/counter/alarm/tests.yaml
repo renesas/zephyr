@@ -67,6 +67,14 @@ tests:
       - mec172xevb_assy6906
       - mec15xxevb_assy6853
       - mec_assy6941/mec1753_qsz
+      - pb_rh850u2a_516pin/r7f702300aebbc-c
+      - pb_rh850u2a_516pin/r7f702300bebbc-c
+      - pb_rh850u2a_516pin/r7f702300ebbg-c
+      - pb_rh850u2b_292pin_r7f70254xafabb-c
+      - pb_rh850u2b_468pin_r7f70254xafabg-c
+      - pb_rh850u2b_468pin_r7f70254xfabg-c
+      - pb_rh850u2c_292pin_r7f702600afabb-c
+      - pb_rh850u2c_292pin_r7f702600fabb-c
     integration_platforms:
       - nucleo_f746zg
   sample.drivers.counter.alarm.stm32_rtc:
