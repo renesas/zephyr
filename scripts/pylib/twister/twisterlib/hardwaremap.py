@@ -110,6 +110,8 @@ class HardwareMap:
         'NXP Semiconductors',
         'Microchip Technology Inc.',
         'Microchip Technology Incorporated',
+        'Renesas',
+        'Renesas Electronics',
         'FTDI',
         'Digilent',
         'Microsoft',
@@ -142,8 +144,16 @@ class HardwareMap:
             'MPLAB* SNAP ICD',
             'MPLAB* ICD 5',
             'MPLAB* ICE',
+        ],
+        'rfp': [
+            '^RFP',
+            'RFP',
+            '^Renesas.*RFP',
+            'Renesas Flash Programmer'
         ]
     }
+
+    serial_not_required_runners = {'rfp'}
 
     def __init__(self, options: argparse.Namespace):
         self.duts: list[DUT] = []
@@ -276,7 +286,10 @@ class HardwareMap:
             product = dut.get('product')
             fixtures = dut.get('fixtures', [])
             run_with_fixture_only = dut.get('run_with_fixture_only', False)
-            connected = dut.get('connected') and ((serial or serial_pty) is not None)
+            connected = dut.get('connected') and (
+                (serial or serial_pty) is not None
+                or runner in self.serial_not_required_runners
+            )
             west_flash_cmd = dut.get('west_flash_cmd', "")
             if not connected:
                 continue
