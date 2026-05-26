@@ -143,6 +143,7 @@ enum net_verdict eth_bridge_input_process(struct net_if *iface, struct net_pkt *
 {
 	struct ethernet_context *ctx = net_if_l2_data(iface);
 	struct net_if *bridge = net_eth_get_bridge(ctx);
+	struct eth_bridge_iface_context *br_ctx = net_if_get_device(bridge)->data;
 	struct net_eth_addr *dst_addr = (struct net_eth_addr *)(net_pkt_lladdr_dst(pkt)->addr);
 	struct net_linkaddr *bridge_lladdr = net_if_get_link_addr(bridge);
 	struct net_eth_addr *bridge_addr;
@@ -163,10 +164,8 @@ enum net_verdict eth_bridge_input_process(struct net_if *iface, struct net_pkt *
 
 	/* Lookup FDB table to forward */
 #if defined(CONFIG_NET_ETHERNET_BRIDGE_FDB)
-	if (eth_bridge_fdb_forward(bridge, iface, pkt)) {
-		LOG_DBG("FDB handled forwarding pkt %p from iface %p to bridge %p",
-			pkt, iface, bridge);
-			return NET_DROP;
+	if (!br_ctx->hw_offload && eth_bridge_fdb_forward(bridge, iface, pkt)) {
+		return NET_DROP;
 	}
 #endif
 
@@ -176,13 +175,8 @@ enum net_verdict eth_bridge_input_process(struct net_if *iface, struct net_pkt *
 	}
 
 	if (net_eth_is_addr_broadcast(dst_addr) || net_eth_is_addr_multicast(dst_addr)) {
-		/* Handle broadcast and multicast */
-
-		/* Forward broadcast/multicast packets */
-		if (eth_bridge_forward(bridge, iface, pkt) < 0) {
-			LOG_ERR("Failed to forward broadcast/multicast pkt %p from iface %p to "
-				"bridge %p",
-				pkt, iface, bridge);
+		if (!br_ctx->hw_offload && eth_bridge_forward(bridge, iface, pkt) != 0) {
+			return NET_DROP;
 		}
 
 		/* Check if the packet should also be handled locally */
@@ -200,21 +194,14 @@ enum net_verdict eth_bridge_input_process(struct net_if *iface, struct net_pkt *
 			NET_DBG("DROP: unicast to bridge address");
 			return NET_DROP;
 		}
-	} else {
-		/* Packet not meant for us, but forward it to other interfaces */
-		eth_bridge_forward(bridge, iface, pkt);
-		/* Always drop forwarded pkt for original iface */
-		NET_DBG("DROP: unicast to other address");
-		return NET_DROP;
+		return NET_OK;
 	}
 
-	/* If the verdict is NET_CONTINUE, then the packet should be passed down the stack for
-	 * further processing and we must override the destination iface to be the bridge iface.
-	 */
-	if (verdict == NET_CONTINUE) {
-		LOG_DBG("Processing pkt %p locally on bridge %p from iface %p", pkt, bridge, iface);
-		*dst_iface = bridge;
+	if (!br_ctx->hw_offload) {
+		/* Forward others */
+		(void)eth_bridge_forward(bridge, iface, pkt);
 	}
 
-	return verdict;
+	/* Drop forwarded pkt for original iface */
+	return NET_DROP;
 }
