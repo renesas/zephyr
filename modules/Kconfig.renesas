@@ -565,3 +565,17 @@ config USE_RX_FSP_SCI_B_UART
 	  Enable RX FSP SCI-B UART driver
 
 endif # HAS_RENESAS_RX_FSP
+
+config HAS_RENESAS_RCARSOC_DRV
+	bool
+	help
+	  Enable Renesas RCar Hal Driver support
+
+if HAS_RENESAS_RCARSOC_DRV
+
+config USE_RCARSOC_DRV_DMAC
+	bool
+	help
+	  Enable RCAR hal DMAC driver
+
+endif # HAS_RENESAS_RCARSOC_DRV
