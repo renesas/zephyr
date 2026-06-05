@@ -709,5 +709,13 @@
 				phy-mode = "sgmii";
 			};
 		};
+
+		tsnes0: ethernet@c9c60000 {
+			compatible = "renesas,rcarsoc-eth-tsnes";
+			reg = <0xc9c60000 0x4000>;
+			reg-names = "tsnes";
+			interrupt-parent = <&gic>;
+			status = "disabled";
+		};
 	};
 };
