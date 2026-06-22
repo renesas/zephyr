@@ -119,6 +119,9 @@ PRINT_TEMPLATE_NOKEEP = """
 
 SECTION_LOAD_MEMORY_SEQ = """
         __{mem}_{kind}_rom_start = LOADADDR(.{mem}_{kind}_reloc);
+#if defined(CONFIG_RX)
+        ___{mem}_{kind}_rom_start = __{mem}_{kind}_rom_start;
+#endif
 """
 
 LOAD_ADDRESS_LOCATION_FLASH = """
@@ -163,6 +166,10 @@ LINKER_SECTION_SEQ = """
         __{mem}_{kind}_reloc_end = .;
         __{mem}_{kind}_reloc_start = ADDR(.{mem}_{kind}_reloc);
         __{mem}_{kind}_reloc_size = __{mem}_{kind}_reloc_end - __{mem}_{kind}_reloc_start;
+#if defined(CONFIG_RX)
+        ___{mem}_{kind}_reloc_start = __{mem}_{kind}_reloc_start;
+        ___{mem}_{kind}_reloc_size = __{mem}_{kind}_reloc_size;
+#endif
 """
 
 LINKER_SECTION_SEQ_MPU = """
@@ -181,6 +188,10 @@ LINKER_SECTION_SEQ_MPU = """
                 __{mem}_{kind}_reloc_end = .;
 	}} {load_address}
         __{mem}_{kind}_reloc_size = __{mem}_{kind}_reloc_end - __{mem}_{kind}_reloc_start;
+#if defined(CONFIG_RX)
+        ___{mem}_{kind}_reloc_start = __{mem}_{kind}_reloc_start;
+        ___{mem}_{kind}_reloc_size = __{mem}_{kind}_reloc_size;
+#endif
 """
 
 SOURCE_CODE_INCLUDES = """
