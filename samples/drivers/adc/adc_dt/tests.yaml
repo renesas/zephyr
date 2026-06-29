@@ -68,6 +68,9 @@ tests:
       - raytac_an54lv_db_15/nrf54l15/cpuapp
       - frdm_mcxl255/mcxl255/cpu0
       - kit_psc3m6_eval/psc3m6ges3ahq1
+      - pb_rh850u2a_516pin/r7f702300bebbc-c
+      - pb_rh850u2a_516pin/r7f702300ebbg-c
+      - pb_rh850u2a_516pin/r7f702300aebbc-c
       - pb_rh850u2b_292pin/r7f70254xafabb-c
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
