@@ -52,3 +52,18 @@ tests:
     integration_platforms:
       - nrf51dk/nrf51822
     timeout: 30
+  drivers.clock.clock_control_rh850:
+    platform_allow:
+      # RH850 U2B10
+      - pb_rh850u2b_292pin/r7f70254xafabb-c
+      - pb_rh850u2b_468pin/r7f70254xafabg-c
+      - pb_rh850u2b_468pin/r7f70254xfabg-c
+      # RH850 U2C8
+      - pb_rh850u2c_292pin/r7f702600afabb-c
+      # RH850 U2A16
+      - pb_rh850u2a_516pin/r7f702300bebbc-c
+      - pb_rh850u2a_516pin/r7f702300ebbg-c
+      - pb_rh850u2a_516pin/r7f702300aebbc-c
+    extra_args:
+      - CONFIG_CLOCK_CONTROL=y
+      - CONFIG_CLOCK_CONTROL_RENESAS_RH850_CGC=y
