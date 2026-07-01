@@ -10,6 +10,7 @@
 #include <zephyr/ztest_error_hook.h>
 
 #include "common.h"
+#include <stdlib.h>
 
 /* Message queue with a deliberately wrong element size, see
  * test_add_rx_filter_msgq_wrong_msg_size().
@@ -697,6 +698,7 @@ static void add_remove_max_filters(bool ide)
 		.mask = id_mask,
 	};
 	int filter_id;
+	int *filter_ids;
 	int max;
 	int i;
 
@@ -711,7 +713,7 @@ static void add_remove_max_filters(bool ide)
 
 	zassert_true(max > 0, "failed to get max filters (err %d)", max);
 
-	int filter_ids[max];
+	filter_ids = malloc(sizeof(*filter_ids) * max);
 
 	for (i = 0; i < max; i++) {
 		filter.id++;
