@@ -13,9 +13,9 @@
 #include <zephyr/types.h>
 
 /* JEDEC Read identification */
-#define JESD216_CMD_READ_ID   SPI_NOR_CMD_RDID
-#define JESD216_OCMD_READ_ID  0x9F60
-#define JESD216_READ_ID_LEN   3
+#define JESD216_CMD_READ_ID  SPI_NOR_CMD_RDID
+#define JESD216_OCMD_READ_ID 0x9F60
+#define JESD216_READ_ID_LEN  3
 
 /* Following are structures and constants supporting the JEDEC Serial
  * Flash Discoverable Parameters standard, JESD216 and its successors,
@@ -23,18 +23,18 @@
  * https://www.jedec.org/standards-documents/docs/jesd216b
  */
 
-#define JESD216_CMD_READ_SFDP   0x5A
-#define JESD216_CMD_BURST_SFDP  0x5B
-#define JESD216_OCMD_READ_SFDP  0x5AA5
+#define JESD216_CMD_READ_SFDP  0x5A
+#define JESD216_CMD_BURST_SFDP 0x5B
+#define JESD216_OCMD_READ_SFDP 0x5AA5
 
 /* Layout of a JESD216 parameter header. */
 struct jesd216_param_header {
-	uint8_t id_lsb;		/* ID LSB */
-	uint8_t rev_minor;	/* Minor revision number */
-	uint8_t rev_major;	/* Major revision number */
-	uint8_t len_dw;		/* Length of table in 32-bit DWORDs */
-	uint8_t ptp[3];		/* Address of table in SFDP space (LSB@0) */
-	uint8_t id_msb;		/* ID MSB */
+	uint8_t id_lsb;    /* ID LSB */
+	uint8_t rev_minor; /* Minor revision number */
+	uint8_t rev_major; /* Major revision number */
+	uint8_t len_dw;    /* Length of table in 32-bit DWORDs */
+	uint8_t ptp[3];    /* Address of table in SFDP space (LSB@0) */
+	uint8_t id_msb;    /* ID MSB */
 } __packed;
 
 /* Get the number of bytes required for the parameter table. */
@@ -54,18 +54,16 @@ static inline uint16_t jesd216_param_id(const struct jesd216_param_header *hp)
  */
 static inline uint32_t jesd216_param_addr(const struct jesd216_param_header *hp)
 {
-	return ((hp->ptp[2] << 16)
-		| (hp->ptp[1] << 8)
-		| (hp->ptp[0] << 0));
+	return ((hp->ptp[2] << 16) | (hp->ptp[1] << 8) | (hp->ptp[0] << 0));
 }
 
 /* Layout of the Serial Flash Discoverable Parameters header. */
 struct jesd216_sfdp_header {
-	uint32_t magic;		/* "SFDP" in little endian */
-	uint8_t rev_minor;	/* Minor revision number */
-	uint8_t rev_major;	/* Major revision number */
-	uint8_t nph;		/* Number of parameter headers */
-	uint8_t access;		/* Access protocol */
+	uint32_t magic;                     /* "SFDP" in little endian */
+	uint8_t rev_minor;                  /* Minor revision number */
+	uint8_t rev_major;                  /* Major revision number */
+	uint8_t nph;                        /* Number of parameter headers */
+	uint8_t access;                     /* Access protocol */
 	struct jesd216_param_header phdr[]; /* Headers */
 } __packed;
 
@@ -88,19 +86,19 @@ struct jesd216_sfdp_header {
  */
 
 /* JESD216D-01 section 6.4: Basic Flash Parameter */
-#define JESD216_SFDP_PARAM_ID_BFP 0xFF00
+#define JESD216_SFDP_PARAM_ID_BFP              0xFF00
 /* JESD216D-01 section 6.5: Sector Map Parameter */
-#define JESD216_SFDP_PARAM_ID_SECTOR_MAP 0xFF81
+#define JESD216_SFDP_PARAM_ID_SECTOR_MAP       0xFF81
 /* JESD216D-01 section 6.6: 4-Byte Address Instruction Parameter */
-#define JESD216_SFDP_PARAM_ID_4B_ADDR_INSTR 0xFF84
+#define JESD216_SFDP_PARAM_ID_4B_ADDR_INSTR    0xFF84
 /* JESD216D-01 section 6.7: xSPI (Profile 1.0) Parameter */
 #define JESD216_SFDP_PARAM_ID_XSPI_PROFILE_1V0 0xFF05
 /* JESD216D-01 section 6.8: xSPI (Profile 2.0) Parameter */
 #define JESD216_SFDP_PARAM_ID_XSPI_PROFILE_2V0 0xFF06
 /* JESD216D-01 section 6.9: SCCR Map Parameter */
-#define JESD216_SFDP_PARAM_ID_SCCR_MAP 0xFF87
+#define JESD216_SFDP_PARAM_ID_SCCR_MAP         0xFF87
 /* JESD216D-01 section 6.13: Sequences Octal DDR Parameter */
-#define JESD216_SFDP_PARAM_ID_SEQ_OCTAL_DDR 0xFF0A
+#define JESD216_SFDP_PARAM_ID_SEQ_OCTAL_DDR    0xFF0A
 
 /* Macro to define the number of bytes required for the SFDP pheader
  * and @p nph parameter headers.
@@ -110,8 +108,8 @@ struct jesd216_sfdp_header {
  *
  * @return required buffer size in bytes.
  */
-#define JESD216_SFDP_SIZE(nph) (sizeof(struct jesd216_sfdp_header)	\
-				+ ((nph) * sizeof(struct jesd216_param_header)))
+#define JESD216_SFDP_SIZE(nph)                                                                     \
+	(sizeof(struct jesd216_sfdp_header) + ((nph) * sizeof(struct jesd216_param_header)))
 
 /** Extract the magic number from the SFDP structure in host byte order.
  *
@@ -155,20 +153,20 @@ struct jesd216_bfp {
  * See the JESD216 specification for the interpretation of these
  * bitfields.
  */
-#define JESD216_SFDP_BFP_DW1_DTRCLK_FLG BIT(19)
-#define JESD216_SFDP_BFP_DW1_ADDRBYTES_MASK (BIT(17) | BIT(18))
-#define JESD216_SFDP_BFP_DW1_ADDRBYTES_SHFT 17
-#define JESD216_SFDP_BFP_DW1_ADDRBYTES_VAL_3B 0
-#define JESD216_SFDP_BFP_DW1_ADDRBYTES_VAL_3B4B 1
-#define JESD216_SFDP_BFP_DW1_ADDRBYTES_VAL_4B 2
-#define JESD216_SFDP_BFP_DW1_4KERASEINSTR_SHFT 8
-#define JESD216_SFDP_BFP_DW1_4KERASEINSTR_MASK (0xFF << JESD216_SFDP_BFP_DW1_4KERASEINSTR_SHFT)
-#define JESD216_SFDP_BFP_DW1_WEISWVSR_FLG BIT(4)
-#define JESD216_SFDP_BFP_DW1_VSRBP_FLG BIT(3)
-#define JESD216_SFDP_BFP_DW1_WRTGRAN_FLG BIT(2)
-#define JESD216_SFDP_BFP_DW1_BSERSZ_SHFT 0
-#define JESD216_SFDP_BFP_DW1_BSERSZ_MASK (0x03 << JESD216_SFDP_BFP_DW1_BSERSZ_SHFT)
-#define JESD216_SFDP_BFP_DW1_BSERSZ_VAL_4KSUP 0x01
+#define JESD216_SFDP_BFP_DW1_DTRCLK_FLG          BIT(19)
+#define JESD216_SFDP_BFP_DW1_ADDRBYTES_MASK      (BIT(17) | BIT(18))
+#define JESD216_SFDP_BFP_DW1_ADDRBYTES_SHFT      17
+#define JESD216_SFDP_BFP_DW1_ADDRBYTES_VAL_3B    0
+#define JESD216_SFDP_BFP_DW1_ADDRBYTES_VAL_3B4B  1
+#define JESD216_SFDP_BFP_DW1_ADDRBYTES_VAL_4B    2
+#define JESD216_SFDP_BFP_DW1_4KERASEINSTR_SHFT   8
+#define JESD216_SFDP_BFP_DW1_4KERASEINSTR_MASK   (0xFF << JESD216_SFDP_BFP_DW1_4KERASEINSTR_SHFT)
+#define JESD216_SFDP_BFP_DW1_WEISWVSR_FLG        BIT(4)
+#define JESD216_SFDP_BFP_DW1_VSRBP_FLG           BIT(3)
+#define JESD216_SFDP_BFP_DW1_WRTGRAN_FLG         BIT(2)
+#define JESD216_SFDP_BFP_DW1_BSERSZ_SHFT         0
+#define JESD216_SFDP_BFP_DW1_BSERSZ_MASK         (0x03 << JESD216_SFDP_BFP_DW1_BSERSZ_SHFT)
+#define JESD216_SFDP_BFP_DW1_BSERSZ_VAL_4KSUP    0x01
 #define JESD216_SFDP_BFP_DW1_BSERSZ_VAL_4KNOTSUP 0x03
 
 #define JESD216_SFDP_BFP_DW12_SUSPRESSUP_FLG BIT(31)
@@ -205,8 +203,8 @@ struct jesd216_bfp {
 static inline uint8_t jesd216_bfp_addrbytes(const struct jesd216_bfp *hp)
 {
 	uint32_t dw1 = sys_le32_to_cpu(hp->dw1);
-	uint8_t addr_support = (dw1 & JESD216_SFDP_BFP_DW1_ADDRBYTES_MASK)
-		>> JESD216_SFDP_BFP_DW1_ADDRBYTES_SHFT;
+	uint8_t addr_support =
+		(dw1 & JESD216_SFDP_BFP_DW1_ADDRBYTES_MASK) >> JESD216_SFDP_BFP_DW1_ADDRBYTES_SHFT;
 
 	return addr_support;
 }
@@ -240,7 +238,7 @@ static inline uint64_t jesd216_bfp_density(const struct jesd216_bfp *hp)
  * about instruction support.
  */
 enum jesd216_mode_type {
-	JESD216_MODE_044,	/* implied instruction, execute in place */
+	JESD216_MODE_044, /* implied instruction, execute in place */
 	JESD216_MODE_088,
 	JESD216_MODE_111,
 	JESD216_MODE_112,
@@ -292,10 +290,8 @@ struct jesd216_instr {
  *
  * @retval -ENOTSUP if instruction is not supported.
  */
-int jesd216_bfp_read_support(const struct jesd216_param_header *php,
-			     const struct jesd216_bfp *bfp,
-			     enum jesd216_mode_type mode,
-			     struct jesd216_instr *res);
+int jesd216_bfp_read_support(const struct jesd216_param_header *php, const struct jesd216_bfp *bfp,
+			     enum jesd216_mode_type mode, struct jesd216_instr *res);
 
 /* Description of a supported erase operation. */
 struct jesd216_erase_type {
@@ -325,9 +321,7 @@ struct jesd216_erase_type {
  * @retval 0 if the erase type index provided usable information.
  * @retval -EINVAL if the erase type index is undefined.
  */
-int jesd216_bfp_erase(const struct jesd216_bfp *bfp,
-		      uint8_t idx,
-		      struct jesd216_erase_type *etp);
+int jesd216_bfp_erase(const struct jesd216_bfp *bfp, uint8_t idx, struct jesd216_erase_type *etp);
 
 /* Extract typical and maximum erase times from DW10.
  *
@@ -347,9 +341,7 @@ int jesd216_bfp_erase(const struct jesd216_bfp *bfp,
  * to maximum erase times.
  */
 int jesd216_bfp_erase_type_times(const struct jesd216_param_header *php,
-				 const struct jesd216_bfp *bfp,
-				 uint8_t idx,
-				 uint32_t *typ_ms);
+				 const struct jesd216_bfp *bfp, uint8_t idx, uint32_t *typ_ms);
 
 /* Get the page size from the Basic Flash Parameters.
  *
@@ -408,8 +400,7 @@ struct jesd216_bfp_dw11 {
  * @retval -ENOTSUP if this information is not available from this BFP table.
  * @retval 0 on successful storage into @c *res.
  */
-int jesd216_bfp_decode_dw11(const struct jesd216_param_header *php,
-			    const struct jesd216_bfp *bfp,
+int jesd216_bfp_decode_dw11(const struct jesd216_param_header *php, const struct jesd216_bfp *bfp,
 			    struct jesd216_bfp_dw11 *res);
 
 /* Decoded data from JESD216 DW14 */
@@ -440,8 +431,7 @@ struct jesd216_bfp_dw14 {
  * @retval -ENOTSUP if this information is not available from this BFP table.
  * @retval 0 on successful storage into @c *res.
  */
-int jesd216_bfp_decode_dw14(const struct jesd216_param_header *php,
-			    const struct jesd216_bfp *bfp,
+int jesd216_bfp_decode_dw14(const struct jesd216_param_header *php, const struct jesd216_bfp *bfp,
 			    struct jesd216_bfp_dw14 *res);
 
 /* DW15 Quad Enable Requirements specifies status register QE bits.
@@ -463,10 +453,10 @@ enum jesd216_dw15_qer_type {
 	JESD216_DW15_QER_S2B1v6 = 6,
 };
 
-#define JESD216_DW15_QER_VAL_NONE 0
+#define JESD216_DW15_QER_VAL_NONE   0
 #define JESD216_DW15_QER_VAL_S2B1v1 1
-#define JESD216_DW15_QER_VAL_S1B6 2
-#define JESD216_DW15_QER_VAL_S2B7 3
+#define JESD216_DW15_QER_VAL_S1B6   2
+#define JESD216_DW15_QER_VAL_S2B7   3
 #define JESD216_DW15_QER_VAL_S2B1v4 4
 #define JESD216_DW15_QER_VAL_S2B1v5 5
 #define JESD216_DW15_QER_VAL_S2B1v6 6
@@ -500,8 +490,7 @@ struct jesd216_bfp_dw15 {
  * @retval -ENOTSUP if this information is not available from this BFP table.
  * @retval 0 on successful storage into @c *res.
  */
-int jesd216_bfp_decode_dw15(const struct jesd216_param_header *php,
-			    const struct jesd216_bfp *bfp,
+int jesd216_bfp_decode_dw15(const struct jesd216_param_header *php, const struct jesd216_bfp *bfp,
 			    struct jesd216_bfp_dw15 *res);
 
 /* Decoded data from JESD216_DW16 */
@@ -538,8 +527,7 @@ struct jesd216_bfp_dw16 {
  * @retval -ENOTSUP if this information is not available from this BFP table.
  * @retval 0 on successful storage into @c *res.
  */
-int jesd216_bfp_decode_dw16(const struct jesd216_param_header *php,
-			    const struct jesd216_bfp *bfp,
+int jesd216_bfp_decode_dw16(const struct jesd216_param_header *php, const struct jesd216_bfp *bfp,
 			    struct jesd216_bfp_dw16 *res);
 
 /* Decoded data from JESD216 DW19 */
@@ -561,12 +549,17 @@ struct jesd216_bfp_dw19 {
  * @retval -ENOTSUP if this information is not available from this BFP table.
  * @retval 0 on successful storage into @c *res.
  */
-int jesd216_bfp_decode_dw19(const struct jesd216_param_header *php,
-			    const struct jesd216_bfp *bfp,
+int jesd216_bfp_decode_dw19(const struct jesd216_param_header *php, const struct jesd216_bfp *bfp,
 			    struct jesd216_bfp_dw19 *res);
 
 #define JESD216_DW19_OER_VAL_NONE 0U
 #define JESD216_DW19_OER_VAL_S2B3 1U
+
+/* BFP DW14 "Status Register Polling Device Busy" (DW14 bits 7:2), as decoded
+ * into jesd216_bfp_dw14.poll_options.
+ */
+#define JESD216_DW14_POLL_LEGACY_SR BIT(0) /* RDSR (05h) bit0, 1 = busy */
+#define JESD216_DW14_POLL_FSR       BIT(1) /* RDFLSR (70h) bit7, 0 = busy */
 
 /* JESD216D-01 section 6.5: Sector Map Parameter */
 #define JESD216_SFDP_SMP_CMD_ADDRESS_LEN_MASK        GENMASK(23, 22)
