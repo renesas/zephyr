@@ -757,6 +757,16 @@
 			status = "disabled";
 		};
 
+		eth_pcs: pcs@c9c50000 {
+			pcs_ch4: phy@4 {
+				clocks = <&clkc CLKC_MOD R8A78000_MOD_XPCS4>;
+			};
+
+			pcs_ch5: phy@5 {
+				clocks = <&clkc CLKC_MOD R8A78000_MOD_XPCS5>;
+			};
+		};
+
 		mp_phy: mp_phy@c9a00000 {
 			clocks = <&clkc CLKC_MOD R8A78000_MOD_MPPHY01>,
 				 <&clkc CLKC_MOD R8A78000_MOD_MPPHY11>,
