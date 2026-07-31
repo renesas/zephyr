@@ -5,6 +5,7 @@ config SOC_SERIES_RH850U2B
 	select CPU_G4MH
 	select XIP
 	select HAS_RENESAS_RH850_FSP
+	select HAS_PM
 	select SOC_EARLY_INIT_HOOK
 	select HAS_FLASH_LOAD_OFFSET
 	select CPU_HAS_FPU
