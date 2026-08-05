@@ -11,7 +11,7 @@
 #include "r_bsp_cpu.h"
 #endif
 
-#define PRCR_KEY (0xA500)
+#define PRCR_KEY    (0xA500)
 #if !CONFIG_SOC_SERIES_RX74M && !CONFIG_SOC_SERIES_RX74N
 #define SYSTEM_PRCR (*(volatile uint16_t *)0x000803FE)
 #else
