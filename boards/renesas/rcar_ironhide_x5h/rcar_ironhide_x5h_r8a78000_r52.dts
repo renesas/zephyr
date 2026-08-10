@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 BayLibre, SAS
+ * Copyright (c) 2026 Renesas Electronics Corporation
  *
  * SPDX-License-Identifier: Apache-2.0
  *
@@ -9,6 +10,9 @@
 #include <arm/renesas/rcar/gen5/r8a78000.dtsi>
 #include "rcar_ironhide_x5h_r8a78000_r52-pinctrl.dtsi"
 #include <zephyr/dt-bindings/input/input-event-codes.h>
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/ethernet/phy/ti_dp83869.h>
+#include <freq.h>
 
 / {
 	model = "Renesas Ironhide board";
@@ -76,6 +80,23 @@
 			label = "User switch 47";
 			zephyr,code = <INPUT_KEY_2>;
 		};
+
+		slide_sw1: sw0 {
+			label = "SW44-1";
+			gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
+			zephyr,code = <INPUT_KEY_3>;
+		};
+
+		slide_sw2: sw1 {
+			label = "SW44-2";
+			gpios = <&gpio0 5 GPIO_ACTIVE_LOW>;
+			zephyr,code = <INPUT_KEY_4>;
+		};
+	};
+
+	zephyr,user {
+		audio-codec-gpios = <&gpio6 21 GPIO_ACTIVE_LOW>;
+		audio-codec-dir = "out";
 	};
 };
 
@@ -86,18 +107,28 @@
 	status = "okay";
 };
 
-&gpio0 {
-	pinctrl-0 = <&gpio0_3_default>;
+&mdio4 {
+	pinctrl-0 = <&rsw3_etha4_mdc_default &rsw3_etha4_mdio_default>;
 	pinctrl-names = "default";
+	status = "disabled";
+
+	phy2: ethernet-phy@2 {
+		compatible = "ti,dp83869";
+		reg = <2>;
+		ti,op-mode = <DP83869_OP_MODE_SGMII_COPPER_ETHERNET>;
+		status = "disabled";
+	};
+};
+
+&gpio0 {
+	status = "okay";
+};
+
+&gpio6 {
 	status = "okay";
 };
 
 &gpio9 {
-	pinctrl-0 = <&gpio9_3_default
-		     &gpio9_4_default
-		     &gpio9_5_default
-		     &gpio9_14_default>;
-	pinctrl-names = "default";
 	status = "okay";
 };
 
@@ -115,87 +146,155 @@
 	};
 };
 
-&can0_global {
+&i2c6 {
+	pinctrl-0 = <&i2c6_sda_default &i2c6_scl_default>;
+	pinctrl-names = "default";
+	clock-frequency = <I2C_BITRATE_FAST>;
 	status = "okay";
+
+	audio_codec: ak4619@10 {
+		compatible = "asahi-kasei,ak4619";
+		reg = <0x10>;
+		status = "okay";
+		pdn-gpios = <&gpio6 20 GPIO_ACTIVE_HIGH>;
+		adc1-l-input-mode = "pseudo-differential";
+		adc1-r-input-mode = "pseudo-differential";
+		mclk = <&adg0 ADG_CLKOUT(0)>;
+	};
+};
+
+&can0_global {
+	status = "disabled";
 };
 
 &can1_global {
-	status = "okay";
+	status = "disabled";
 };
 
 &can0 {
 	pinctrl-0 = <&can0_rx_default
 		     &can0_tx_default>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &can1 {
 	pinctrl-0 = <&can1_rx_default
 		     &can1_tx_default>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &can2 {
 	pinctrl-0 = <&can2_rx_default
 		     &can2_tx_default>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &can3 {
 	pinctrl-0 = <&can3_rx_default
 		     &can3_tx_default>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &can4 {
 	pinctrl-0 = <&can4_rx_default
 		     &can4_tx_default>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &can5 {
 	pinctrl-0 = <&can5_rx_default
 		     &can5_tx_default>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &can6 {
 	pinctrl-0 = <&can6_rx_default
 		     &can6_tx_default>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &can12 {
 	pinctrl-0 = <&can12_rx_default
 		     &can12_tx_default>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &can13 {
 	pinctrl-0 = <&can13_rx_default
 		     &can13_tx_default>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &can14 {
 	pinctrl-0 = <&can14_rx_default
 		     &can14_tx_default>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &can15 {
 	pinctrl-0 = <&can15_rx_default
 		     &can15_tx_default>;
 	pinctrl-names = "default";
+	status = "disabled";
+};
+
+&audio_clk_a {
+	clock-frequency = <DT_FREQ_K(24576)>;
+};
+
+&adg0 {
+	audio-clkout-sel = <ADG_CLKSRC(BRGB) ADG_CLKSRC(NONE)
+			    ADG_CLKSRC(NONE) ADG_CLKSRC(NONE)>;
+	brga-clk-sel = <ADG_BRGSRC(CLKA)>;
+	brgb-clk-sel = <ADG_BRGSRC(CLKA)>;
 	status = "okay";
+};
+
+&adg1 {
+	audio-clkout-sel = <ADG_CLKSRC(BRGB) ADG_CLKSRC(NONE)
+			    ADG_CLKSRC(NONE) ADG_CLKSRC(NONE)>;
+	brga-clk-sel = <ADG_BRGSRC(CLKA)>;
+	brgb-clk-sel = <ADG_BRGSRC(CLKA)>;
+};
+
+&audio_dmac0 {
+	status = "okay";
+};
+
+&ssi5 {
+	pinctrl-0 = <&audio_clka_default &audio0_clkout0_default
+		     &ssi5_sck_default &ssi5_ws_default &ssi5_sd_default>;
+	pinctrl-names = "default";
+	clocks = <&clkc CLKC_MOD R8A78000_MOD_SSI05>,
+		 <&clkc CLKC_MOD R8A78000_MOD_SSI0>,
+		 <&adg0 ADG_CLKSRC(BRGA)>;
+	clock-names = "ssi", "ssi-domain", "audio-clk";
+	status = "okay";
+};
+
+&mp_phy {
+	status = "okay";
+
+	interface-names = "pci0", "pci1", "ethernet", "usb";
+	ref-use-pad = <0x0f>;
+	ref-repeat-clk-en = <0x00>;
+};
+
+&tsnes4 {
+	pinctrl-0 = <&tsnes4_match_default
+		     &tsnes4_pps_default
+		     &tsnes4_capture_default>;
+	pinctrl-names = "default";
+	local-mac-address = [74 90 50 48 df 57];
+	status = "disabled";
 };

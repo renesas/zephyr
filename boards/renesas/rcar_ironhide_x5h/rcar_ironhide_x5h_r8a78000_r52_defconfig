@@ -1,19 +1,28 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
 # SCMI-related configurations
-CONFIG_MBOX=y
-CONFIG_ARM_SCMI=y
 CONFIG_PINCTRL_RCAR_SCMI=n
 
 # Clock-related configurations
 CONFIG_CLOCK_CONTROL=y
+CONFIG_ARM_ARCH_TIMER=y
+CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC=1066666666
+CONFIG_SYS_CLOCK_TICKS_PER_SEC=1000
 
 # Serial interface-related configurations
 CONFIG_SERIAL=y
 CONFIG_UART_INTERRUPT_DRIVEN=y
 CONFIG_CONSOLE=y
 CONFIG_UART_CONSOLE=y
+CONFIG_RAM_CONSOLE=n
 
 # GPIO-related configurations
 CONFIG_GPIO=y
 
 # I2C-related configurations
 CONFIG_I2C=y
+
+# Memory-related configurations
+CONFIG_FLASH_SIZE=0
+CONFIG_FLASH_BASE_ADDRESS=0

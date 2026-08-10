@@ -6,8 +6,8 @@ toolchain:
   - zephyr
   - gnuarmemb
 supported:
-  - can
   - clock_control
   - gpio
   - i2c
   - uart
+vendor: renesas
