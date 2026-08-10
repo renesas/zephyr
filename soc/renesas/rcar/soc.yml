@@ -24,6 +24,3 @@ family:
             cpuclusters:
               - name: r52
               - name: a720
-          - name: r8a7800
-            cpuclusters:
-              - name: r52

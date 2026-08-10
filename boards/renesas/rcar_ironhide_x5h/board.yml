@@ -4,4 +4,3 @@ board:
   vendor: renesas
   socs:
   - name: r8a78000
-  - name: r8a7800

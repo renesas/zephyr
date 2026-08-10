@@ -291,7 +291,7 @@
 		};
 
 		clkc: clock-controller@c08f0000 {
-			compatible = "renesas,r8a7800-clkc-mdlc";
+			compatible = "renesas,r8a78000-clkc-mdlc";
 			reg = <0xc08f0000 0x4000>;
 			#clock-cells = <2>;
 		};
