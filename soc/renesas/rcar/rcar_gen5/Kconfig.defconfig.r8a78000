@@ -43,6 +43,20 @@ config POWER_DOMAIN
 
 endif # PM_DEVICE
 
+if MDIO
+
+config MDIO_INIT_PRIORITY
+	default 53
+
+endif # MDIO
+
+if ETH_PHY_DRIVER
+
+config PHY_INIT_PRIORITY
+	default 54
+
+endif # "Ethernet PHY Drivers"
+
 endif # SOC_R8A78000_R52
 
 if SOC_R8A78000_A720
