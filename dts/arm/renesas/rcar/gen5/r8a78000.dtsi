@@ -1265,18 +1265,6 @@
 	};
 };
 
-&{/firmware/scmi} {
-	status = "disabled";
-};
-
-&scmi_shmem0 {
-	status = "disabled";
-};
-
-&scmi_pd {
-	status = "disabled";
-};
-
 &scmi_clk {
 	status = "disabled";
 };
