@@ -7,6 +7,7 @@
 
 #include <renesas/rcar/gen5/rcar_gen5_cr52.dtsi>
 #include <renesas/r8a78000_power_domains.dtsi>
+#include <zephyr/dt-bindings/clock/r8a78000_scmi_clock.h>
 #include <zephyr/dt-bindings/clock/r8a78000_clkc_mdlc.h>
 #include <zephyr/dt-bindings/clock/renesas_rcar_adg.h>
 
@@ -18,8 +19,8 @@
 
 		scif1: serial@c0704000 {
 			interrupts = <GIC_SPI 588 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&clkc CLKC_MOD R8A78000_MOD_SCIF1>,
-				 <&clkc CLKC_CORE R8A78000_CLK_SGASYNCD16_PERW_BUS>;
+			clocks = <&scmi_clk R8A78000_SCMI_CLK_SCIF1>, /* Mod clk */
+				 <&scmi_clk R8A78000_SCMI_CLK_SGAD16_PERW_BUS>; /* Bus clk */
 		};
 
 		scif2: serial@c0708000 {
@@ -48,7 +49,7 @@
 
 		gpio0: gpio@c1080110 {
 			interrupts = <GIC_SPI 0 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&clkc CLKC_MOD R8A78000_MOD_PFC_PERE_GPIODM0>;
+			clocks = <&scmi_clk R8A78000_SCMI_CLK_GPIODM0>;
 		};
 
 		gpio1: gpio@c1080910 {
@@ -73,7 +74,7 @@
 
 		gpio6: gpio@c0400910 {
 			interrupts = <GIC_SPI 24 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&clkc CLKC_MOD R8A78000_MOD_PFC_PERE_GPIODM0>;
+			clocks = <&scmi_clk R8A78000_SCMI_CLK_PERW_GPIODM0>;
 		};
 
 		gpio7: gpio@c0401110 {
@@ -86,7 +87,7 @@
 
 		gpio9: gpio@c9b00110 {
 			interrupts = <GIC_SPI 36 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&clkc CLKC_MOD R8A78000_MOD_PFC_PERE_GPIODM0>;
+			clocks = <&scmi_clk R8A78000_SCMI_CLK_HSCN_GPIODM0>;
 		};
 
 		gpio10: gpio@c9b00910 {
@@ -111,12 +112,12 @@
 
 		i2c5: i2c@c06e0000 {
 			interrupts = <GIC_SPI 577 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&clkc CLKC_MOD R8A78000_MOD_I2C5>;
+			clocks = <&scmi_clk R8A78000_SCMI_CLK_I2C5>;
 		};
 
 		i2c6: i2c@c06e8000 {
 			interrupts = <GIC_SPI 578 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&clkc CLKC_MOD R8A78000_MOD_I2C6>;
+			clocks = <&scmi_clk R8A78000_SCMI_CLK_I2C6>;
 		};
 
 		i2c7: i2c@c06f0000 {
@@ -1263,10 +1264,6 @@
 			clock-frequency = <0>;
 		};
 	};
-};
-
-&scmi_clk {
-	status = "disabled";
 };
 
 &scmi_pinctrl {
