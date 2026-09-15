@@ -3,6 +3,8 @@
 
 # SCMI-related configurations
 CONFIG_ARM_SCMI=y
+CONFIG_ARM_SCMI_RENESAS_VENDOR_EXTENSIONS=y
+CONFIG_ARM_SCMI_POLLING_ONLY=y
 CONFIG_PINCTRL_RCAR_SCMI=n
 
 # Clock-related configurations
@@ -33,3 +35,11 @@ CONFIG_MBOX=y
 
 # Interrupt-related configurations
 CONFIG_GIC_SAFE_CONFIG=y
+
+# Reset-related configurations
+CONFIG_RESET=y
+
+# Power management-related configurations
+CONFIG_PM_DEVICE=y
+CONFIG_PM_DEVICE_RUNTIME=n
+CONFIG_POWER_DOMAIN=y
