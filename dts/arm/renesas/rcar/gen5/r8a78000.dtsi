@@ -1269,10 +1269,6 @@
 	status = "disabled";
 };
 
-&scmi_reset {
-	status = "disabled";
-};
-
 &scmi_pinctrl {
 	status = "disabled";
 };
