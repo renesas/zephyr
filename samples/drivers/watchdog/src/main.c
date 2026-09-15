@@ -58,6 +58,9 @@
 #define WDT_OPT            0
 #elif DT_HAS_COMPAT_STATUS_OKAY(andestech_atcwdt200)
 #define WDT_MAX_WINDOW 500U
+#elif DT_HAS_COMPAT_STATUS_OKAY(renesas_rx_iwdt_fsp)
+#define WDT_ALLOW_CALLBACK 0
+#define WDT_OPT WDT_OPT_PAUSE_IN_SLEEP
 #endif
 #if DT_HAS_COMPAT_STATUS_OKAY(nordic_nrf_gswdt)
 #if !defined(CONFIG_NRFS_GSWDT_SERVICE_ENABLED)
