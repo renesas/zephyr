@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 BayLibre, SAS
+ * Copyright (c) 2026 Renesas Electronics Corporation
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -36,6 +37,28 @@
 }
 
 /**
+ * @brief Helper similar to DT_CLOCKS_CELL_BY_IDX.
+ *
+ * Automatically load the correct clock settings according to the target platform.
+ * The usage is identical to @ref DT_CLOCKS_CELL_BY_IDX.
+ */
+#define RCAR_DT_CLOCKS_CELL_BY_IDX(node_id, idx)					\
+{											\
+	.subsys = (clock_control_subsys_t)DT_CLOCKS_CELL_BY_IDX(node_id, idx, name)	\
+}
+
+/**
+ * @brief Helper similar to DT_INST_CLOCKS_CELL_BY_NAME.
+ *
+ * Automatically load the correct clock settings according to the target platform.
+ * The usage is identical to @ref DT_INST_CLOCKS_CELL_BY_NAME.
+ */
+#define RCAR_DT_INST_CLOCKS_CELL_BY_NAME(inst, cell_name)					\
+{												\
+	.subsys = (clock_control_subsys_t)DT_INST_CLOCKS_CELL_BY_NAME(inst, cell_name, name)	\
+}
+
+/**
  * @brief Get access to a specific clock.
  *
  * The way to retrieve the clock data depends on the platform.
@@ -65,6 +88,30 @@ typedef struct rcar_generic_clk rcar_generic_clk_t;
 {									\
 	.module = DT_INST_CLOCKS_CELL_BY_IDX(inst, idx, module),	\
 	.domain = DT_INST_CLOCKS_CELL_BY_IDX(inst, idx, domain)		\
+}
+
+/**
+ * @brief Helper similar to DT_CLOCKS_CELL_BY_IDX.
+ *
+ * Automatically load the correct clock settings according to the target platform.
+ * The usage is identical to @ref DT_CLOCKS_CELL_BY_IDX.
+ */
+#define RCAR_DT_CLOCKS_CELL_BY_IDX(node_id, idx)			\
+{									\
+	.module = DT_CLOCKS_CELL_BY_IDX(node_id, idx, module),		\
+	.domain = DT_CLOCKS_CELL_BY_IDX(node_id, idx, domain)		\
+}
+
+/**
+ * @brief Helper similar to DT_INST_CLOCKS_CELL_BY_NAME.
+ *
+ * Automatically load the correct clock settings according to the target platform.
+ * The usage is identical to @ref DT_INST_CLOCKS_CELL_BY_NAME.
+ */
+#define RCAR_DT_INST_CLOCKS_CELL_BY_NAME(inst, cell_name)			\
+{										\
+	.module = DT_INST_CLOCKS_CELL_BY_NAME(inst, cell_name, module),	\
+	.domain = DT_INST_CLOCKS_CELL_BY_NAME(inst, cell_name, domain)	\
 }
 
 /**
