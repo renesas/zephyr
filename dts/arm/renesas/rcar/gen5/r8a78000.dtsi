@@ -232,6 +232,7 @@
 					    ADG_CLKSRC(NONE) ADG_CLKSRC(NONE)>;
 			brga-clk-sel = <ADG_BRGSRC(S0D4)>;
 			brgb-clk-sel = <ADG_BRGSRC(S0D4)>;
+			status = "disabled";
 		};
 
 		adg1: audio-clock@ed530000 {
@@ -248,6 +249,7 @@
 					    ADG_CLKSRC(NONE) ADG_CLKSRC(NONE)>;
 			brga-clk-sel = <ADG_BRGSRC(S0D4)>;
 			brgb-clk-sel = <ADG_BRGSRC(S0D4)>;
+			status = "disabled";
 		};
 
 		audio_dmac0: dma@ec700000 {
