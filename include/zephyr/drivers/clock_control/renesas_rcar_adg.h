@@ -9,6 +9,7 @@
 
 #include <zephyr/device.h>
 #include <zephyr/drivers/clock_control.h>
+#include <zephyr/drivers/clock_control/renesas_rcar_generic.h>
 #include <zephyr/drivers/pinctrl.h>
 #include <zephyr/dt-bindings/clock/renesas_rcar_adg.h>
 
@@ -210,7 +211,7 @@ enum i2s_rcar_audio_clkout {
 /* Reference to a CPG clock the ADG driver depends on */
 struct rcar_adg_clock_config {
 	const struct device *clock_dev; /* CPG clock controller device */
-	struct rcar_cpg_clk cpg;        /* CPG module/domain identifying the clock */
+	rcar_generic_clk_t cpg;         /* Clock identifier */
 };
 
 /* Rates of the clock signals the ADG can output on the AUDIO_CLKOUT pins */
