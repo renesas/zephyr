@@ -24,3 +24,4 @@ string
 	default "esp32p4x_function_ev_board/esp32p4/lpcore" if "$(BOARD)/$(BOARD_QUALIFIERS)" = "esp32p4x_function_ev_board/esp32p4/hpcore"
 	default "versalnet_rpu" if SOC_AMD_VERSALNET_RPU
 	default "versal2_rpu" if SOC_AMD_VERSAL2_RPU
+	default "rcar_ironhide_x5h/r8a78000/r52" if $(BOARD) = "rcar_ironhide_x5h"
