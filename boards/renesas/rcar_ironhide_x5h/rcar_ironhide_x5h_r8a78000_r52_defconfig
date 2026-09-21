@@ -26,3 +26,6 @@ CONFIG_I2C=y
 # Memory-related configurations
 CONFIG_FLASH_SIZE=0
 CONFIG_FLASH_BASE_ADDRESS=0
+
+# Interrupt-related configurations
+CONFIG_GIC_SAFE_CONFIG=y
