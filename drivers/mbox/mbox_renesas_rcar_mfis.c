@@ -1,349 +1,241 @@
 /*
- * Copyright 2026 BayLibre, SAS
- *
+ * Copyright (c) 2026 Renesas Electronics Corporation
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#define DT_DRV_COMPAT renesas_rcar_mfis_common_mbox
+
+#include <stdint.h>
+#include <string.h>
+#include <zephyr/kernel.h>
+#include <zephyr/device.h>
 #include <zephyr/drivers/mbox.h>
-#include <zephyr/irq.h>
-#include <zephyr/spinlock.h>
-
-#define LOG_LEVEL CONFIG_MBOX_LOG_LEVEL
 #include <zephyr/logging/log.h>
-LOG_MODULE_REGISTER(renesas_rcar_mfis_mbox);
+#include <zephyr/sys/barrier.h>
+#include <zephyr/sys/util.h>
+#include "rp_mfis_mbox.h"
 
-#define DT_DRV_COMPAT renesas_rcar_mfis_mbox
+LOG_MODULE_REGISTER(mbox_renesas_rcar_mfis, CONFIG_MBOX_LOG_LEVEL);
 
-/* Register domain offsets */
-#define RCAR_MFIS_REG_OFFS	      0x000000
-#define RCAR_MFIS_SCP_REG_OFFS	      0x040000
-#define RCAR_MFIS_COMMON_REG_OFFS     0x1e0000
-#define RCAR_MFIS_SCP_COMMON_REG_OFFS 0x1e1000
+#define MBOX_RCAR_MFIS_MAX_MSG_SIZE        4
+#define MBOX_RCAR_MFIS_COMMON_MAX_CHANNELS 64
+#define MBOX_RCAR_MFIS_SCP_MAX_CHANNELS    12
 
-/* Write access control registers */
-#define RCAR_MFIS_WACNTR_AP_RT (RCAR_MFIS_COMMON_REG_OFFS + 0x904)
-#define RCAR_MFIS_WACNTR_SCP   (RCAR_MFIS_SCP_COMMON_REG_OFFS + 0x904)
+typedef enum mfis_domain {
+	MFIS_COMMON,
+	MFIS_SCP,
+} mbox_rcar_mfis_domain_t;
 
-#define RCAR_MFIS_WACNTR_AP_RT_CODEVAL 0xacce0000
-#define RCAR_MFIS_WACNTR_SCP_CODEVAL   0xacc00000
+struct mbox_rcar_mfis_config {
+	mbox_rcar_mfis_domain_t domain;
+	uint32_t max_channels;
+	uint64_t channel_mask;
+	const unsigned int *irqs;
+	void (*irq_configure)(void);
+};
 
-#define RCAR_MFIS_WACNTR_AP_RT_REGADDR_MASK GENMASK(15, 0)
-#define RCAR_MFIS_WACNTR_SCP_REGADDR_MASK   GENMASK(19, 0)
-
-/*
- * From the current AP/RT core's perspective, two channel types may be used.
- * A channel can be capable of sending (receiving) signal/data to (from)
- * another AP/RT core domain XOR to (from) SCP core domain.
- * - AP/RT channel IDs = 0 to 63
- * - SCP channel IDs = 64 to 95 for AP cores (cores 0 to 31)
- *   SCP channel IDs = 64 to 75 for RT cores (cores 0 to 11)
- */
-#define RCAR_MFIS_AP_RT_CH_CNT 64
-/* AP to RT communication control registers */
-#define RCAR_MFIS_COMIICR(ch) (RCAR_MFIS_REG_OFFS + ((ch) << 12))
-
-#ifdef CONFIG_CPU_CORTEX_R52
-#define RCAR_MFIS_SCP_CH_CNT 12
-/* SCP to RT communication control registers */
-#define RCAR_MFIS_XSIICR(cpu_id) (RCAR_MFIS_SCP_REG_OFFS + ((cpu_id) << 12) + 0x20000)
-#else
-#define RCAR_MFIS_SCP_CH_CNT 32
-/* SCP to AP communication control registers */
-#define RCAR_MFIS_XSIICR(cpu_id) (RCAR_MFIS_SCP_REG_OFFS + ((cpu_id) << 12))
-#endif /* CONFIG_CPU_CORTEX_R52 */
-
-#define RCAR_MFIS_MAX_CHANNELS (RCAR_MFIS_AP_RT_CH_CNT + RCAR_MFIS_SCP_CH_CNT)
-
-#define RCAR_MFIS_IS_SCP_CH(ch)	    ((ch) >= RCAR_MFIS_AP_RT_CH_CNT)
-#define RCAR_MFIS_IS_INVALID_CH(ch) ((ch) >= RCAR_MFIS_MAX_CHANNELS)
-
-#define RCAR_MFIS_SCP_CH_TO_CPU_ID(ch) ((ch) - RCAR_MFIS_AP_RT_CH_CNT)
-
-#define RCAR_MFIS_IRQ_BIT BIT(0)
-
-/* MTU */
-#define RCAR_MFIS_MBOX_SIZE sizeof(uint32_t)
-
-/* Helpers to select write access control info */
-#define RCAR_MFIS_WACNTR(ch) ((ch) < RCAR_MFIS_AP_RT_CH_CNT ?	\
-			      RCAR_MFIS_WACNTR_AP_RT :		\
-			      RCAR_MFIS_WACNTR_SCP)
-
-#define RCAR_MFIS_WACNTR_CODEVAL(ch) ((ch) < RCAR_MFIS_AP_RT_CH_CNT ?	\
-				      RCAR_MFIS_WACNTR_AP_RT_CODEVAL :	\
-				      RCAR_MFIS_WACNTR_SCP_CODEVAL)
-
-#define RCAR_MFIS_WACNTR_REGADDR_MASK(ch) ((ch) < RCAR_MFIS_AP_RT_CH_CNT ?		\
-					   RCAR_MFIS_WACNTR_AP_RT_REGADDR_MASK :	\
-					   RCAR_MFIS_WACNTR_SCP_REGADDR_MASK)
-
-/* Helper to select inbound communication control register */
-#define RCAR_MFIS_IICR(ch) ((ch) < RCAR_MFIS_AP_RT_CH_CNT ?			\
-			    RCAR_MFIS_COMIICR(ch) :				\
-			    RCAR_MFIS_XSIICR(RCAR_MFIS_SCP_CH_TO_CPU_ID(ch)))
-/* Outbound communication control register */
-#define RCAR_MFIS_EICR(ch) (RCAR_MFIS_IICR(ch) + 0x4)
-/* Inbound message buffer register */
-#define RCAR_MFIS_IMBR(ch) (RCAR_MFIS_IICR(ch) + 0x40)
-/* Outbound message buffer register */
-#define RCAR_MFIS_EMBR(ch) (RCAR_MFIS_IMBR(ch) + 0x4)
-
-struct rcar_mfis_ch_data {
-	bool enabled;
-	uint32_t received_data;
-	mbox_callback_t cb;
+struct mbox_rcar_mfis_chan_data {
+	mbox_callback_t callback;
 	void *user_data;
+	bool enabled;
 };
 
-struct rcar_mfis_data {
-	DEVICE_MMIO_RAM; /* Must be first */
-	struct rcar_mfis_ch_data ch_data[RCAR_MFIS_MAX_CHANNELS];
+struct mbox_rcar_mfis_data {
+	struct mbox_rcar_mfis_chan_data *channels;
+	struct mfis_channel *common_channels;
 	struct k_spinlock data_lock;
-	struct k_spinlock wr_lock;
 };
 
-typedef void (*rcar_mfis_config_irq_t)(void);
-
-struct rcar_mfis_config {
-	DEVICE_MMIO_ROM; /* Must be first */
-	unsigned int irqs[RCAR_MFIS_MAX_CHANNELS];
-	rcar_mfis_config_irq_t config_func;
-};
-
-static inline uint32_t rcar_mfis_read(const struct device *dev, uint32_t offs)
+static const char *mbox_rcar_mfis_domain_name(mbox_rcar_mfis_domain_t domain)
 {
-	uint32_t value = sys_read32(DEVICE_MMIO_GET(dev) + offs);
-
-	LOG_DBG("reg = 0x%08lx ; val = 0x%08x", DEVICE_MMIO_GET(dev) + offs, value);
-
-	return value;
+	switch (domain) {
+	case MFIS_COMMON:
+		return "MFIS common";
+	case MFIS_SCP:
+		return "MFIS SCP";
+	default:
+		return "MFIS unknown";
+	}
 }
 
-static inline void rcar_mfis_write(const struct device *dev, uint32_t offs,
-				   uint32_t value)
+/**
+ * @brief Check whether a channel is valid for this MFIS device instance.
+ */
+static int mbox_rcar_mfis_validate_channel(const struct device *dev, mbox_channel_id_t channel_id)
 {
-	LOG_DBG("reg = 0x%08lx ; val = 0x%08x", DEVICE_MMIO_GET(dev) + offs, value);
+	const struct mbox_rcar_mfis_config *config = dev->config;
 
-	sys_write32(value, DEVICE_MMIO_GET(dev) + offs);
+	if (channel_id >= config->max_channels ||
+	    (config->channel_mask & BIT64(channel_id)) == 0U) {
+		LOG_ERR("%s channel id %u is not available",
+			mbox_rcar_mfis_domain_name(config->domain), channel_id);
+		return -EINVAL;
+	}
+
+	return 0;
 }
 
-static void rcar_mfis_write_prot(const struct device *dev, uint32_t channel,
-				 uint32_t offs, uint32_t value)
+/**
+ * Interrupt handler
+ */
+static void mbox_rcar_mfis_isr(const struct device *dev, mbox_channel_id_t channel_id)
 {
-	uint32_t wacntr_val;
-
-	/*
-	 * Write the register address (the one that must be written to)
-	 * to the write access control register (WACNTR)
-	 */
-	wacntr_val = RCAR_MFIS_WACNTR_CODEVAL(channel) |
-		     (offs & RCAR_MFIS_WACNTR_REGADDR_MASK(channel));
-	rcar_mfis_write(dev, RCAR_MFIS_WACNTR(channel), wacntr_val);
-
-	/* Write register */
-	rcar_mfis_write(dev, offs, value);
-}
-
-static void rcar_mfis_isr(const struct device *dev, uint32_t channel)
-{
-	struct rcar_mfis_data *data = dev->data;
+	const struct mbox_rcar_mfis_config *config = dev->config;
+	struct mbox_rcar_mfis_data *data = dev->data;
 	struct mbox_msg msg;
-	uint32_t iicr, imbr, iicr_val;
+	uint32_t local_msg;
+	int ret, clear_ret;
+	bool pending = false;
 
-	if (IS_ENABLED(CONFIG_CPU_CORTEX_R52) || RCAR_MFIS_IS_SCP_CH(channel)) {
-		/*
-		 * For [(AP to RT) || (SCP to AP || SCP to RT)], use the "S->R" direction.
-		 *
-		 * For the communication between AP and RT, the documentation uses the
-		 * "sender to receiver" and "receiver to sender" terminology. By convention,
-		 * in this driver, RT = receiver and AP = sender. As a result, the RT core
-		 * domain must use the "sender to receiver" registers (COMIICR and COMIMBR)
-		 * for receiving a message from the AP core domain.
-		 *
-		 * For receiving a message from the SCP core domain, the AP core domain must
-		 * use ASIICR and ASIMBR. Similarly, the RT core domain must use RSIICR and
-		 * RSIMBR.
-		 */
-		iicr = RCAR_MFIS_IICR(channel);
-		imbr = RCAR_MFIS_IMBR(channel);
+	if (config->domain == MFIS_COMMON) {
+		ret = rp_mfis_common_check_rx_pending(&data->common_channels[channel_id], &pending);
+
+		if (ret != 0) {
+			LOG_ERR("%s channel %u failed to check RX pending: %d",
+				mbox_rcar_mfis_domain_name(config->domain), channel_id, ret);
+			return;
+		}
+
+		if (!pending) {
+			/* Do not process spurious ISR */
+			return;
+		}
+
+		/* Read message */
+		ret = rp_mfis_common_get(&data->common_channels[channel_id], &local_msg);
 	} else {
-		/*
-		 * For (RT to AP), use the other direction ("R->S").
-		 *
-		 * Here the AP core domain must use the "receiver to sender" registers
-		 * (COMEICR and COMEMBR) for receiving a message from the RT core domain.
-		 */
-		iicr = RCAR_MFIS_EICR(channel);
-		imbr = RCAR_MFIS_EMBR(channel);
+		ret = rp_mfis_scp_check_rx_pending(channel_id, &pending);
+
+		if (ret != 0) {
+			LOG_ERR("%s channel %u failed to check RX pending: %d",
+				mbox_rcar_mfis_domain_name(config->domain), channel_id, ret);
+			return;
+		}
+
+		if (!pending) {
+			/* Do not process spurious ISR */
+			return;
+		}
+
+		/* Read message */
+		ret = rp_mfis_scp_get(channel_id, &local_msg);
 	}
 
-	LOG_DBG("ch_%u : iicr = 0x%08x ; imbr = 0x%08x", channel, iicr, imbr);
-
-	/* Get message */
-	if (data->ch_data[channel].cb) {
-		data->ch_data[channel].received_data = rcar_mfis_read(dev, imbr);
-		msg.size = RCAR_MFIS_MBOX_SIZE;
-		msg.data = (const void *)&data->ch_data[channel].received_data;
-		data->ch_data[channel].cb(dev, channel, data->ch_data[channel].user_data, &msg);
+	if (ret != 0) {
+		LOG_ERR("%s channel %u failed to read message: %d",
+			mbox_rcar_mfis_domain_name(config->domain), channel_id, ret);
+		goto exit;
 	}
 
-	/* Clear interrupt */
-	iicr_val = rcar_mfis_read(dev, iicr);
-	iicr_val &= ~RCAR_MFIS_IRQ_BIT;
-	rcar_mfis_write_prot(dev, channel, iicr, iicr_val);
-}
+	if (data->channels[channel_id].enabled && data->channels[channel_id].callback) {
+		msg.data = &local_msg;
+		msg.size = MBOX_RCAR_MFIS_MAX_MSG_SIZE;
 
-static int rcar_mfis_send(const struct device *dev, uint32_t channel,
-			  const struct mbox_msg *msg)
-{
-	uint32_t __aligned(4) data32 = 0;
-	struct rcar_mfis_data *data = dev->data;
-	k_spinlock_key_t key;
-	uint32_t eicr, embr, eicr_val;
-
-	if (RCAR_MFIS_IS_INVALID_CH(channel)) {
-		LOG_ERR("Invalid channel (val = %u, max = %u)",
-			channel, RCAR_MFIS_MAX_CHANNELS - 1);
-		return -EINVAL;
+		data->channels[channel_id].callback(dev, channel_id,
+						    data->channels[channel_id].user_data, &msg);
 	}
 
-	if (IS_ENABLED(CONFIG_CPU_CORTEX_R52) || RCAR_MFIS_IS_SCP_CH(channel)) {
-		/*
-		 * For [(RT to AP) || (AP to SCP || RT to SCP)], use the "R->S" direction.
-		 *
-		 * For the communication between AP and RT, the documentation uses the
-		 * "sender to receiver" and "receiver to sender" terminology. By convention,
-		 * in this driver, RT = receiver and AP = sender. As a result, the RT core
-		 * domain must use the "receiver to sender" registers (COMEICR and COMEMBR)
-		 * for sending a message to the AP core domain.
-		 *
-		 * For sending a message to the SCP core domain, the AP core domain must
-		 * use ASEICR and ASEMBR. Similarly, the RT core domain must use RSEICR and
-		 * RSEMBR.
-		 */
-		eicr = RCAR_MFIS_EICR(channel);
-		embr = RCAR_MFIS_EMBR(channel);
+exit:
+	if (config->domain == MFIS_COMMON) {
+		/* Clear interrupt */
+		clear_ret = rp_mfis_common_clear(&data->common_channels[channel_id]);
 	} else {
-		/*
-		 * For (AP to RT), use the other direction ("S->R").
-		 *
-		 * Here the AP core domain must use the "sender to receiver" registers
-		 * (COMIICR and COMIMBR) for sending a message to the RT core domain.
-		 */
-		eicr = RCAR_MFIS_IICR(channel);
-		embr = RCAR_MFIS_IMBR(channel);
+		/* Clear interrupt */
+		clear_ret = rp_mfis_scp_clear(channel_id);
 	}
 
-	LOG_DBG("ch_%u : eicr = 0x%08x ; embr = 0x%08x", channel, eicr, embr);
-
-	/* Check if remote side has consumed the previous data */
-	eicr_val = rcar_mfis_read(dev, eicr);
-	if (eicr_val & RCAR_MFIS_IRQ_BIT) {
-		/* Interrupt not cleared by remote side yet */
-		return -EBUSY;
+	if (clear_ret != 0) {
+		LOG_ERR("%s channel %u failed to clear interrupt: %d",
+			mbox_rcar_mfis_domain_name(config->domain), channel_id, clear_ret);
+		return;
 	}
-
-	/* Signalling mode */
-	if (msg == NULL) {
-		/* Issue interrupt with default zero'd payload */
-		key = k_spin_lock(&data->wr_lock);
-		rcar_mfis_write_prot(dev, channel, embr, 0);
-		rcar_mfis_write_prot(dev, channel, eicr, RCAR_MFIS_IRQ_BIT);
-		k_spin_unlock(&data->wr_lock, key);
-
-		return 0;
-	}
-
-	/* Data transfer mode */
-	if (msg->size > RCAR_MFIS_MBOX_SIZE) {
-		LOG_ERR("Invalid data size (val = %zu, max = %zu)",
-			msg->size, RCAR_MFIS_MBOX_SIZE);
-		return -EMSGSIZE;
-	} else if (msg->size > 0 && msg->data == NULL) {
-		LOG_ERR("NULL data pointer");
-		return -EINVAL;
-	}
-
-	/*
-	 * Write to buffer (handle the case where msg->data is not word-aligned)
-	 * before issuing interrupt.
-	 */
-	memcpy(&data32, msg->data, msg->size);
-	key = k_spin_lock(&data->wr_lock);
-	rcar_mfis_write_prot(dev, channel, embr, data32);
-	rcar_mfis_write_prot(dev, channel, eicr, RCAR_MFIS_IRQ_BIT);
-	k_spin_unlock(&data->wr_lock, key);
-
-	return 0;
 }
 
-static int rcar_mfis_register_callback(const struct device *dev, uint32_t channel,
-				       mbox_callback_t cb, void *user_data)
+/**
+ * @brief Try to send a message over the MBOX device.
+ */
+static int mbox_rcar_mfis_send(const struct device *dev, mbox_channel_id_t channel_id,
+			       const struct mbox_msg *msg)
 {
-	struct rcar_mfis_data *data = dev->data;
+	const struct mbox_rcar_mfis_config *config = dev->config;
+	struct mbox_rcar_mfis_data *data = dev->data;
+	int ret;
 	k_spinlock_key_t key;
+	bool pending;
+	uint32_t message = 0;
 
-	if (RCAR_MFIS_IS_INVALID_CH(channel)) {
-		LOG_ERR("Invalid channel (val = %u, max = %u)",
-			channel, RCAR_MFIS_MAX_CHANNELS - 1);
-		return -EINVAL;
+	ret = mbox_rcar_mfis_validate_channel(dev, channel_id);
+	if (ret != 0) {
+		return ret;
 	}
 
-	key = k_spin_lock(&data->data_lock);
-	data->ch_data[channel].cb = cb;
-	data->ch_data[channel].user_data = user_data;
-	k_spin_unlock(&data->data_lock, key);
+	if (msg != NULL) {
+		if (msg->size > MBOX_RCAR_MFIS_MAX_MSG_SIZE) {
+			LOG_ERR("Message size %d is not valid. Maximum size is %d", msg->size,
+				MBOX_RCAR_MFIS_MAX_MSG_SIZE);
+			return -EMSGSIZE;
+		}
 
-	return 0;
-}
-
-static int rcar_mfis_mtu_get(const struct device *dev)
-{
-	ARG_UNUSED(dev);
-
-	return RCAR_MFIS_MBOX_SIZE;
-}
-
-static uint32_t rcar_mfis_max_channels_get(const struct device *dev)
-{
-	ARG_UNUSED(dev);
-
-	return RCAR_MFIS_MAX_CHANNELS;
-}
-
-static int rcar_mfis_set_enabled(const struct device *dev, uint32_t channel,
-				 bool enable)
-{
-	const struct rcar_mfis_config *config = dev->config;
-	struct rcar_mfis_data *data = dev->data;
-	k_spinlock_key_t key;
-	int ret = 0;
-
-	if (RCAR_MFIS_IS_INVALID_CH(channel)) {
-		LOG_ERR("Invalid channel (val = %u, max = %u)",
-			channel, RCAR_MFIS_MAX_CHANNELS - 1);
-		return -EINVAL;
+		/* Data transfer mode */
+		if (msg->data != NULL && msg->size != 0U) {
+			/* Copy message */
+			memcpy(&message, msg->data, msg->size);
+		} else {
+			LOG_ERR("Invalid message data/size");
+			return -EINVAL;
+		}
+	} else {
+		/* Signalling mode */
+		message = 0;
 	}
 
 	key = k_spin_lock(&data->data_lock);
 
-	if ((enable && data->ch_data[channel].enabled) ||
-	    (!enable && !data->ch_data[channel].enabled)) {
-		ret = -EALREADY;
-		goto unlock;
-	}
+	if (config->domain == MFIS_COMMON) {
+		ret = rp_mfis_common_check_tx_pending(&data->common_channels[channel_id], &pending);
+		if (ret != 0) {
+			goto unlock;
+		}
 
-	if (enable && !data->ch_data[channel].cb) {
-		LOG_WRN("Enabling channel without a registered callback");
-	}
+		if (pending) {
+			ret = -EBUSY;
+			goto unlock;
+		}
 
-	if (enable) {
-		irq_enable(config->irqs[channel]);
+		ret = rp_mfis_common_send(&data->common_channels[channel_id], message);
+		if (ret != 0) {
+			goto unlock;
+		}
+
+		barrier_dsync_fence_full();
+
+		ret = rp_mfis_common_trigger(&data->common_channels[channel_id], 0);
+		if (ret != 0) {
+			goto unlock;
+		}
 	} else {
-		irq_disable(config->irqs[channel]);
-	}
+		ret = rp_mfis_scp_check_tx_pending(channel_id, &pending);
+		if (ret != 0) {
+			goto unlock;
+		}
 
-	data->ch_data[channel].enabled = enable;
+		if (pending) {
+			ret = -EBUSY;
+			goto unlock;
+		}
+
+		ret = rp_mfis_scp_send(channel_id, message);
+		if (ret != 0) {
+			goto unlock;
+		}
+
+		barrier_dsync_fence_full();
+
+		ret = rp_mfis_scp_trigger(channel_id);
+		if (ret != 0) {
+			goto unlock;
+		}
+	}
 
 unlock:
 	k_spin_unlock(&data->data_lock, key);
@@ -351,67 +243,264 @@ unlock:
 	return ret;
 }
 
-static DEVICE_API(mbox, rcar_mfis_driver_api) = {
-	.send = rcar_mfis_send,
-	.register_callback = rcar_mfis_register_callback,
-	.mtu_get = rcar_mfis_mtu_get,
-	.max_channels_get = rcar_mfis_max_channels_get,
-	.set_enabled = rcar_mfis_set_enabled,
-};
-
-static int rcar_mfis_init(const struct device *dev)
+/**
+ * @brief Register a callback function on a channel for incoming messages.
+ */
+static int mbox_rcar_mfis_reg_callback(const struct device *dev, mbox_channel_id_t channel_id,
+				       mbox_callback_t cb, void *user_data)
 {
-	const struct rcar_mfis_config *config = dev->config;
+	struct mbox_rcar_mfis_data *data = dev->data;
+	k_spinlock_key_t key;
+	int ret;
 
-	DEVICE_MMIO_MAP(dev, K_MEM_CACHE_NONE);
+	ret = mbox_rcar_mfis_validate_channel(dev, channel_id);
+	if (ret != 0) {
+		return ret;
+	}
 
-	config->config_func();
+	key = k_spin_lock(&data->data_lock);
+	data->channels[channel_id].callback = cb;
+	data->channels[channel_id].user_data = user_data;
+	k_spin_unlock(&data->data_lock, key);
 
 	return 0;
 }
 
-#define RCAR_MFIS_ISR_DEFINE(idx, n)					\
-	static void rcar_mfis_isr_##n##_##idx(const struct device *dev)	\
-	{								\
-		rcar_mfis_isr(dev, idx);				\
+/**
+ * @brief Enable (disable) interrupts and callbacks for inbound channels.
+ */
+static int mbox_rcar_mfis_set_enabled(const struct device *dev, mbox_channel_id_t channel_id,
+				      bool enabled)
+{
+	const struct mbox_rcar_mfis_config *config = dev->config;
+	struct mbox_rcar_mfis_data *data = dev->data;
+	k_spinlock_key_t key;
+	int ret = 0;
+
+	ret = mbox_rcar_mfis_validate_channel(dev, channel_id);
+	if (ret != 0) {
+		return ret;
 	}
 
-#define RCAR_MFIS_IRQ_INIT(idx, n)				\
-	IRQ_CONNECT(DT_INST_IRQN_BY_IDX(n, idx),		\
-		    DT_INST_IRQ_BY_IDX(n, idx, priority),	\
-		    rcar_mfis_isr_##n##_##idx,			\
-		    DEVICE_DT_INST_GET(n),			\
-		    DT_INST_IRQ_BY_IDX(n, idx, flags));
+	key = k_spin_lock(&data->data_lock);
+	if ((enabled && data->channels[channel_id].enabled) ||
+	    (!enabled && !data->channels[channel_id].enabled)) {
+		ret = -EALREADY;
+		goto unlock;
+	}
 
-#define RCAR_MFIS_IRQN(idx, n)				\
-	.irqs[idx] = DT_INST_IRQN_BY_IDX(n, idx),
+	if (enabled && !data->channels[channel_id].callback) {
+		LOG_WRN("Enabling %s channel %u without a registered callback",
+			mbox_rcar_mfis_domain_name(config->domain), channel_id);
+	}
 
-#define RCAR_MFIS_INSTANCE_DEFINE(n)								\
-	BUILD_ASSERT(DT_NUM_IRQS(DT_DRV_INST(n)) == RCAR_MFIS_MAX_CHANNELS,			\
-		     "The interrupt list must contain one entry per supported channel");	\
-												\
-	LISTIFY(DT_NUM_IRQS(DT_DRV_INST(n)), RCAR_MFIS_ISR_DEFINE, (), n)			\
-												\
-	static void rcar_mfis_irq_config_##n(void)						\
-	{											\
-		LISTIFY(DT_NUM_IRQS(DT_DRV_INST(n)), RCAR_MFIS_IRQ_INIT, (), n)			\
-	}											\
-												\
-	static const struct rcar_mfis_config rcar_mfis_##n##_config = {				\
-		DEVICE_MMIO_ROM_INIT(DT_DRV_INST(n)),						\
-		LISTIFY(DT_NUM_IRQS(DT_DRV_INST(n)), RCAR_MFIS_IRQN, (), n)			\
-		.config_func = rcar_mfis_irq_config_##n,					\
-	};											\
-												\
-	static struct rcar_mfis_data rcar_mfis_##n##_data;					\
-												\
-	DEVICE_DT_INST_DEFINE(n,								\
-			      rcar_mfis_init,							\
-			      NULL,								\
-			      &rcar_mfis_##n##_data,						\
-			      &rcar_mfis_##n##_config,						\
-			      PRE_KERNEL_1,							\
-			      CONFIG_MBOX_INIT_PRIORITY,					\
-			      &rcar_mfis_driver_api)
+	if (enabled) {
+		irq_enable(config->irqs[channel_id]);
+	} else {
+		irq_disable(config->irqs[channel_id]);
+	}
 
-DT_INST_FOREACH_STATUS_OKAY(RCAR_MFIS_INSTANCE_DEFINE)
+	data->channels[channel_id].enabled = enabled;
+
+unlock:
+	k_spin_unlock(&data->data_lock, key);
+
+	return ret;
+}
+
+/**
+ * @brief Return the maximum number of bytes possible in an outbound message.
+ */
+static int mbox_rcar_mfis_mtu_get(const struct device *dev)
+{
+	ARG_UNUSED(dev);
+
+	return MBOX_RCAR_MFIS_MAX_MSG_SIZE;
+}
+
+/**
+ * @brief Return the maximum number of channels.
+ */
+static uint32_t mbox_rcar_mfis_max_channels_get(const struct device *dev)
+{
+	const struct mbox_rcar_mfis_config *config = dev->config;
+
+	return config->max_channels;
+}
+
+static DEVICE_API(mbox, mbox_rcar_mfis_driver_api) = {
+	.send = mbox_rcar_mfis_send,
+	.register_callback = mbox_rcar_mfis_reg_callback,
+	.mtu_get = mbox_rcar_mfis_mtu_get,
+	.max_channels_get = mbox_rcar_mfis_max_channels_get,
+	.set_enabled = mbox_rcar_mfis_set_enabled,
+};
+
+static int mbox_rcar_mfis_init(const struct device *dev)
+{
+	const struct mbox_rcar_mfis_config *config = dev->config;
+
+	if (config->domain == MFIS_COMMON) {
+		rp_mfis_common_unlock_write();
+	}
+
+	if (config->irq_configure != NULL) {
+		config->irq_configure();
+	}
+
+	return 0;
+}
+
+/**
+ * ************************* DRIVER REGISTER SECTION ***************************
+ */
+
+/* clang-format off */
+#define MFIS_COMMON_CH_IDX(node_id) DT_REG_ADDR_RAW(node_id)
+#define MFIS_COMMON_RX_INT_IDX(node_id)                                                            \
+	COND_CODE_1(DT_ENUM_IDX(node_id, renesas_local_side),                                      \
+		    (UTIL_X2(MFIS_COMMON_CH_IDX(node_id))),                                        \
+		    (UTIL_INC(UTIL_X2(MFIS_COMMON_CH_IDX(node_id)))))
+#define MFIS_COMMON_IRQN_BY_IDX(node_id, idx)         DT_IRQN_BY_IDX(node_id, idx)
+#define MFIS_COMMON_IRQ_PRIORITY_BY_IDX(node_id, idx) DT_IRQ_BY_IDX(node_id, idx, priority)
+#define MFIS_COMMON_IRQ_FLAGS_BY_IDX(node_id, idx)    DT_IRQ_BY_IDX(node_id, idx, flags)
+#define MFIS_COMMON_IRQN(node_id)                                                                  \
+	MFIS_COMMON_IRQN_BY_IDX(DT_PARENT(node_id), MFIS_COMMON_RX_INT_IDX(node_id))
+#define MFIS_COMMON_IRQ_PRIORITY(node_id)                                                          \
+	MFIS_COMMON_IRQ_PRIORITY_BY_IDX(DT_PARENT(node_id), MFIS_COMMON_RX_INT_IDX(node_id))
+#define MFIS_COMMON_IRQ_FLAGS(node_id)                                                             \
+	MFIS_COMMON_IRQ_FLAGS_BY_IDX(DT_PARENT(node_id), MFIS_COMMON_RX_INT_IDX(node_id))
+
+#define MFIS_COMMON_TYPE(node_id)                                                                  \
+	COND_CODE_1(DT_ENUM_IDX(node_id, renesas_local_side),                                      \
+		    (MFIS_TYPE_SENDER),                                                            \
+		    (MFIS_TYPE_RECEVER))
+
+#define MBOX_RCAR_MFIS_CHANNEL_INIT(node_id)                                                       \
+	[DT_REG_ADDR(node_id)] = {                                                                 \
+		.ch = DT_REG_ADDR(node_id),                                                        \
+		.type = MFIS_COMMON_TYPE(node_id),                                                 \
+	},
+
+#define MBOX_RCAR_MFIS_COMMON_IRQ_INIT(node_id) [DT_REG_ADDR(node_id)] = MFIS_COMMON_IRQN(node_id),
+
+#define MBOX_RCAR_MFIS_CHANNEL_MASK(node_id) BIT64(DT_REG_ADDR(node_id))
+
+#define MBOX_RCAR_MFIS_COMMON_CHANNEL_MASK(inst)                                                   \
+	COND_CODE_0(DT_INST_CHILD_NUM_STATUS_OKAY(inst),                                           \
+		    (0ULL),                                                                        \
+		    (DT_INST_FOREACH_CHILD_STATUS_OKAY_SEP(inst,                                   \
+		     MBOX_RCAR_MFIS_CHANNEL_MASK, (|))))
+
+#define MBOX_RCAR_MFIS_SCP_CHANNEL_MASK(inst) BIT64_MASK(DT_INST_NUM_IRQS(inst))
+
+#define MBOX_RCAR_MFIS_COMMON_CHANNEL_ASSERT(node_id)                                              \
+	BUILD_ASSERT(DT_REG_ADDR(node_id) < MBOX_RCAR_MFIS_COMMON_MAX_CHANNELS,                    \
+		     "MFIS common channel exceeds maximum channel count");
+
+#define MBOX_RCAR_MFIS_COMMON_ASSERTS(inst)                                                        \
+	DT_INST_FOREACH_CHILD_STATUS_OKAY(inst, MBOX_RCAR_MFIS_COMMON_CHANNEL_ASSERT)
+
+#define MBOX_RCAR_MFIS_SCP_ASSERTS(inst)                                                           \
+	BUILD_ASSERT(DT_INST_NUM_IRQS(inst) <= MBOX_RCAR_MFIS_SCP_MAX_CHANNELS,                    \
+		     "MFIS SCP interrupt count exceeds maximum channel count");
+
+#define MBOX_RCAR_MFIS_ISR_NAME(node_id) CONCAT(mbox_rcar_mfis_isr_common_, node_id)
+
+#define MBOX_RCAR_MFIS_ISR_DEFINE(node_id)                                                         \
+	static void MBOX_RCAR_MFIS_ISR_NAME(node_id)(const struct device *dev)                     \
+	{                                                                                          \
+		mbox_rcar_mfis_isr(dev, DT_REG_ADDR(node_id));                                     \
+	}
+
+#define MBOX_RCAR_MFIS_COMMON_IRQ_CONNECT(node_id)                                                 \
+	IRQ_CONNECT(MFIS_COMMON_IRQN(node_id), MFIS_COMMON_IRQ_PRIORITY(node_id),                  \
+		    MBOX_RCAR_MFIS_ISR_NAME(node_id), DEVICE_DT_GET(DT_PARENT(node_id)),           \
+		    MFIS_COMMON_IRQ_FLAGS(node_id));
+
+#define MBOX_RCAR_MFIS_COMMON_IRQ_CONFIGURE(inst)                                                  \
+	static void mbox_rcar_mfis_common_##inst##_irq_configure(void)                             \
+	{                                                                                          \
+		DT_INST_FOREACH_CHILD_STATUS_OKAY(inst, MBOX_RCAR_MFIS_COMMON_IRQ_CONNECT)         \
+	}
+
+#define MBOX_RCAR_MFIS_SCP_ISR_NAME(inst, channel) CONCAT(mbox_rcar_mfis_isr_scp_, inst, _, channel)
+
+#define MBOX_RCAR_MFIS_SCP_ISR_DEFINE(channel, inst)                                               \
+	static void MBOX_RCAR_MFIS_SCP_ISR_NAME(inst, channel)(const struct device *dev)           \
+	{                                                                                          \
+		mbox_rcar_mfis_isr(dev, channel);                                                  \
+	}
+
+#define MBOX_RCAR_MFIS_SCP_IRQ_CONNECT(channel, inst)                                              \
+	IRQ_CONNECT(DT_INST_IRQN_BY_IDX(inst, channel),                                            \
+		    DT_INST_IRQ_BY_IDX(inst, channel, priority),                                   \
+		    MBOX_RCAR_MFIS_SCP_ISR_NAME(inst, channel), DEVICE_DT_INST_GET(inst),          \
+		    DT_INST_IRQ_BY_IDX(inst, channel, flags));
+
+#define MBOX_RCAR_MFIS_SCP_IRQ_INIT(channel, inst) [channel] = DT_INST_IRQN_BY_IDX(inst, channel),
+
+#define MBOX_RCAR_MFIS_SCP_IRQ_CONFIGURE(inst)                                                     \
+	static void mbox_rcar_mfis_scp_##inst##_irq_configure(void)                                \
+	{                                                                                          \
+		LISTIFY(DT_INST_NUM_IRQS(inst), MBOX_RCAR_MFIS_SCP_IRQ_CONNECT, (), inst)          \
+	}
+
+#define MBOX_RCAR_MFIS_COMMON_INIT(inst)                                                           \
+	MBOX_RCAR_MFIS_COMMON_ASSERTS(inst)                                                        \
+	DT_INST_FOREACH_CHILD_STATUS_OKAY(inst, MBOX_RCAR_MFIS_ISR_DEFINE)                         \
+	MBOX_RCAR_MFIS_COMMON_IRQ_CONFIGURE(inst)                                                  \
+	static struct mbox_rcar_mfis_chan_data                                                     \
+		mfis_common_channels_data_common_##inst[MBOX_RCAR_MFIS_COMMON_MAX_CHANNELS];       \
+	static struct mfis_channel                                                                 \
+		mfis_common_hal_channels_##inst[MBOX_RCAR_MFIS_COMMON_MAX_CHANNELS] = {            \
+			DT_INST_FOREACH_CHILD_STATUS_OKAY(inst, MBOX_RCAR_MFIS_CHANNEL_INIT)};     \
+	static const unsigned int mfis_common_irqs_##inst[MBOX_RCAR_MFIS_COMMON_MAX_CHANNELS] = {  \
+		DT_INST_FOREACH_CHILD_STATUS_OKAY(inst, MBOX_RCAR_MFIS_COMMON_IRQ_INIT)};          \
+	static const struct mbox_rcar_mfis_config mbox_rcar_mfis_common_##inst##_config = {        \
+		.max_channels = MBOX_RCAR_MFIS_COMMON_MAX_CHANNELS,                                \
+		.domain = MFIS_COMMON,                                                             \
+		.channel_mask = MBOX_RCAR_MFIS_COMMON_CHANNEL_MASK(inst),                          \
+		.irqs = mfis_common_irqs_##inst,                                                   \
+		.irq_configure = mbox_rcar_mfis_common_##inst##_irq_configure,                     \
+	};                                                                                         \
+	static struct mbox_rcar_mfis_data mbox_rcar_mfis_common_##inst##_data = {                  \
+		.channels = mfis_common_channels_data_common_##inst,                               \
+		.common_channels = mfis_common_hal_channels_##inst,                                \
+	};                                                                                         \
+	DEVICE_DT_INST_DEFINE(inst, mbox_rcar_mfis_init, NULL,                                     \
+			      &mbox_rcar_mfis_common_##inst##_data,                                \
+			      &mbox_rcar_mfis_common_##inst##_config, PRE_KERNEL_1,                \
+			      CONFIG_MBOX_INIT_PRIORITY, &mbox_rcar_mfis_driver_api);
+
+DT_INST_FOREACH_STATUS_OKAY(MBOX_RCAR_MFIS_COMMON_INIT)
+
+#undef DT_DRV_COMPAT
+
+#define DT_DRV_COMPAT renesas_rcar_mfis_scp_mbox
+
+#define MBOX_RCAR_MFIS_SCP_INIT(inst)                                                              \
+	MBOX_RCAR_MFIS_SCP_ASSERTS(inst)                                                           \
+	LISTIFY(DT_INST_NUM_IRQS(inst), MBOX_RCAR_MFIS_SCP_ISR_DEFINE, (), inst)                   \
+	MBOX_RCAR_MFIS_SCP_IRQ_CONFIGURE(inst)                                                     \
+	static struct mbox_rcar_mfis_chan_data                                                     \
+		mfis_common_channels_data_scp_##inst[MBOX_RCAR_MFIS_SCP_MAX_CHANNELS];             \
+	static const unsigned int mfis_scp_irqs_##inst[MBOX_RCAR_MFIS_SCP_MAX_CHANNELS] = {        \
+		LISTIFY(DT_INST_NUM_IRQS(inst), MBOX_RCAR_MFIS_SCP_IRQ_INIT, (), inst)};           \
+	static const struct mbox_rcar_mfis_config mbox_rcar_mfis_scp_##inst##_config = {           \
+		.max_channels = MBOX_RCAR_MFIS_SCP_MAX_CHANNELS,                                   \
+		.domain = MFIS_SCP,                                                                \
+		.channel_mask = MBOX_RCAR_MFIS_SCP_CHANNEL_MASK(inst),                             \
+		.irqs = mfis_scp_irqs_##inst,                                                      \
+		.irq_configure = mbox_rcar_mfis_scp_##inst##_irq_configure,                        \
+	};                                                                                         \
+	static struct mbox_rcar_mfis_data mbox_rcar_mfis_scp_##inst##_data = {                     \
+		.channels = mfis_common_channels_data_scp_##inst,                                  \
+	};                                                                                         \
+	DEVICE_DT_INST_DEFINE(inst, mbox_rcar_mfis_init, NULL, &mbox_rcar_mfis_scp_##inst##_data,  \
+			      &mbox_rcar_mfis_scp_##inst##_config, PRE_KERNEL_1,                   \
+			      CONFIG_MBOX_INIT_PRIORITY, &mbox_rcar_mfis_driver_api);
+
+DT_INST_FOREACH_STATUS_OKAY(MBOX_RCAR_MFIS_SCP_INIT)
+
+/* clang-format on */
