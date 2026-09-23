@@ -132,6 +132,10 @@
 	status = "okay";
 };
 
+&mfis_scp {
+	status = "okay";
+};
+
 &i2c5 {
 	pinctrl-0 = <&i2c5_scl_default
 		     &i2c5_sda_default>;

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # SCMI-related configurations
+CONFIG_ARM_SCMI=y
 CONFIG_PINCTRL_RCAR_SCMI=n
 
 # Clock-related configurations
@@ -26,6 +27,9 @@ CONFIG_I2C=y
 # Memory-related configurations
 CONFIG_FLASH_SIZE=0
 CONFIG_FLASH_BASE_ADDRESS=0
+
+# Mailbox-related configurations
+CONFIG_MBOX=y
 
 # Interrupt-related configurations
 CONFIG_GIC_SAFE_CONFIG=y
