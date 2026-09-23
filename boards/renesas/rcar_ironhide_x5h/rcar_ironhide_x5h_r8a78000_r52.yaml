@@ -11,4 +11,5 @@ supported:
   - i2c
   - mbox
   - uart
+  - watchdog
 vendor: renesas

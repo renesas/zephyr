@@ -32,6 +32,7 @@
 		sw0 = &user_button_0;
 		sw1 = &user_button_1;
 		sw2 = &user_button_2;
+		watchdog0 = &wwdt0;
 	};
 
 	leds {
@@ -310,4 +311,8 @@
 	pinctrl-names = "default";
 	local-mac-address = [74 90 50 48 df 57];
 	status = "disabled";
+};
+
+&wwdt0 {
+	status = "okay";
 };
