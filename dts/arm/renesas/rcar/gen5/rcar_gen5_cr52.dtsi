@@ -932,6 +932,7 @@
 			      <0xc9c88000 0x800>,
 			      <0xc9c89000 0x800>;
 			reg-names = "base", "secure_base", "gptp_base", "secure_ptp";
+			interrupt-parent = <&gic>;
 			status = "disabled";
 
 			port4: port@4 {
