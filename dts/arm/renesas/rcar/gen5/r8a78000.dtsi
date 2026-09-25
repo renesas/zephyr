@@ -7,8 +7,7 @@
 
 #include <renesas/rcar/gen5/rcar_gen5_cr52.dtsi>
 #include <renesas/r8a78000_power_domains.dtsi>
-#include <zephyr/dt-bindings/clock/r8a78000_scmi_clock.h>
-#include <zephyr/dt-bindings/clock/r8a78000_clkc_mdlc.h>
+#include <zephyr/dt-bindings/clock/r8a78000_cpg_mssr.h>
 #include <zephyr/dt-bindings/clock/renesas_rcar_adg.h>
 #include <zephyr/dt-bindings/reset/r8a78000_reset.h>
 
@@ -16,120 +15,151 @@
 	soc {
 		scif0: serial@c0700000 {
 			interrupts = <GIC_SPI 587 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_SCIF0>, /* Mod clk */
+				 <&scmi_clk R8A78000_CLK_SGAD16_PERW_BUS>; /* Bus clk */
 		};
 
 		scif1: serial@c0704000 {
 			interrupts = <GIC_SPI 588 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SCIF1>, /* Mod clk */
-				 <&scmi_clk R8A78000_SCMI_CLK_SGAD16_PERW_BUS>; /* Bus clk */
+			clocks = <&scmi_clk R8A78000_CLK_SCIF1>, /* Mod clk */
+				 <&scmi_clk R8A78000_CLK_SGAD16_PERW_BUS>; /* Bus clk */
 		};
 
 		scif2: serial@c0708000 {
 			interrupts = <GIC_SPI 589 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_SCIF2>, /* Mod clk */
+				 <&scmi_clk R8A78000_CLK_SGAD16_PERW_BUS>; /* Bus clk */
 		};
 
 		scif3: serial@c070c000 {
 			interrupts = <GIC_SPI 590 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_SCIF3>, /* Mod clk */
+				 <&scmi_clk R8A78000_CLK_SGAD16_PERW_BUS>; /* Bus clk */
 		};
 
 		hscif0: serial@c0710000 {
 			interrupts = <GIC_SPI 591 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_HSCIF0>, /* Mod clk */
+				 <&scmi_clk R8A78000_CLK_SGAD4_PERW_M>; /* Bus clk */
 		};
 
 		hscif1: serial@c0714000 {
 			interrupts = <GIC_SPI 592 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_HSCIF1>, /* Mod clk */
+				 <&scmi_clk R8A78000_CLK_SGAD4_PERW_M>; /* Bus clk */
 		};
 
 		hscif2: serial@c0718000 {
 			interrupts = <GIC_SPI 593 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_HSCIF2>, /* Mod clk */
+				 <&scmi_clk R8A78000_CLK_SGAD4_PERW_M>; /* Bus clk */
 		};
 
 		hscif3: serial@c071c000 {
 			interrupts = <GIC_SPI 594 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_HSCIF3>, /* Mod clk */
+				 <&scmi_clk R8A78000_CLK_SGAD4_PERW_M>; /* Bus clk */
 		};
 
 		gpio0: gpio@c1080110 {
 			interrupts = <GIC_SPI 0 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_GPIODM0>;
+			clocks = <&scmi_clk R8A78000_CLK_GPIODM0>;
 		};
 
 		gpio1: gpio@c1080910 {
 			interrupts = <GIC_SPI 4 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_GPIODM0>;
 		};
 
 		gpio2: gpio@c1081110 {
 			interrupts = <GIC_SPI 8 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_GPIODM0>;
 		};
 
 		gpio3: gpio@c0800110 {
 			interrupts = <GIC_SPI 12 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_PERE_GPIODM0>;
 		};
 
 		gpio4: gpio@c0800910 {
 			interrupts = <GIC_SPI 16 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_PERE_GPIODM0>;
 		};
 
 		gpio5: gpio@c0400110 {
 			interrupts = <GIC_SPI 20 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_PERW_GPIODM0>;
 		};
 
 		gpio6: gpio@c0400910 {
 			interrupts = <GIC_SPI 24 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_PERW_GPIODM0>;
+			clocks = <&scmi_clk R8A78000_CLK_PERW_GPIODM0>;
 		};
 
 		gpio7: gpio@c0401110 {
 			interrupts = <GIC_SPI 28 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_PERW_GPIODM0>;
 		};
 
 		gpio8: gpio@c0401910 {
 			interrupts = <GIC_SPI 32 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_PERW_GPIODM0>;
 		};
 
 		gpio9: gpio@c9b00110 {
 			interrupts = <GIC_SPI 36 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_HSCN_GPIODM0>;
+			clocks = <&scmi_clk R8A78000_CLK_HSCN_GPIODM0>;
 		};
 
 		gpio10: gpio@c9b00910 {
 			interrupts = <GIC_SPI 40 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_HSCN_GPIODM0>;
 		};
 
 		i2c1: i2c@c06c0000 {
 			interrupts = <GIC_SPI 573 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_I2C1>;
 		};
 
 		i2c2: i2c@c06c8000 {
 			interrupts = <GIC_SPI 574 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_I2C2>;
 		};
 
 		i2c3: i2c@c06d0000 {
 			interrupts = <GIC_SPI 575 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_I2C3>;
 		};
 
 		i2c4: i2c@c06d8000 {
 			interrupts = <GIC_SPI 576 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_I2C4>;
 		};
 
 		i2c5: i2c@c06e0000 {
 			interrupts = <GIC_SPI 577 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_I2C5>;
+			clocks = <&scmi_clk R8A78000_CLK_I2C5>;
 		};
 
 		i2c6: i2c@c06e8000 {
 			interrupts = <GIC_SPI 578 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_I2C6>;
+			clocks = <&scmi_clk R8A78000_CLK_I2C6>;
 		};
 
 		i2c7: i2c@c06f0000 {
 			interrupts = <GIC_SPI 579 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_I2C7>;
 		};
 
 		i2c8: i2c@c06f8000 {
 			interrupts = <GIC_SPI 580 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_I2C8>;
 		};
 
 		can0_global: can0-global@c1420000 {
+			clocks = <&scmi_clk R8A78000_CLK_CANFD_SCP_MAIN>,
+				 <&scmi_clk R8A78000_CLK_CANFD0>;
+
 			can0: can0 {
 				channel = <0>;
 				interrupts = <GIC_SPI 832 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
@@ -172,6 +202,9 @@
 		};
 
 		can1_global: can1-global@c1520000 {
+			clocks = <&scmi_clk R8A78000_CLK_CANFD_SCP_MAIN>,
+				 <&scmi_clk R8A78000_CLK_CANFD1>;
+
 			can8: can8 {
 				channel = <0>;
 				interrupts = <GIC_SPI 849 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
@@ -213,18 +246,12 @@
 			};
 		};
 
-		clkc: clock-controller@c08f0000 {
-			compatible = "renesas,r8a78000-clkc-mdlc";
-			reg = <0xc08f0000 0x4000>;
-			#clock-cells = <2>;
-		};
-
 		adg0: audio-clock@ec530000 {
 			compatible = "renesas,rcar-adg";
 			reg = <0xec530000 0x140>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_ADG0>,
-				 <&scmi_clk R8A78000_SCMI_CLK_ADGHD1CK_MP_BUS>,
-				 <&scmi_clk R8A78000_SCMI_CLK_ADGHD4CK_MP_BUS>,
+			clocks = <&scmi_clk R8A78000_CLK_ADG0>,
+				 <&scmi_clk R8A78000_CLK_ADGHD1CK_MP_BUS>,
+				 <&scmi_clk R8A78000_CLK_ADGHD4CK_MP_BUS>,
 				 <&audio_clk_a>, <&audio_clk_b>, <&audio_clk_c>;
 			clock-names = "pclk", "s0d1", "s0d4",
 				      "clk_a", "clk_b", "clk_c";
@@ -239,9 +266,9 @@
 		adg1: audio-clock@ed530000 {
 			compatible = "renesas,rcar-adg";
 			reg = <0xed530000 0x140>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_ADG1>,
-				 <&scmi_clk R8A78000_SCMI_CLK_ADGHD1CK_MP_BUS>,
-				 <&scmi_clk R8A78000_SCMI_CLK_ADGHD4CK_MP_BUS>,
+			clocks = <&scmi_clk R8A78000_CLK_ADG1>,
+				 <&scmi_clk R8A78000_CLK_ADGHD1CK_MP_BUS>,
+				 <&scmi_clk R8A78000_CLK_ADGHD4CK_MP_BUS>,
 				 <&audio_clk_a>, <&audio_clk_b>, <&audio_clk_c>;
 			clock-names = "pclk", "s0d1", "s0d4",
 				      "clk_a", "clk_b", "clk_c";
@@ -651,8 +678,8 @@
 			       <&audio_dmac0 1 0x7d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 513 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI00>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI0>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI00>,
+				 <&scmi_clk R8A78000_CLK_SSI0>,
 				 <&adg0 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -670,8 +697,8 @@
 			       <&audio_dmac0 1 0x6d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 514 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI01>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI0>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI01>,
+				 <&scmi_clk R8A78000_CLK_SSI0>,
 				 <&adg0 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -689,8 +716,8 @@
 			       <&audio_dmac0 1 0x5d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 515 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI02>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI0>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI02>,
+				 <&scmi_clk R8A78000_CLK_SSI0>,
 				 <&adg0 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -708,8 +735,8 @@
 			       <&audio_dmac0 1 0x4d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 516 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI03>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI0>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI03>,
+				 <&scmi_clk R8A78000_CLK_SSI0>,
 				 <&adg0 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -727,8 +754,8 @@
 			       <&audio_dmac0 1 0x3d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 517 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI04>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI0>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI04>,
+				 <&scmi_clk R8A78000_CLK_SSI0>,
 				 <&adg0 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -746,8 +773,8 @@
 			       <&audio_dmac0 1 0x2d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 518 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI05>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI0>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI05>,
+				 <&scmi_clk R8A78000_CLK_SSI0>,
 				 <&adg0 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -765,8 +792,8 @@
 			       <&audio_dmac0 1 0x2b>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 519 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI06>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI0>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI06>,
+				 <&scmi_clk R8A78000_CLK_SSI0>,
 				 <&adg0 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -784,8 +811,8 @@
 			       <&audio_dmac0 1 0x29>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 520 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI07>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI0>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI07>,
+				 <&scmi_clk R8A78000_CLK_SSI0>,
 				 <&adg0 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -803,8 +830,8 @@
 			       <&audio_dmac0 1 0x27>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 521 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI08>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI0>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI08>,
+				 <&scmi_clk R8A78000_CLK_SSI0>,
 				 <&adg0 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -822,8 +849,8 @@
 			       <&audio_dmac0 1 0x25>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 522 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI09>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI0>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI09>,
+				 <&scmi_clk R8A78000_CLK_SSI0>,
 				 <&adg0 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -841,8 +868,8 @@
 			       <&audio_dmac2 1 0x7d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 523 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI10>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI1>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI10>,
+				 <&scmi_clk R8A78000_CLK_SSI1>,
 				 <&adg1 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -860,8 +887,8 @@
 			       <&audio_dmac2 1 0x6d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 524 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI11>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI1>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI11>,
+				 <&scmi_clk R8A78000_CLK_SSI1>,
 				 <&adg1 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -879,8 +906,8 @@
 			       <&audio_dmac2 1 0x5d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 525 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI12>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI1>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI12>,
+				 <&scmi_clk R8A78000_CLK_SSI1>,
 				 <&adg1 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -898,8 +925,8 @@
 			       <&audio_dmac2 1 0x4d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 526 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI13>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI1>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI13>,
+				 <&scmi_clk R8A78000_CLK_SSI1>,
 				 <&adg1 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -917,8 +944,8 @@
 			       <&audio_dmac2 1 0x3d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 527 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI14>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI1>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI14>,
+				 <&scmi_clk R8A78000_CLK_SSI1>,
 				 <&adg1 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -936,8 +963,8 @@
 			       <&audio_dmac2 1 0x2d>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 528 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI15>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI1>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI15>,
+				 <&scmi_clk R8A78000_CLK_SSI1>,
 				 <&adg1 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -955,8 +982,8 @@
 			       <&audio_dmac2 1 0x2b>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 529 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI16>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI1>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI16>,
+				 <&scmi_clk R8A78000_CLK_SSI1>,
 				 <&adg1 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -974,8 +1001,8 @@
 			       <&audio_dmac2 1 0x29>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 530 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI17>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI1>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI17>,
+				 <&scmi_clk R8A78000_CLK_SSI1>,
 				 <&adg1 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -993,8 +1020,8 @@
 			       <&audio_dmac2 1 0x27>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 531 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI18>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI1>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI18>,
+				 <&scmi_clk R8A78000_CLK_SSI1>,
 				 <&adg1 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -1012,8 +1039,8 @@
 			       <&audio_dmac2 1 0x25>;
 			dma-names = "rx", "tx";
 			interrupts = <GIC_SPI 532 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_SSI19>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SSI1>,
+			clocks = <&scmi_clk R8A78000_CLK_SSI19>,
+				 <&scmi_clk R8A78000_CLK_SSI1>,
 				 <&adg1 ADG_CLKSRC(BRGA)>;
 			clock-names = "ssi", "ssi-domain", "audio-clk";
 			#address-cells = <1>;
@@ -1026,7 +1053,7 @@
 			reg = <0xc9b9e000 0x1000>,
 			      <0xc9b80000 0x40000>;
 			reg-names = "rmac", "base_secure";
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_CORE_RSW3_AES>,
+			clocks = <&scmi_clk R8A78000_CLK_CORE_RSW3_AES>,
 				 <&rsw3_aes_clk>;
 			clock-names = "gate", "mdc-source";
 			channel = <0>;
@@ -1040,7 +1067,7 @@
 			reg = <0xc9ba0000 0x1000>,
 			      <0xc9b80000 0x40000>;
 			reg-names = "rmac", "base_secure";
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_CORE_RSW3_AES>,
+			clocks = <&scmi_clk R8A78000_CLK_CORE_RSW3_AES>,
 				 <&rsw3_aes_clk>;
 			clock-names = "gate", "mdc-source";
 			channel = <1>;
@@ -1054,7 +1081,7 @@
 			reg = <0xc9ba2000 0x1000>,
 			      <0xc9b80000 0x40000>;
 			reg-names = "rmac", "base_secure";
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_CORE_RSW3_AES>,
+			clocks = <&scmi_clk R8A78000_CLK_CORE_RSW3_AES>,
 				 <&rsw3_aes_clk>;
 			clock-names = "gate", "mdc-source";
 			channel = <2>;
@@ -1068,7 +1095,7 @@
 			reg = <0xc9ba4000 0x1000>,
 			      <0xc9b80000 0x40000>;
 			reg-names = "rmac", "base_secure";
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_CORE_RSW3_AES>,
+			clocks = <&scmi_clk R8A78000_CLK_CORE_RSW3_AES>,
 				 <&rsw3_aes_clk>;
 			clock-names = "gate", "mdc-source";
 			channel = <3>;
@@ -1082,7 +1109,7 @@
 			reg = <0xc9ba6000 0x1000>,
 			      <0xc9b80000 0x40000>;
 			reg-names = "rmac", "base_secure";
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_CORE_RSW3_AES>,
+			clocks = <&scmi_clk R8A78000_CLK_CORE_RSW3_AES>,
 				 <&rsw3_aes_clk>;
 			clock-names = "gate", "mdc-source";
 			channel = <4>;
@@ -1093,27 +1120,27 @@
 
 		eth_pcs: pcs@c9c50000 {
 			pcs_ch4: phy@4 {
-				clocks = <&scmi_clk R8A78000_SCMI_CLK_XPCS4>;
+				clocks = <&scmi_clk R8A78000_CLK_XPCS4>;
 			};
 
 			pcs_ch5: phy@5 {
-				clocks = <&scmi_clk R8A78000_SCMI_CLK_XPCS5>;
+				clocks = <&scmi_clk R8A78000_CLK_XPCS5>;
 			};
 		};
 
 		rswitch3: ethernet@c9bc0000 {
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_RSW3>,
-				 <&scmi_clk R8A78000_SCMI_CLK_S0D2_RSW3_MAIN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_S0D4_RSW3_MAIN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SUBD1_RSW3_MAIN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_CORE_RSW3_MAIN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_S0D2_RSW3_TSN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_S0D4_RSW3_TSN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SUBD1_RSW3_TSN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_CORE_RSW3_TSN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_CORE_RSW3_MFWD>,
-				 <&scmi_clk R8A78000_SCMI_CLK_S0D4_RSW3_AES>,
-				 <&scmi_clk R8A78000_SCMI_CLK_CORE_RSW3_AES>;
+			clocks = <&scmi_clk R8A78000_CLK_RSW3>,
+				 <&scmi_clk R8A78000_CLK_S0D2_RSW3_MAIN>,
+				 <&scmi_clk R8A78000_CLK_S0D4_RSW3_MAIN>,
+				 <&scmi_clk R8A78000_CLK_SUBD1_RSW3_MAIN>,
+				 <&scmi_clk R8A78000_CLK_CORE_RSW3_MAIN>,
+				 <&scmi_clk R8A78000_CLK_S0D2_RSW3_TSN>,
+				 <&scmi_clk R8A78000_CLK_S0D4_RSW3_TSN>,
+				 <&scmi_clk R8A78000_CLK_SUBD1_RSW3_TSN>,
+				 <&scmi_clk R8A78000_CLK_CORE_RSW3_TSN>,
+				 <&scmi_clk R8A78000_CLK_CORE_RSW3_MFWD>,
+				 <&scmi_clk R8A78000_CLK_S0D4_RSW3_AES>,
+				 <&scmi_clk R8A78000_CLK_CORE_RSW3_AES>;
 			clock-names = "module", "main-axi", "main-apb", "main-phy",
 				      "main-core", "tsn-axi", "tsn-apb", "tsn-phy",
 				      "tsn-core", "mfwd-core", "aes-apb", "aes-core";
@@ -1123,10 +1150,10 @@
 			interrupts = <GIC_SPI 494 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
 				     <GIC_SPI 502 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
 			interrupt-names = "tdis", "tes_int_n";
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_RSW3TSNTES0>,
-				 <&scmi_clk R8A78000_SCMI_CLK_S0D2_RSW3_TSN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_S0D4_RSW3_TSN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SUBD1_RSW3_TSN>;
+			clocks = <&scmi_clk R8A78000_CLK_RSW3TSNTES0>,
+				 <&scmi_clk R8A78000_CLK_S0D2_RSW3_TSN>,
+				 <&scmi_clk R8A78000_CLK_S0D4_RSW3_TSN>,
+				 <&scmi_clk R8A78000_CLK_SUBD1_RSW3_TSN>;
 			clock-names = "module", "axi", "apb", "phy";
 		};
 
@@ -1134,19 +1161,19 @@
 			interrupts = <GIC_SPI 498 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
 				     <GIC_SPI 506 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
 			interrupt-names = "tdis", "tes_int_n";
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_RSW3TSNTES4>,
-				 <&scmi_clk R8A78000_SCMI_CLK_S0D2_RSW3_TSN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_S0D4_RSW3_TSN>,
-				 <&scmi_clk R8A78000_SCMI_CLK_SUBD1_RSW3_TSN>;
+			clocks = <&scmi_clk R8A78000_CLK_RSW3TSNTES4>,
+				 <&scmi_clk R8A78000_CLK_S0D2_RSW3_TSN>,
+				 <&scmi_clk R8A78000_CLK_S0D4_RSW3_TSN>,
+				 <&scmi_clk R8A78000_CLK_SUBD1_RSW3_TSN>;
 			clock-names = "module", "axi", "apb", "phy";
 		};
 
 		mp_phy: mp_phy@c9a00000 {
-			clocks = <&scmi_clk R8A78000_SCMI_CLK_MPPHY01>,
-				 <&scmi_clk R8A78000_SCMI_CLK_MPPHY11>,
-				 <&scmi_clk R8A78000_SCMI_CLK_MPPHY21>,
-				 <&scmi_clk R8A78000_SCMI_CLK_MPPHY31>,
-				 <&scmi_clk R8A78000_SCMI_CLK_MPPHY02>;
+			clocks = <&scmi_clk R8A78000_CLK_MPPHY01>,
+				 <&scmi_clk R8A78000_CLK_MPPHY11>,
+				 <&scmi_clk R8A78000_CLK_MPPHY21>,
+				 <&scmi_clk R8A78000_CLK_MPPHY31>,
+				 <&scmi_clk R8A78000_CLK_MPPHY02>;
 			/* MPPHY02 starts in Module STOP and only needs its clock enabled. */
 			/*
 			 * MPPHY01, MPPHY11, MPPHY21, and MPPHY31 start in Module Standby

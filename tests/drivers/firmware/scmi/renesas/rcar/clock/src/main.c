@@ -11,7 +11,7 @@
 #include <zephyr/drivers/clock_control.h>
 #include <zephyr/drivers/firmware/scmi/clk.h>
 #include <zephyr/drivers/firmware/scmi/protocol.h>
-#include <zephyr/dt-bindings/clock/r8a78000_scmi_clock.h>
+#include <zephyr/dt-bindings/clock/r8a78000_cpg_mssr.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/ztest.h>
 
@@ -23,7 +23,7 @@ LOG_MODULE_REGISTER(scmi_clock_test, LOG_LEVEL_INF);
  * SCIF1 is the R-Car R52 console and must remain enabled.  SCIF0 is unused
  * by the board DTS and is also the non-console test target used by scmi_reset.
  */
-#define RCAR_X5H_SCMI_CLOCK_TEST_ID R8A78000_SCMI_CLK_SCIF0
+#define RCAR_X5H_SCMI_CLOCK_TEST_ID R8A78000_CLK_SCIF0
 
 #define SCMI_CLOCK_SUBSYS(id) ((clock_control_subsys_t)(uintptr_t)(id))
 #define SCMI_CLOCK_RATE(rate) ((clock_control_subsys_rate_t)(uintptr_t)(rate))
