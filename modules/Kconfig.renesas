@@ -571,11 +571,6 @@ config USE_RX_FSP_SCI_B_UART
 
 endif # HAS_RENESAS_RX_FSP
 
-config HAS_RENESAS_RCARSOC_DRV
-	bool
-	help
-	  Enable Renesas RCar Hal Driver support
-
 if HAS_RENESAS_RCARSOC_DRV
 
 config USE_RCARSOC_DRV_DMAC
@@ -597,5 +592,10 @@ config USE_RCARSOC_DRV_ECM
 	bool
 	help
 	  Enable RCAR hal ECM driver
+
+config USE_RCARSOC_DRV_OSTM
+	bool
+	help
+	  Enable RCAR hal OSTM driver
 
 endif # HAS_RENESAS_RCARSOC_DRV
