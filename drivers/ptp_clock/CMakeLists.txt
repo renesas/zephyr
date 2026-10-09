@@ -11,6 +11,7 @@ zephyr_library_sources_ifdef(CONFIG_PTP_CLOCK_SHELL ptp_clock_shell.c)
 zephyr_library_sources_ifdef(CONFIG_PTP_CLOCK_NXP_ENET ptp_clock_nxp_enet.c)
 zephyr_library_sources_ifdef(CONFIG_PTP_CLOCK_NXP_ENET_QOS ptp_clock_nxp_enet_qos.c)
 zephyr_library_sources_ifdef(CONFIG_PTP_CLOCK_NXP_NETC ptp_clock_nxp_netc.c)
+zephyr_library_sources_ifdef(CONFIG_PTP_CLOCK_RENESAS_RCAR ptp_clock_renesas_rcar.c)
 # zephyr-keep-sorted-stop
 
 if(CONFIG_PTP_CLOCK_NATIVE)
