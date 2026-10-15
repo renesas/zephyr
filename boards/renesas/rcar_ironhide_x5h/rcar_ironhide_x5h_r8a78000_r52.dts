@@ -23,6 +23,8 @@
 		zephyr,console = &scif1;
 		zephyr,shell-uart = &scif1;
 		zephyr,canbus = &can0;
+		zephyr,itcm = &itcm;
+		zephyr,dtcm = &btcm;
 	};
 
 	aliases {
