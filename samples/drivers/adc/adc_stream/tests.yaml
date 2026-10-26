@@ -27,3 +27,9 @@ tests:
   sample.driver.adc_stream.pse84:
     platform_allow:
       - kit_pse84_eval/pse846gps2dbzc4a/m55
+  sample.drivers.adc.adc_stream.rh850-adck-stream:
+    extra_args:
+      - EXTRA_CONF_FILE=rh850-adck-stream.conf
+      - DTC_OVERLAY_FILE=boards/pb_rh850u2b_468pin_r7f70254xfabg-c.overlay
+    platform_allow:
+      - pb_rh850u2b_468pin/r7f70254xfabg-c
