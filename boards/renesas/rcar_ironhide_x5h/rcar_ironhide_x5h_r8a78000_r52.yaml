@@ -10,6 +10,7 @@ supported:
   - gpio
   - i2c
   - mbox
+  - netif:eth
   - uart
   - watchdog
 vendor: renesas
