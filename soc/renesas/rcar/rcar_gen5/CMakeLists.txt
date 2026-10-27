@@ -28,3 +28,5 @@ zephyr_linker_sources_ifdef(CONFIG_RCAR_BACKUP_BUFFER SECTIONS rcar_backup_buffe
 set_property(GLOBAL APPEND PROPERTY extra_post_build_byproducts
   ${PROJECT_BINARY_DIR}/${CONFIG_KERNEL_BIN_NAME}.srec
 )
+
+zephyr_ld_options(-Wl,--no-warn-rwx-segments)
