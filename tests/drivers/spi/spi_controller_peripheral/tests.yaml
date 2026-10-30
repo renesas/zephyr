@@ -31,7 +31,6 @@ common:
     - pb_rh850u2b_468pin/r7f70254xafabg-c
     - pb_rh850u2b_468pin/r7f70254xfabg-c
     - pb_rh850u2c_292pin/r7f702600afabb-c
-    - pb_rh850u2c_292pin/r7f702600fabb-c
 
 tests:
   drivers.spi.spi_esp32:
@@ -192,7 +191,6 @@ tests:
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
       - pb_rh850u2c_292pin/r7f702600afabb-c
-      - pb_rh850u2c_292pin/r7f702600fabb-c
 
   drivers.spi.spi_fast:
     extra_args: DTC_OVERLAY_FILE="boards/nrf54h20dk_nrf54h20_cpuapp_fast.overlay"
@@ -212,8 +210,6 @@ tests:
       - nrf7120dk/nrf7120e/cpuapp
       - nrf7120dk/nrf7120/cpuapp/ns
       - ophelia4ev/nrf54l15/cpuapp
-<<<<<<< HEAD:tests/drivers/spi/spi_controller_peripheral/tests.yaml
-=======
       - sam_e54_xpro
       - pb_rh850u2a_516pin/r7f702300aebbc-c
       - pb_rh850u2a_516pin/r7f702300bebbc-c
@@ -222,8 +218,6 @@ tests:
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
       - pb_rh850u2c_292pin/r7f702600afabb-c
-      - pb_rh850u2c_292pin/r7f702600fabb-c
->>>>>>> 5ae34d9a6e0 (test: spi: Create test case for RH850 SPI):tests/drivers/spi/spi_controller_peripheral/testcase.yaml
 
   drivers.spi.spis_fast:
     # SPIS120 instance occupies P6 which is not available on nRF54H20 DK pin headers
@@ -246,8 +240,6 @@ tests:
       - nrf7120dk/nrf7120e/cpuapp
       - nrf7120dk/nrf7120/cpuapp/ns
       - ophelia4ev/nrf54l15/cpuapp
-<<<<<<< HEAD:tests/drivers/spi/spi_controller_peripheral/tests.yaml
-=======
       - sam_e54_xpro
       - pb_rh850u2a_516pin/r7f702300aebbc-c
       - pb_rh850u2a_516pin/r7f702300bebbc-c
@@ -256,16 +248,12 @@ tests:
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
       - pb_rh850u2c_292pin/r7f702600afabb-c
-      - pb_rh850u2c_292pin/r7f702600fabb-c
->>>>>>> 5ae34d9a6e0 (test: spi: Create test case for RH850 SPI):tests/drivers/spi/spi_controller_peripheral/testcase.yaml
 
   drivers.spi.pm_runtime:
     extra_configs:
       - CONFIG_PM_DEVICE=y
       - CONFIG_PM_DEVICE_RUNTIME=y
     filter: CONFIG_SOC_FAMILY_NORDIC_NRF
-<<<<<<< HEAD:tests/drivers/spi/spi_controller_peripheral/tests.yaml
-=======
     platform_exclude:
       - sam_e54_xpro
       - pb_rh850u2a_516pin/r7f702300aebbc-c
@@ -275,8 +263,6 @@ tests:
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
       - pb_rh850u2c_292pin/r7f702600afabb-c
-      - pb_rh850u2c_292pin/r7f702600fabb-c
->>>>>>> 5ae34d9a6e0 (test: spi: Create test case for RH850 SPI):tests/drivers/spi/spi_controller_peripheral/testcase.yaml
 
   drivers.spi.spi_cross_domain:
     harness_config:
@@ -298,10 +284,6 @@ tests:
       - nrf54lv10dk/nrf54lv10a/cpuapp/ns
       - ophelia4ev/nrf54l15/cpuapp
       - nrf7120dk/nrf7120/cpuapp
-<<<<<<< HEAD:tests/drivers/spi/spi_controller_peripheral/tests.yaml
-      - nrf7120dk/nrf7120e/cpuapp
-      - nrf7120dk/nrf7120/cpuapp/ns
-=======
       - sam_e54_xpro
       - pb_rh850u2a_516pin/r7f702300aebbc-c
       - pb_rh850u2a_516pin/r7f702300bebbc-c
@@ -310,15 +292,11 @@ tests:
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
       - pb_rh850u2c_292pin/r7f702600afabb-c
-      - pb_rh850u2c_292pin/r7f702600fabb-c
->>>>>>> 5ae34d9a6e0 (test: spi: Create test case for RH850 SPI):tests/drivers/spi/spi_controller_peripheral/testcase.yaml
 
   drivers.spi.direct_xfer:
     extra_configs:
       - CONFIG_SPI_NRFX_RAM_BUFFER_SIZE=0
     filter: CONFIG_SOC_FAMILY_NORDIC_NRF
-<<<<<<< HEAD:tests/drivers/spi/spi_controller_peripheral/tests.yaml
-=======
     platform_exclude:
       - sam_e54_xpro
       - pb_rh850u2a_516pin/r7f702300aebbc-c
@@ -328,15 +306,12 @@ tests:
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
       - pb_rh850u2c_292pin/r7f702600afabb-c
-      - pb_rh850u2c_292pin/r7f702600fabb-c
->>>>>>> 5ae34d9a6e0 (test: spi: Create test case for RH850 SPI):tests/drivers/spi/spi_controller_peripheral/testcase.yaml
 
   drivers.spi.direct_xfer.no_prealloc:
     extra_configs:
       - CONFIG_SPI_NRFX_RAM_BUFFER_SIZE=0
       - CONFIG_PREALLOC_BUFFERS=n
     filter: CONFIG_SOC_FAMILY_NORDIC_NRF
-<<<<<<< HEAD:tests/drivers/spi/spi_controller_peripheral/tests.yaml
 
   drivers.spi.stm32_interrupt:
     extra_configs:
@@ -371,7 +346,6 @@ tests:
       - nucleo_f429zi/stm32f429xx
       - nucleo_g474re/stm32g474xx
       - nucleo_u385rg_q/stm32u385xx
-=======
     platform_exclude:
       - sam_e54_xpro
       - pb_rh850u2a_516pin/r7f702300aebbc-c
@@ -381,7 +355,6 @@ tests:
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
       - pb_rh850u2c_292pin/r7f702600afabb-c
-      - pb_rh850u2c_292pin/r7f702600fabb-c
 
   drivers.spi.mspi_mode0:
     extra_configs:
@@ -394,7 +367,6 @@ tests:
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
       - pb_rh850u2c_292pin/r7f702600afabb-c
-      - pb_rh850u2c_292pin/r7f702600fabb-c
 
   drivers.spi.mspi_mode1:
     extra_configs:
@@ -407,7 +379,6 @@ tests:
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
       - pb_rh850u2c_292pin/r7f702600afabb-c
-      - pb_rh850u2c_292pin/r7f702600fabb-c
 
   drivers.spi.mspi_mode2:
     extra_configs:
@@ -420,7 +391,6 @@ tests:
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
       - pb_rh850u2c_292pin/r7f702600afabb-c
-      - pb_rh850u2c_292pin/r7f702600fabb-c
 
   drivers.spi.mspi_mode3:
     extra_configs:
@@ -433,5 +403,3 @@ tests:
       - pb_rh850u2b_468pin/r7f70254xafabg-c
       - pb_rh850u2b_468pin/r7f70254xfabg-c
       - pb_rh850u2c_292pin/r7f702600afabb-c
-      - pb_rh850u2c_292pin/r7f702600fabb-c
->>>>>>> 5ae34d9a6e0 (test: spi: Create test case for RH850 SPI):tests/drivers/spi/spi_controller_peripheral/testcase.yaml
