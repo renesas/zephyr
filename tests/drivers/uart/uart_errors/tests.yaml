@@ -25,6 +25,22 @@ tests:
       - pic32cx_sg41_cult
       - pic32cm_sg00_cpro
       - pic32ck_gc01_cult
+      - pb_rh850u2a_516pin/r7f702300aebbc-c
+      - pb_rh850u2a_516pin/r7f702300bebbc-c
+      - pb_rh850u2a_516pin/r7f702300ebbg-c
+      - pb_rh850u2b_292pin/r7f70254xafabb-c
+      - pb_rh850u2b_468pin/r7f70254xafabg-c
+      - pb_rh850u2b_468pin/r7f70254xfabg-c
+      - pb_rh850u2c_292pin/r7f702600afabb-c
+      - y_ask_rh850u2a/r7f702302fabb-c
+      - y_ask_rh850u2a/r7f702300bfaba-c
+      - y_ask_rh850u2b/r7f70255xafabb-c
+      - y_ask_rh850u2b/r7f70255xbfabb-c
+      - y_ask_rh850u2b/r7f70255xfabb-c
+      - y_ask_rh850u2b/r7f70254xafabb-c
+      - y_ask_rh850u2b/r7f70254xfabb-c
+      - y_ask_rh850u2c/r7f702600afabb-c
+      - y_ask_rh850u2c/r7f702606afabb-c
   drivers.uart.uart_errors.async:
     filter: CONFIG_SERIAL_SUPPORT_ASYNC
     platform_allow:
