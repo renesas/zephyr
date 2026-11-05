@@ -984,9 +984,12 @@
 			      <0xc9b80000 0x00040000>,
 			      <0xc9c88000 0x800>,
 			      <0xc9c89000 0x800>,
-			      <0x18a097b0 0x4>;
+			      <0x18a097b0 0x4>,
+			      <0x18a087ac 0x4>,
+			      <0x18a097ac 0x4>;
 			reg-names = "base", "secure_base", "gptp_base", "secure_ptp",
-				    "intc_gwca_cr_mask";
+				    "intc_gwca_cr_mask", "intc_etha_cr_status",
+				    "intc_etha_cr_mask";
 			interrupt-parent = <&gic>;
 			status = "disabled";
 

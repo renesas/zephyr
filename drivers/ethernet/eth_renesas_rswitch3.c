@@ -115,6 +115,50 @@ static int rswitch3_etha_change_mode(const struct device *dev, uint32_t etha_por
 	return ret;
 }
 
+static inline uint32_t rswitch3_etha_reg(uint32_t etha_port, uint32_t reg)
+{
+	return RSWITCH3_ETHA_OFFSET + etha_port * RSWITCH3_ETHA_SIZE + reg;
+}
+
+#define RSW3_INTC_ETHA_ALL GENMASK(RSWITCH3_NUM_AGENTS - 3, 0)
+
+static void rswitch3_etha_err_irq_setup(const struct device *dev, uint32_t etha_port)
+{
+	const struct rswitch3_config *config = dev->config;
+	struct rswitch3_data *data = dev->data;
+
+	rswitch3_write(dev, rswitch3_etha_reg(etha_port, EAEIS0), EAEI0_ECC);
+	rswitch3_write(dev, rswitch3_etha_reg(etha_port, EAEIS2), EAEI2_ECC);
+	rswitch3_write(dev, rswitch3_etha_reg(etha_port, EAEIE0), EAEI0_ECC);
+	rswitch3_write(dev, rswitch3_etha_reg(etha_port, EAEIE2), EAEI2_ECC);
+
+	data->etha_irq_agents |= BIT(etha_port);
+	sys_write32(sys_read32(config->intc_etha_cr_mask) & ~BIT(etha_port),
+		    config->intc_etha_cr_mask);
+}
+
+static void rswitch3_etha_err_isr(const struct device *dev)
+{
+	const struct rswitch3_config *config = dev->config;
+	struct rswitch3_data *data = dev->data;
+	uint32_t agents = sys_read32(config->intc_etha_cr_status) & data->etha_irq_agents;
+
+	while (agents != 0U) {
+		uint32_t agent = find_lsb_set(agents) - 1U;
+		uint32_t eis0 = rswitch3_read(dev, rswitch3_etha_reg(agent, EAEIS0)) & EAEI0_ECC;
+		uint32_t eis2 = rswitch3_read(dev, rswitch3_etha_reg(agent, EAEIS2)) & EAEI2_ECC;
+
+		rswitch3_write(dev, rswitch3_etha_reg(agent, EAEIS0), eis0);
+		rswitch3_write(dev, rswitch3_etha_reg(agent, EAEIS2), eis2);
+
+		data->etha_tx_errors[agent] += POPCOUNT(eis0) + POPCOUNT(eis2);
+
+		LOG_ERR_RATELIMIT("ETHA%u error: EAEIS0 0x%x EAEIS2 0x%x", agent, eis0, eis2);
+
+		agents &= ~BIT(agent);
+	}
+}
+
 static void rswitch3_etha_init_tsn_egress_path(const struct device *dev, uint32_t etha_port)
 {
 	const struct rswitch3_config *config = dev->config;
@@ -410,6 +454,8 @@ static int rswitch3_etha_hw_init_tsn_internal(const struct device *dev, uint32_t
 
 	sys_write32(EATDQC_DISABLE_CUT_THROUGH, etha_base + EATDQC);
 
+	rswitch3_etha_err_irq_setup(dev, rswitch_port);
+
 	return 0;
 }
 
@@ -477,6 +523,8 @@ static int rswitch3_etha_hw_init_physical(const struct device *dev, uint32_t por
 	 */
 	rswitch3_modify(dev, etha_base - config->secure_base + MPIC, MPIC_PIS,
 			FIELD_PREP(MPIC_PIS, mipc_pis_val));
+
+	rswitch3_etha_err_irq_setup(dev, port_id);
 
 	return 0;
 }
@@ -754,13 +802,15 @@ static int rswitch3_fwd_init(const struct device *dev)
 #define RSW3_INTC_GWCA_BITS(gw)    (RSW3_INTC_GWDIS_BITS(gw) | RSW3_INTC_GWTSDIS_BITS(gw))
 #define RSW3_INTC_GWCA_ALL         (RSW3_INTC_GWCA_BITS(0) | RSW3_INTC_GWCA_BITS(1))
 
-/* Sets every bit of both channels, called once before any gateway starts. */
-static void rswitch3_mask_gwca_interrupts(const struct device *dev)
+/* Masks the gateways and every ETHA, called once before any of them starts. */
+static void rswitch3_mask_merged_interrupts(const struct device *dev)
 {
 	const struct rswitch3_config *cfg = dev->config;
 
 	sys_write32(sys_read32(cfg->intc_gwca_cr_mask) | RSW3_INTC_GWCA_ALL,
 		    cfg->intc_gwca_cr_mask);
+	sys_write32(sys_read32(cfg->intc_etha_cr_mask) | RSW3_INTC_ETHA_ALL,
+		    cfg->intc_etha_cr_mask);
 }
 
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_GWCA)
@@ -1400,6 +1450,42 @@ static void rswitch3_gwca_isr(const struct device *dev)
 	}
 }
 
+static void rswitch3_gwca_err_irq_setup(const struct device *gw)
+{
+	rswitch3_gwca_write(gw, GWEIS0, GWEI0_ERRORS);
+	rswitch3_gwca_write(gw, GWEIS1, GWEI1_ERRORS);
+	rswitch3_gwca_write(gw, GWEIS4, GWEI4_ERRORS);
+	rswitch3_gwca_write(gw, GWEIS5, GWEI5_ERRORS);
+
+	rswitch3_gwca_write(gw, GWEIE0, GWEI0_ERRORS);
+	rswitch3_gwca_write(gw, GWEIE1, GWEI1_ERRORS);
+	rswitch3_gwca_write(gw, GWEIE4, GWEI4_ERRORS);
+	rswitch3_gwca_write(gw, GWEIE5, GWEI5_ERRORS);
+}
+
+static void rswitch3_gwca_err_isr(const struct device *gw)
+{
+	const struct rswitch3_gwca_config *gw_cfg = gw->config;
+	struct rswitch3_gwca_data *gw_data = gw->data;
+	uint32_t eis0 = rswitch3_gwca_read(gw, GWEIS0) & GWEI0_ERRORS;
+	uint32_t eis1 = rswitch3_gwca_read(gw, GWEIS1) & GWEI1_ERRORS;
+	uint32_t eis4 = rswitch3_gwca_read(gw, GWEIS4) & GWEI4_ERRORS;
+	uint32_t eis5 = rswitch3_gwca_read(gw, GWEIS5) & GWEI5_ERRORS;
+
+	rswitch3_gwca_write(gw, GWEIS0, eis0);
+	rswitch3_gwca_write(gw, GWEIS1, eis1);
+	rswitch3_gwca_write(gw, GWEIS4, eis4);
+	rswitch3_gwca_write(gw, GWEIS5, eis5);
+
+	gw_data->hw_tx_errors += POPCOUNT(eis0) + POPCOUNT(eis1);
+	gw_data->hw_rx_errors += POPCOUNT(eis4) + POPCOUNT(eis5);
+
+	if ((eis0 | eis1 | eis4 | eis5) != 0U) {
+		LOG_ERR_RATELIMIT("GWCA%u error: GWEIS0 0x%x GWEIS1 0x%x GWEIS4 0x%x GWEIS5 0x%x",
+				  gw_cfg->instance, eis0, eis1, eis4, eis5);
+	}
+}
+
 /*
  * IRQ_CONNECT() needs a compile-time instance number, which this runtime
  * ISR-registration code doesn't have -- RSWITCH3_GWCA_IRQ_INIT(inst) is
@@ -1496,6 +1582,9 @@ static int rswitch3_gwca_init(const struct device *gw)
 			(void *)gw, NULL, NULL, K_PRIO_COOP(RSWITCH3_GWCA_RX_PRIO), 0, K_NO_WAIT);
 
 	rswitch3_unmask_gwca_interrupts(gw);
+
+	rswitch3_gwca_err_irq_setup(gw);
+	gw_cfg->irq_config();
 
 	LOG_INF("Renesas R-Switch 3 GWCA%u initialized", gw_cfg->instance);
 
@@ -2000,7 +2089,7 @@ static int rswitch3_init_common(const struct device *dev)
 		return ret;
 	}
 
-	rswitch3_mask_gwca_interrupts(dev);
+	rswitch3_mask_merged_interrupts(dev);
 
 	return 0;
 }
@@ -2060,6 +2149,8 @@ static int rswitch3_init_common(const struct device *dev)
 		.base = DT_INST_REG_ADDR_BY_NAME(inst, base),                                      \
 		.secure_base = DT_INST_REG_ADDR_BY_NAME(inst, secure_base),                        \
 		.intc_gwca_cr_mask = DT_INST_REG_ADDR_BY_NAME(inst, intc_gwca_cr_mask),            \
+		.intc_etha_cr_status = DT_INST_REG_ADDR_BY_NAME(inst, intc_etha_cr_status),        \
+		.intc_etha_cr_mask = DT_INST_REG_ADDR_BY_NAME(inst, intc_etha_cr_mask),            \
 		.clock_dev = DEVICE_DT_GET(DT_INST_CLOCKS_CTLR_BY_IDX(inst, 0)),                   \
 		.mod_clk = RCAR_DT_INST_CLOCKS_CELL_BY_IDX(inst, 0),                               \
 		RSWITCH3_GWCA_DEV_LIST_INIT(inst)};                                                \
@@ -2080,6 +2171,11 @@ static int rswitch3_init_common(const struct device *dev)
 		if (ret) {                                                                         \
 			return ret;                                                                \
 		}                                                                                  \
+                                                                                                   \
+		IRQ_CONNECT(DT_INST_IRQ_BY_NAME(inst, etha, irq),                                  \
+			    DT_INST_IRQ_BY_NAME(inst, etha, priority), rswitch3_etha_err_isr,      \
+			    DEVICE_DT_INST_GET(inst), 0);                                          \
+		irq_enable(DT_INST_IRQ_BY_NAME(inst, etha, irq));                                  \
                                                                                                    \
 		LOG_INF("Renesas R-Switch 3 initialized");                                         \
                                                                                                    \
@@ -2218,6 +2314,13 @@ DT_INST_FOREACH_STATUS_OKAY(RSWITCH3_INIT)
 							       inst)] RSWITCH3_GWCA_RAM_SECTION    \
 		__aligned(RSWITCH3_GWCA_DESC_ALIGN);                                               \
 	RSWITCH3_GWCA_TS_RING_DEFINE(inst)                                                         \
+	static void rswitch3_gwca_irq_config_##inst(void)                                          \
+	{                                                                                          \
+		IRQ_CONNECT(DT_INST_IRQ_BY_NAME(inst, error, irq),                                 \
+			    DT_INST_IRQ_BY_NAME(inst, error, priority), rswitch3_gwca_err_isr,     \
+			    DEVICE_DT_INST_GET(inst), 0);                                          \
+		irq_enable(DT_INST_IRQ_BY_NAME(inst, error, irq));                                 \
+	}                                                                                          \
 	static struct rswitch3_gwca_data rswitch3_gwca_data_##inst;                                \
 	static const struct rswitch3_gwca_config rswitch3_gwca_config_##inst = {                   \
 		.rswitch_dev = DEVICE_DT_GET(RSWITCH3_GWCA_RSWITCH(inst)),                         \
@@ -2237,6 +2340,7 @@ DT_INST_FOREACH_STATUS_OKAY(RSWITCH3_INIT)
 							 : RSWITCH3_GWCA0_OFFSET,                  \
 		.agent = DT_INST_REG_ADDR(inst),                                                   \
 		.instance = RSWITCH3_GWCA_INSTANCE(inst),                                          \
+		.irq_config = rswitch3_gwca_irq_config_##inst,                                     \
 		.tx_ring_size = RSWITCH3_GWCA_TX_RING(inst),                                       \
 		.rx_ring_size = RSWITCH3_GWCA_RX_RING(inst),                                       \
 		RSWITCH3_GWCA_TS_CONFIG(inst)                                                      \
@@ -2289,6 +2393,10 @@ struct rswitch3_port_data {
 	bool is_started;
 #if defined(CONFIG_NET_STATISTICS_ETHERNET)
 	struct net_stats_eth stats;
+	/* Hardware error totals already added to stats.errors */
+	uint32_t gw_rx_errors_reported;
+	uint32_t gw_tx_errors_reported;
+	uint32_t etha_tx_errors_reported;
 #endif
 };
 
@@ -2537,6 +2645,11 @@ static struct net_stats_eth *rswitch3_port_get_stats_type(const struct device *d
 {
 	const struct rswitch3_port_config *cfg = dev->config;
 	struct rswitch3_port_data *data = dev->data;
+	const struct rswitch3_data *sw_data = cfg->rswitch_dev->data;
+	const struct rswitch3_gwca_data *gw_data = cfg->gwca->data;
+	uint32_t gw_rx_errors;
+	uint32_t gw_tx_errors;
+	uint32_t etha_tx_errors;
 	uint32_t queue_overflow;
 	uint32_t ring_full;
 
@@ -2545,6 +2658,18 @@ static struct net_stats_eth *rswitch3_port_get_stats_type(const struct device *d
 	if ((type & ~ETHERNET_STATS_TYPE_COMMON) == 0U) {
 		return &data->stats;
 	}
+
+	gw_rx_errors = gw_data->hw_rx_errors;
+	gw_tx_errors = gw_data->hw_tx_errors;
+	etha_tx_errors = sw_data->etha_tx_errors[cfg->port_id];
+
+	/* Errors of the gateway are not per port, so every port of it reports the totals. */
+	data->stats.errors.rx += gw_rx_errors - data->gw_rx_errors_reported;
+	data->gw_rx_errors_reported = gw_rx_errors;
+	data->stats.errors.tx += (gw_tx_errors - data->gw_tx_errors_reported) +
+				 (etha_tx_errors - data->etha_tx_errors_reported);
+	data->gw_tx_errors_reported = gw_tx_errors;
+	data->etha_tx_errors_reported = etha_tx_errors;
 
 	if (IS_ENABLED(CONFIG_NET_CHECKSUM_OFFLOAD)) {
 		/* Frames the switch dropped on a bad checksum never reach rx_cb. */

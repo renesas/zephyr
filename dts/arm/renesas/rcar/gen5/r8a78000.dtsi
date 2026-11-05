@@ -1357,8 +1357,19 @@
 			clock-names = "module", "main-axi", "main-apb", "main-phy",
 				      "main-core", "tsn-axi", "tsn-apb", "tsn-phy",
 				      "tsn-core", "mfwd-core", "aes-apb", "aes-core";
-			interrupts = <GIC_SPI 492 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
-			interrupt-names = "gwca_gwdis";
+			interrupts = <GIC_SPI 492 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 491 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			interrupt-names = "gwca_gwdis", "etha";
+
+			gwca0: gwca@d {
+				interrupts = <GIC_SPI 489 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "error";
+			};
+
+			gwca1: gwca@e {
+				interrupts = <GIC_SPI 490 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "error";
+			};
 		};
 
 		tsnes0: ethernet@c9c60000 {

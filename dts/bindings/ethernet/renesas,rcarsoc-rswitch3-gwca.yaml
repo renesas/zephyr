@@ -28,6 +28,13 @@ properties:
       register block and its engine number for FWPBFCSDC() and TPDEMIMC_GDICM()
       from it.
 
+  interrupts:
+    required: true
+    description: Error interrupt of this engine.
+
+  interrupt-names:
+    required: true
+
   renesas,tx-ring-size:
     type: int
     required: true

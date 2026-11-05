@@ -22,8 +22,9 @@ properties:
 
   interrupts:
     description: |
-      GWCA data interrupt ("RX/TX process complete for CPU"). Every queue
-      interrupt of both engines is combined onto this one line.
+      "gwca_gwdis" is the GWCA data interrupt ("RX/TX process complete for CPU").
+      Every queue interrupt of both engines is combined onto this one line.
+      "etha" is the merged error interrupt of the ETHA agents.
     required: true
 
   interrupt-names:

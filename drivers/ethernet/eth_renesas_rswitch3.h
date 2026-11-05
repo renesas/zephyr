@@ -66,6 +66,14 @@ typedef void (*rswitch_gwca_rx_cb_t)(const struct device *dev, uint32_t port_id,
 #define EACKSC   0x013c
 #define EACKSECN 0x0414 /* checksum error counter, cleared on read */
 #define EADQOECN 0x040c /* descriptor queue overflow error counter, cleared on read */
+#define EAEIS0   0x0500
+#define EAEIE0   0x0504
+#define EAEIS2   0x0520
+#define EAEIE2   0x0524
+
+/* ECC errors only: the frame errors in these registers have counters */
+#define EAEI0_ECC GENMASK(4, 0)
+#define EAEI2_ECC GENMASK(31, 24)
 #define MIOC     (RMRO + 0x0010)
 #define MPIC     (RMRO + 0x0004)
 #define MRMAC0   (RMRO + 0x0084)
@@ -223,6 +231,20 @@ enum rsw3_etha_mode {
 #define GWDQOECN 0x1030 /* RX frames lost: GWCA descriptor queue overflow (read clears) */
 #define GWDFECN  0x1038 /* RX frames lost: CPU descriptor ring full (read clears) */
 #define GWCKSC   0x013c
+#define GWEIS0   0x1190
+#define GWEIE0   0x1194
+#define GWEIS1   0x11a0
+#define GWEIE1   0x11a4
+#define GWEIS4   0x1290
+#define GWEIE4   0x1294
+#define GWEIS5   0x12a0
+#define GWEIE5   0x12a4
+
+/* Without GWEIS1.DQOES (counted by GWDQOECN) and GWEIS0.TDFES (on the data line) */
+#define GWEI0_ERRORS (BIT(31) | GENMASK(29, 28) | GENMASK(23, 14) | GENMASK(12, 0))
+#define GWEI1_ERRORS GENMASK(31, 16)
+#define GWEI4_ERRORS (GENMASK(17, 16) | GENMASK(1, 0))
+#define GWEI5_ERRORS (GENMASK(17, 16) | GENMASK(1, 0))
 #define GWIDPC   0x0b80
 #define GWIDC0   0x0c00
 
@@ -490,6 +512,7 @@ struct rswitch3_gwca_config {
 	uint8_t agent;           /* forwarding-agent index (13 or 14) among RSWITCH3_NUM_AGENTS */
 	uint8_t instance;        /* GWCA sub-instance (0 or 1) for TPDEMIMC_GDICM()/FWPBFCSDC() */
 	/* Ring depths, both from this gateway's devicetree node. */
+	void (*irq_config)(void);
 	uint32_t tx_ring_size;
 	uint32_t rx_ring_size;
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_PTP)
@@ -517,6 +540,10 @@ struct rswitch3_gwca_data {
 	struct k_spinlock rx_drops_lock;
 	uint32_t rx_queue_overflow; /* GWDQOECN */
 	uint32_t rx_ring_full;      /* GWDFECN */
+
+	/* Counted by the error ISR */
+	uint32_t hw_rx_errors;
+	uint32_t hw_tx_errors;
 
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_PTP)
 	/* Drains the TS ring: on the TS interrupt, and polled while needed. */
@@ -553,6 +580,9 @@ struct rswitch3_config {
 	mm_reg_t secure_base;
 	/* Merged gateway interrupt mask of the Cortex-R domain. */
 	mm_reg_t intc_gwca_cr_mask;
+	/* Merged ETHA interrupt status and mask of the Cortex-R domain, one bit per ETHA. */
+	mm_reg_t intc_etha_cr_status;
+	mm_reg_t intc_etha_cr_mask;
 	const struct device *clock_dev;
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_GWCA)
 	const struct device *const *gwca_dev; /* [num_gwca] gateway devices of this switch */
@@ -580,6 +610,10 @@ struct rswitch3_data {
 	struct rswitch3_phys_port_ctx phys_ports[RSWITCH3_NUM_AGENTS];
 	/* NET_EVENT_IF_ADMIN_UP callback, replays link state onto TSN-ES net_ifs */
 	struct net_mgmt_event_callback iface_event_cb;
+	/* ETHA agents this core reports errors for, set before the ETHA line is enabled */
+	uint32_t etha_irq_agents;
+	/* Counted by the ETHA error ISR, indexed by agent id */
+	uint32_t etha_tx_errors[RSWITCH3_NUM_AGENTS];
 };
 
 #ifdef __cplusplus
