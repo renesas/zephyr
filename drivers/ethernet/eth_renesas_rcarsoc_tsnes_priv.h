@@ -81,12 +81,20 @@ extern "C" {
 #define ETH_TSNES_RGC_CONFIG            0x88A80000UL
 #define ETH_TSNES_RDFCR_CONFIG          0x04000800UL
 #define ETH_TSNES_RCFCR_CONFIG          0x00800100UL
-#define ETH_TSNES_DIE_CONFIG            0x00010101UL
+#define ETH_TSNES_DID_ALL               0x00010101UL
 #define ETH_TSNES_TDIE0_CONFIG          0x000000FFUL
 #define ETH_TSNES_RDIE0_CONFIG          0x00000001UL
-#define ETH_TSNES_RFEIE0_CONFIG         0x00000001UL
 #define ETH_TSNES_TSDIE_CONFIG          0x00000001UL
-#define ETH_TSNES_EIE0_CONFIG           0x00000003UL
+#define ETH_TSNES_EIS0_AEIS             BIT(0)
+#define ETH_TSNES_EIS0_ECCFES           BIT(1)
+#define ETH_TSNES_EIS0_FATAL            (ETH_TSNES_EIS0_AEIS | ETH_TSNES_EIS0_ECCFES)
+#define ETH_TSNES_EIE0_TCEICE0          BIT(8)
+#define ETH_TSNES_EIE1_RSEICE0          BIT(0)
+#define ETH_TSNES_EIE1_RFEICE0          BIT(8)
+#define ETH_TSNES_EIE1_RCEICE0          BIT(16)
+#define ETH_TSNES_EIE1_TSFEICE          BIT(25)
+#define ETH_TSNES_EIE1_TSCEICE          BIT(26)
+#define ETH_TSNES_TS_CHAIN0             BIT(0)
 #define ETH_TSNES_TATLS0_CONFIG         0x00000002UL
 #define ETH_TSNES_TATLR_LEARNING        0x80000000UL
 #define ETH_TSNES_TATLR_FAILED          0x00000001UL
@@ -112,8 +120,16 @@ extern "C" {
 #define ETH_TSNES_TCIE_CONFIG      0x00000400UL
 #define ETH_TSNES_TIE2_CONFIG      0xFF010000UL
 #define ETH_TSNES_RIE_CONFIG       0x00000010UL
+#define ETH_TSNES_TIS2_ECC         ETH_TSNES_TIE2_CONFIG
+#define ETH_TSNES_RIS_ECC          ETH_TSNES_RIE_CONFIG
+#define ETH_TSNES_TCIS_ECC         ETH_TSNES_TCIE_CONFIG
 #define ETH_TSNES_INIT_TMS_CONFIG  0x00004000UL
 #define ETH_TSNES_INIT_TFS0_CONFIG 0x00000100UL
+
+/* RMAC error interrupts: transmission stream lost, captured timestamp lost */
+#define ETH_TSNES_MEIS_TSLS   BIT(0)
+#define ETH_TSNES_MEIS_CTLES  BIT(2)
+#define ETH_TSNES_MEIE_CONFIG (ETH_TSNES_MEIS_TSLS | ETH_TSNES_MEIS_CTLES)
 
 /* RMAC config */
 #define ETHER_TSN_MPIC_PIS_GMII  0x00000002UL
@@ -654,6 +670,8 @@ struct eth_tsnes_config {
 	rcar_generic_clk_t mod_clk;
 
 	void (*config_irq)(const struct device *dev);
+	uint32_t irq_data;
+	uint32_t irq_err;
 
 	/* MAC address */
 	uint8_t mac_addr[ETH_TSNES_MAC_ADDR_LEN];
@@ -707,7 +725,14 @@ struct eth_tsnes_data {
 	struct net_stats_eth stats;
 	/* Sum of the queue rx_errors already added to stats.errors.rx */
 	uint32_t rx_errors_reported;
+	/* hw_tx_errors already added to stats.errors.tx */
+	uint32_t tx_errors_reported;
 #endif /* CONFIG_NET_STATISTICS_ETHERNET */
+	/* Counted by the error ISR */
+	uint32_t hw_rx_errors;
+	uint32_t hw_tx_errors;
+	/* Set by the error ISR when it masks RFEIEi, cleared by the RX thread on unmasking it */
+	atomic_t rxfull_irq_masked;
 	/* State */
 	bool link_up;
 	bool is_started;
@@ -721,6 +746,8 @@ struct eth_tsnes_data {
 
 	/* Unique number assigned to the next TX timestamp descriptor */
 	uint8_t unique_index;
+	/* The TS chain stopped on a full ring and process_work has to restart it */
+	atomic_t ts_restart;
 #endif
 
 	uint32_t num_rx_queues;

@@ -507,6 +507,43 @@ static int eth_tsnes_setup_ts_descriptors(const struct device *dev)
 }
 #endif
 
+static inline uint32_t eth_tsnes_chain_mask(uint32_t num_chains)
+{
+	return GENMASK(num_chains - 1U, 0U);
+}
+
+static void eth_tsnes_err_irq_setup(const struct device *dev)
+{
+	struct eth_tsnes_data *data = dev->data;
+	const struct eth_tsnes_config *cfg = dev->config;
+	volatile eth_tsnes_axibmi_reg_t *axi = &cfg->tsnes_base->stAXIBMI;
+	uint32_t tx_chains = eth_tsnes_chain_mask(data->num_tx_queues);
+	uint32_t rx_chains = eth_tsnes_chain_mask(data->num_rx_queues);
+	uint32_t eie1 = ETH_TSNES_EIE1_RSEICE0 | ETH_TSNES_EIE1_RFEICE0 | ETH_TSNES_EIE1_RCEICE0;
+
+	axi->EIS0 = ETH_TSNES_EIS0_FATAL;
+	axi->stTXDCEI[0].TCEISi = tx_chains;
+	axi->stRXFSEI[0].RFSEISi = rx_chains;
+	axi->stRXDFEI[0].RFEISi = rx_chains;
+	axi->stRXDCEI[0].RCEISi = rx_chains;
+
+	axi->stTXDCEI[0].TCEIEi = tx_chains;
+	axi->stRXFSEI[0].RFSEIEi = rx_chains;
+	axi->stRXDFEI[0].RFEIEi = rx_chains;
+	axi->stRXDCEI[0].RCEIEi = rx_chains;
+
+#ifdef CONFIG_ETH_RENESAS_RCARSOC_TSNES_TIMESTAMP_CAPTURE
+	axi->TSFEIS = ETH_TSNES_TS_CHAIN0;
+	axi->TSCEIS = ETH_TSNES_TS_CHAIN0;
+	axi->TSFEIE = ETH_TSNES_TS_CHAIN0;
+	axi->TSCEIE = ETH_TSNES_TS_CHAIN0;
+	eie1 |= ETH_TSNES_EIE1_TSFEICE | ETH_TSNES_EIE1_TSCEICE;
+#endif
+
+	axi->EIE0 = ETH_TSNES_EIS0_FATAL | ETH_TSNES_EIE0_TCEICE0;
+	axi->EIE1 = eie1;
+}
+
 static int eth_tsnes_axibmi_init(const struct device *dev)
 {
 	const struct eth_tsnes_config *cfg = dev->config;
@@ -556,15 +593,16 @@ static int eth_tsnes_axibmi_init(const struct device *dev)
 	}
 #endif
 
-	axi->DIE = ETH_TSNES_DIE_CONFIG;
+	/* The common data enables would also drive tes_int_n, the error line. */
+	axi->DID = ETH_TSNES_DID_ALL;
 	axi->TSDIE = ETH_TSNES_TSDIE_CONFIG;
-	axi->EIE0 = ETH_TSNES_EIE0_CONFIG;
 
-	/* RX data and RX descriptor full interrupts. TX completions are reaped by
-	 * eth_tsnes_tx(), TX descriptors do not request an interrupt.
+	/* RX data interrupt. TX completions are reaped by eth_tsnes_tx(), TX descriptors do
+	 * not request an interrupt.
 	 */
 	axi->stRXDI[0].RDIEi = ETH_TSNES_RDIE0_CONFIG;
-	axi->stRXDFEI[0].RFEIEi = ETH_TSNES_RFEIE0_CONFIG;
+
+	eth_tsnes_err_irq_setup(dev);
 
 	return 0;
 }
@@ -578,6 +616,9 @@ static void eth_tsnes_mhd_init(const struct device *dev)
 	uint32_t i;
 
 	/* --- MHD Initialization --- */
+	mhd->TIS2 = ETH_TSNES_TIS2_ECC;
+	mhd->RIS = ETH_TSNES_RIS_ECC;
+	mhd->TCIS = ETH_TSNES_TCIS_ECC;
 	mhd->TCIE = ETH_TSNES_TCIE_CONFIG;
 	mhd->TIE2 = ETH_TSNES_TIE2_CONFIG;
 	mhd->RIE = ETH_TSNES_RIE_CONFIG;
@@ -639,6 +680,9 @@ static void eth_tsnes_rmac_init(const struct device *dev)
 	rmac->MRSCP = 0x003F003FUL; /* FSP ETH_TSNES_MRSCP_CONFIG */
 
 	rmac->MRAFC = 0x07870787UL;
+
+	rmac->MEIS = ETH_TSNES_MEIE_CONFIG;
+	rmac->MEIE = ETH_TSNES_MEIE_CONFIG;
 
 #if defined(CONFIG_ETH_RENESAS_RCARSOC_TSNES_CONFIG_LOOPBACK)
 	eth_tsnes_set_mac_loopback(cfg, true);
@@ -929,8 +973,18 @@ static void eth_tsnes_process_tx_ts_read(const struct device *dev)
 static void eth_tsnes_process_work_handler(struct k_work *work)
 {
 	struct eth_tsnes_data *data = CONTAINER_OF(work, struct eth_tsnes_data, process_work);
+	const struct eth_tsnes_config *cfg = data->dev->config;
+	volatile eth_tsnes_axibmi_reg_t *axi = &cfg->tsnes_base->stAXIBMI;
+	struct eth_tsnes_queue *queue = &data->ts_queues[0];
+	struct eth_tsnes_basic_desc_with_ts *ring = queue->desc_ring;
 
 	eth_tsnes_process_tx_ts_read(data->dev);
+
+	if (atomic_cas(&data->ts_restart, 1, 0)) {
+		/* A chain full by now stopped at head_idx. TSEV is 0, so TSAs can be written. */
+		axi->stTSD[0].TSAs = (uint32_t)(uintptr_t)&ring[queue->head_idx];
+		axi->stTSD[0].TSSs = ETH_TSNES_TS_DESC_CHAIN_VALID;
+	}
 }
 #endif
 
@@ -955,10 +1009,69 @@ static void eth_tsnes_isr(const struct device *dev)
 		k_work_submit(&data->process_work);
 #endif
 	}
+}
 
-	if ((rxi_stat | tsi_stat) == 0U) {
-		LOG_INF("error signal interrupt!");
+static void eth_tsnes_err_isr(const struct device *dev)
+{
+	struct eth_tsnes_data *data = dev->data;
+	const struct eth_tsnes_config *cfg = dev->config;
+	volatile eth_tsnes_axibmi_reg_t *axi = &cfg->tsnes_base->stAXIBMI;
+	volatile eth_tsnes_mhd_reg_t *mhd = &cfg->tsnes_base->stMHD;
+	volatile eth_tsnes_rmac_reg_t *rmac = &cfg->tsnes_base->stRMACSys.stRMAC;
+	uint32_t fatal = axi->EIS0 & ETH_TSNES_EIS0_FATAL;
+	uint32_t tce = axi->stTXDCEI[0].TCEISi;
+	uint32_t rfse = axi->stRXFSEI[0].RFSEISi;
+	uint32_t rfe = axi->stRXDFEI[0].RFEISi & axi->stRXDFEI[0].RFEIEi;
+	uint32_t rce = axi->stRXDCEI[0].RCEISi;
+	uint32_t tis2 = mhd->TIS2 & ETH_TSNES_TIS2_ECC;
+	uint32_t ris = mhd->RIS & ETH_TSNES_RIS_ECC;
+	uint32_t tcis = mhd->TCIS & ETH_TSNES_TCIS_ECC;
+	uint32_t meis = rmac->MEIS & ETH_TSNES_MEIE_CONFIG;
+
+	/* The line stays asserted until the RX thread clears RFEISi */
+	if (rfe != 0U) {
+		axi->stRXDFEI[0].RFEIDi = rfe;
+		atomic_set(&data->rxfull_irq_masked, 1);
+		k_sem_give(&data->rx_sem);
 	}
+
+	axi->EIS0 = fatal;
+	axi->stTXDCEI[0].TCEISi = tce;
+	axi->stRXFSEI[0].RFSEISi = rfse;
+	axi->stRXDCEI[0].RCEISi = rce;
+	mhd->TIS2 = tis2;
+	mhd->RIS = ris;
+	mhd->TCIS = tcis;
+	rmac->MEIS = meis;
+
+	data->hw_rx_errors += POPCOUNT(rfse) + POPCOUNT(rce) + POPCOUNT(ris);
+	data->hw_tx_errors +=
+		POPCOUNT(fatal) + POPCOUNT(tce) + POPCOUNT(tis2) + POPCOUNT(tcis) + POPCOUNT(meis);
+
+	if ((fatal | tce | rfse | rce | tis2 | ris | tcis | meis) != 0U) {
+		LOG_ERR_RATELIMIT("error: EIS0 0x%x TCEIS 0x%x RFSEIS 0x%x RCEIS 0x%x TIS2 0x%x "
+				  "RIS 0x%x TCIS 0x%x MEIS 0x%x",
+				  fatal, tce, rfse, rce, tis2, ris, tcis, meis);
+	}
+
+#ifdef CONFIG_ETH_RENESAS_RCARSOC_TSNES_TIMESTAMP_CAPTURE
+	uint32_t tsf = axi->TSFEIS;
+	uint32_t tsc = axi->TSCEIS;
+
+	axi->TSFEIS = tsf;
+	axi->TSCEIS = tsc;
+	data->hw_tx_errors += POPCOUNT(tsf) + POPCOUNT(tsc);
+
+	if (tsc != 0U) {
+		LOG_ERR_RATELIMIT("TS descriptor configuration error: 0x%x", tsc);
+	}
+
+	if (tsf != 0U) {
+		LOG_WRN_RATELIMIT("TS descriptor ring full, restarting");
+		atomic_set(&data->ts_restart, 1);
+		k_work_submit(&data->process_work);
+	}
+#endif
 }
 
 static int eth_tsnes_process_rx_descriptor(const struct device *dev, struct eth_tsnes_queue *queue,
@@ -1090,10 +1203,7 @@ static void eth_tsnes_rx_thread(void *arg1, void *arg2, void *arg3)
 
 			eth_tsnes_link_restore(&ring[queue->desc_count - 1].die_dt);
 
-			/* RFEISi is signalled on the error line, which this driver does not
-			 * connect. Read only after the drain: a chain full by now stopped
-			 * at head_idx.
-			 */
+			/* Read only after the drain: a chain full by now stopped at head_idx. */
 			rxfull_stat = axi->stRXDFEI[0].RFEISi;
 			rxfull_stat = ETH_TSN_GET_RX_FULL_INT_STAT(q_idx, rxfull_stat, 0);
 			if (rxfull_stat != 0U) {
@@ -1117,6 +1227,11 @@ static void eth_tsnes_rx_thread(void *arg1, void *arg2, void *arg3)
 			}
 
 			rxfull_pending = rxfull_pending || queue->rxfull_pending;
+		}
+
+		/* Only after the RFEISi read: a chain full since then raises the line again */
+		if (atomic_cas(&data->rxfull_irq_masked, 1, 0)) {
+			axi->stRXDFEI[0].RFEIEi = eth_tsnes_chain_mask(data->num_rx_queues);
 		}
 
 		/* Unmask only now: frames that landed while masked have latched RDISi,
@@ -1300,7 +1415,8 @@ static struct net_stats_eth *eth_tsnes_get_stats_type(const struct device *dev,
 						      struct net_if *iface, uint32_t type)
 {
 	struct eth_tsnes_data *data = dev->data;
-	uint32_t errors = 0U;
+	uint32_t errors = data->hw_rx_errors;
+	uint32_t tx_errors = data->hw_tx_errors;
 	uint32_t no_buffer = 0U;
 
 	ARG_UNUSED(iface);
@@ -1316,6 +1432,8 @@ static struct net_stats_eth *eth_tsnes_get_stats_type(const struct device *dev,
 
 	data->stats.errors.rx += errors - data->rx_errors_reported;
 	data->rx_errors_reported = errors;
+	data->stats.errors.tx += tx_errors - data->tx_errors_reported;
+	data->tx_errors_reported = tx_errors;
 	data->stats.error_details.rx_no_buffer_count = no_buffer;
 
 	return &data->stats;
@@ -1413,6 +1531,8 @@ static int eth_tsnes_init(const struct device *dev)
 		K_PRIO_COOP(CONFIG_ETH_RENESAS_RCARSOC_TSNES_RX_THREAD_PRIORITY), 0, K_NO_WAIT);
 
 	cfg->config_irq(dev);
+	irq_enable(cfg->irq_data);
+	irq_enable(cfg->irq_err);
 
 	data->initialized = true;
 	data->is_started = true;
@@ -1460,7 +1580,9 @@ static int eth_tsnes_init(const struct device *dev)
 		IRQ_CONNECT(DT_INST_IRQ_BY_NAME(n, tdis, irq),                                     \
 			    DT_INST_IRQ_BY_NAME(n, tdis, priority), eth_tsnes_isr,                 \
 			    DEVICE_DT_INST_GET(n), 0);                                             \
-		irq_enable(DT_INST_IRQ_BY_NAME(n, tdis, irq));                                     \
+		IRQ_CONNECT(DT_INST_IRQ_BY_NAME(n, tes_int_n, irq),                                \
+			    DT_INST_IRQ_BY_NAME(n, tes_int_n, priority), eth_tsnes_err_isr,        \
+			    DEVICE_DT_INST_GET(n), 0);                                             \
 	}                                                                                          \
 	ETH_TSNES_INIT_DESC_RING(n);                                                               \
 	ETH_TSNES_INIT_TIMESTAMP_DESC_RING(n);                                                     \
@@ -1477,6 +1599,8 @@ static int eth_tsnes_init(const struct device *dev)
 		.clock_dev = DEVICE_DT_GET(DT_INST_CLOCKS_CTLR_BY_NAME(n, module)),                \
 		.mod_clk = ETH_TSNES_MOD_CLK(n),                                                   \
 		.config_irq = eth_tsnes_config_irq_##n,                                            \
+		.irq_data = DT_INST_IRQ_BY_NAME(n, tdis, irq),                                     \
+		.irq_err = DT_INST_IRQ_BY_NAME(n, tes_int_n, irq),                                 \
 		.mac_addr = DT_INST_PROP_OR(n, local_mac_address, {0}),                            \
 		.num_rx_queues = DT_INST_PROP(n, rx_queues),                                       \
 		.num_tx_queues = DT_INST_PROP(n, tx_queues),                                       \
