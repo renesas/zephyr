@@ -32,6 +32,20 @@ config ETH_RENESAS_RCARSOC_TSNES_MAX_FRAME_SIZE
 	  1522: Standard (1500 payload + 14 MAC + 4 VLAN + 4 FCS)
 	  9000: Jumbo frames support
 
+config ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER
+	bool "Destination address filtering in hardware"
+	depends on !NET_VLAN
+	depends on NET_IPV6_MLD || !NET_IPV6
+	help
+	  Receive only the interface address, the multicast groups the
+	  interface joined and the address shared by gPTP and LLDP, instead of
+	  every frame.
+	  The groups come from MLD and IGMP joins, so an application using
+	  IPv4 multicast needs CONFIG_NET_IPV4_IGMP. Not available with VLANs:
+	  a group joined on a VLAN interface before net_eth_vlan_enable()
+	  attaches it is never given to the driver, so its frames would be
+	  dropped.
+
 config ETH_RENESAS_RCARSOC_TSNES_RX_THREAD_PRIORITY
 	int "Priority of RX processing thread"
 	default 2

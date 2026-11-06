@@ -202,6 +202,214 @@ static void eth_tsnes_write_mac_address(const struct device *dev)
 	rmac->MRMAC1 = sys_get_be32(&data->mac_addr[2]);
 }
 
+#if defined(CONFIG_ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER)
+static int eth_tsnes_filter_load_wait(volatile eth_tsnes_rmacs_reg_t *rmacs)
+{
+	if (!WAIT_FOR((rmacs->FVLSR & ETH_TSNES_FVLSR_FVLS) == 0U, ETH_TSNES_FILTER_LOAD_TIMEOUT_US,
+		      k_busy_wait(1))) {
+		LOG_ERR("RX filter load timeout");
+		return -ETIMEDOUT;
+	}
+
+	return 0;
+}
+
+static int eth_tsnes_cascade_write(volatile eth_tsnes_rmacs_reg_t *rmacs, uint32_t cf,
+				   uint32_t sfn0, uint32_t cfcr)
+{
+	rmacs->stCFSF[cf].SFN1Ri = 0U;
+	rmacs->stCFSF[cf].SFN0Ri = sfn0;
+	rmacs->stCFSF[cf].CFCRi = cfcr;
+
+	return eth_tsnes_filter_load_wait(rmacs);
+}
+
+static int eth_tsnes_filter_4b_write(volatile eth_tsnes_rmacs_reg_t *rmacs, uint32_t idx,
+				     uint32_t value, uint32_t ignored_bits)
+{
+	rmacs->stFBF[idx].FBFV1Ri = ignored_bits;
+	rmacs->stFBF[idx].FBFV0Ri = value;
+	rmacs->stFBF[idx].FBFCRi = 0U;
+
+	return eth_tsnes_filter_load_wait(rmacs);
+}
+
+static int eth_tsnes_filter_2b_write(volatile eth_tsnes_rmacs_reg_t *rmacs, uint32_t idx,
+				     uint32_t offset, uint16_t value)
+{
+	rmacs->stTBF[idx].TBFVRi = value;
+	rmacs->stTBF[idx].TBFCRi = FIELD_PREP(ETH_TSNES_FILTER_FOV, offset);
+
+	return eth_tsnes_filter_load_wait(rmacs);
+}
+
+static int eth_tsnes_cascade_set_da(volatile eth_tsnes_rmacs_reg_t *rmacs, uint32_t cf,
+				    const uint8_t *mac)
+{
+	int ret;
+
+	ret = eth_tsnes_cascade_write(rmacs, cf, 0U, 0U);
+	if (ret == 0) {
+		ret = eth_tsnes_filter_4b_write(rmacs, cf, sys_get_be32(&mac[0]), 0U);
+	}
+	if (ret == 0) {
+		ret = eth_tsnes_filter_2b_write(rmacs, cf, 4U, sys_get_be16(&mac[4]));
+	}
+	if (ret == 0) {
+		ret = eth_tsnes_cascade_write(
+			rmacs, cf,
+			ETH_TSNES_FILTER_ID_4B(cf) |
+				FIELD_PREP(ETH_TSNES_SFN0_SFN1, ETH_TSNES_FILTER_ID_2B(cf)),
+			ETH_TSNES_CFCR_EFV | ETH_TSNES_CFCR_FV0 | ETH_TSNES_CFCR_FV1);
+	}
+
+	return ret;
+}
+
+static int eth_tsnes_cascade_set_group_bit(volatile eth_tsnes_rmacs_reg_t *rmacs, uint32_t cf,
+					   uint32_t value, bool enable)
+{
+	int ret;
+
+	ret = eth_tsnes_filter_4b_write(rmacs, cf, value, ~ETH_TSNES_FBFV_DA_GROUP);
+	if (ret == 0) {
+		ret = eth_tsnes_cascade_write(rmacs, cf, ETH_TSNES_FILTER_ID_4B(cf),
+					      enable ? ETH_TSNES_CFCR_EFV | ETH_TSNES_CFCR_FV0
+						     : 0U);
+	}
+
+	return ret;
+}
+
+static bool eth_tsnes_accept_all(const struct eth_tsnes_data *data)
+{
+	return data->promisc_mode || IS_ENABLED(CONFIG_ETH_RENESAS_RCARSOC_TSNES_CONFIG_LOOPBACK);
+}
+
+static int eth_tsnes_unicast_filter_write(const struct device *dev)
+{
+	const struct eth_tsnes_config *cfg = dev->config;
+	struct eth_tsnes_data *data = dev->data;
+	volatile eth_tsnes_rmacs_reg_t *rmacs = &cfg->tsnes_base->stRMACSys;
+
+	if (eth_tsnes_accept_all(data)) {
+		return eth_tsnes_cascade_set_group_bit(rmacs, ETH_TSNES_CF_UNICAST, 0U, true);
+	}
+
+	return eth_tsnes_cascade_set_da(rmacs, ETH_TSNES_CF_UNICAST, data->mac_addr);
+}
+
+static int eth_tsnes_group_filter_write(const struct device *dev)
+{
+	const struct eth_tsnes_config *cfg = dev->config;
+	struct eth_tsnes_data *data = dev->data;
+	bool all_groups = eth_tsnes_accept_all(data) || (data->mcast_overflow > 0U);
+
+	return eth_tsnes_cascade_set_group_bit(&cfg->tsnes_base->stRMACSys, ETH_TSNES_CF_ALL_GROUPS,
+					       ETH_TSNES_FBFV_DA_GROUP, all_groups);
+}
+
+static int eth_tsnes_mcast_filter_init(const struct device *dev)
+{
+	static const uint8_t broadcast[] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+	static const uint8_t link_local[] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e};
+	const struct eth_tsnes_config *cfg = dev->config;
+	struct eth_tsnes_data *data = dev->data;
+	volatile eth_tsnes_rmacs_reg_t *rmacs = &cfg->tsnes_base->stRMACSys;
+	int ret;
+
+	ret = eth_tsnes_unicast_filter_write(dev);
+	if (ret == 0) {
+		ret = eth_tsnes_group_filter_write(dev);
+	}
+	if (ret == 0) {
+		ret = eth_tsnes_cascade_set_da(rmacs, ETH_TSNES_CF_BROADCAST, broadcast);
+	}
+	if (ret == 0) {
+		ret = eth_tsnes_cascade_set_da(rmacs, ETH_TSNES_CF_LINK_LOCAL, link_local);
+	}
+
+	for (uint32_t i = 0U; (ret == 0) && (i < ARRAY_SIZE(data->mcast_groups)); i++) {
+		if (data->mcast_groups[i].joined != 0U) {
+			ret = eth_tsnes_cascade_set_da(rmacs, ETH_TSNES_CF_GROUP_FIRST + i,
+						       data->mcast_groups[i].mac_addr);
+		}
+	}
+
+	if (ret == 0) {
+		rmacs->FMSCR = ETH_TSNES_FMSCR_DRE;
+	}
+
+	return ret;
+}
+
+static int eth_tsnes_mcast_group_join(const struct device *dev, const uint8_t *mac)
+{
+	const struct eth_tsnes_config *cfg = dev->config;
+	struct eth_tsnes_data *data = dev->data;
+	struct eth_tsnes_mcast_group *free_group = NULL;
+	int ret;
+
+	for (uint32_t i = 0U; i < ARRAY_SIZE(data->mcast_groups); i++) {
+		struct eth_tsnes_mcast_group *group = &data->mcast_groups[i];
+
+		if ((group->joined != 0U) &&
+		    (memcmp(group->mac_addr, mac, ETH_TSNES_MAC_ADDR_LEN) == 0)) {
+			group->joined++;
+			return 0;
+		}
+
+		if ((group->joined == 0U) && (free_group == NULL)) {
+			free_group = group;
+		}
+	}
+
+	if (free_group == NULL) {
+		data->mcast_overflow++;
+		return 0;
+	}
+
+	ret = eth_tsnes_cascade_set_da(&cfg->tsnes_base->stRMACSys,
+				       ETH_TSNES_CF_GROUP_FIRST + (free_group - data->mcast_groups),
+				       mac);
+	if (ret == 0) {
+		memcpy(free_group->mac_addr, mac, ETH_TSNES_MAC_ADDR_LEN);
+		free_group->joined = 1U;
+	}
+
+	return ret;
+}
+
+static int eth_tsnes_mcast_group_leave(const struct device *dev, const uint8_t *mac)
+{
+	const struct eth_tsnes_config *cfg = dev->config;
+	struct eth_tsnes_data *data = dev->data;
+
+	for (uint32_t i = 0U; i < ARRAY_SIZE(data->mcast_groups); i++) {
+		struct eth_tsnes_mcast_group *group = &data->mcast_groups[i];
+
+		if ((group->joined == 0U) ||
+		    (memcmp(group->mac_addr, mac, ETH_TSNES_MAC_ADDR_LEN) != 0)) {
+			continue;
+		}
+
+		group->joined--;
+		if (group->joined != 0U) {
+			return 0;
+		}
+
+		return eth_tsnes_cascade_write(&cfg->tsnes_base->stRMACSys,
+					       ETH_TSNES_CF_GROUP_FIRST + i, 0U, 0U);
+	}
+
+	if (data->mcast_overflow > 0U) {
+		data->mcast_overflow--;
+	}
+
+	return 0;
+}
+#endif /* CONFIG_ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER */
+
 static int eth_tsnes_alloc_buffer_pool(const struct device *dev)
 {
 	struct eth_tsnes_data *data = dev->data;
@@ -664,7 +872,7 @@ static void eth_tsnes_mhd_init(const struct device *dev)
 	mhd->TTJ = 0x48;   /* FSP ETH_TSNES_TRANSMISSION_JITTER */
 }
 
-static void eth_tsnes_rmac_init(const struct device *dev)
+static int eth_tsnes_rmac_init(const struct device *dev)
 {
 	struct eth_tsnes_data *data = dev->data;
 	const struct eth_tsnes_config *cfg = dev->config;
@@ -692,7 +900,7 @@ static void eth_tsnes_rmac_init(const struct device *dev)
 	rmac->MRSCE = 0x003F003FUL; /* FSP ETH_TSNES_MRSCE_CONFIG */
 	rmac->MRSCP = 0x003F003FUL; /* FSP ETH_TSNES_MRSCP_CONFIG */
 
-	/* MRAFC is writable in CONFIG mode only: accept every frame and let the L2 filter */
+	/* MRAFC is writable in CONFIG mode only: accept every frame, the RX filters drop others */
 	rmac->MRAFC = ETH_TSNES_MRAFC_PROMISC;
 
 	rmac->MEIS = ETH_TSNES_MEIE_CONFIG;
@@ -706,6 +914,12 @@ static void eth_tsnes_rmac_init(const struct device *dev)
 
 	/* PHY Interface configuration (Default to SGMII/1GB for this SOC) */
 	rmac->MPIC = ETH_TSNES_MPIC_CONFIG;
+
+#if defined(CONFIG_ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER)
+	return eth_tsnes_mcast_filter_init(dev);
+#else
+	return 0;
+#endif
 }
 
 static int eth_tsnes_tx_ram_init(const struct device *dev)
@@ -863,7 +1077,11 @@ static int eth_tsnes_hw_init_tsnes(const struct device *dev)
 
 	eth_tsnes_mhd_init(dev);
 
-	eth_tsnes_rmac_init(dev);
+	ret = eth_tsnes_rmac_init(dev);
+	if (ret) {
+		LOG_ERR("failed to init RMAC");
+		return ret;
+	}
 
 	LOG_INF("TSNES hardware modules initialized");
 	return 0;
@@ -1423,6 +1641,9 @@ static enum ethernet_hw_caps eth_tsnes_caps(const struct device *dev, struct net
 #if defined(CONFIG_NET_LLDP)
 	       ETHERNET_LLDP |
 #endif
+#if defined(CONFIG_ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER)
+	       ETHERNET_HW_FILTERING |
+#endif
 	       ETHERNET_LINK_2500BASE;
 }
 
@@ -1431,6 +1652,9 @@ static int eth_tsnes_set_config(const struct device *dev, struct net_if *iface,
 				const struct ethernet_config *config)
 {
 	struct eth_tsnes_data *data = dev->data;
+	int ret;
+
+	k_mutex_lock(&data->config_lock, K_FOREVER);
 
 	ARG_UNUSED(iface);
 
@@ -1438,17 +1662,53 @@ static int eth_tsnes_set_config(const struct device *dev, struct net_if *iface,
 	case ETHERNET_CONFIG_TYPE_MAC_ADDRESS:
 		/* MRMAC0/1 are writable in CONFIG mode only, the L2 filters on the new address */
 		memcpy(data->mac_addr, config->mac_address.addr, sizeof(data->mac_addr));
-		return 0;
+#if defined(CONFIG_ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER)
+		ret = eth_tsnes_unicast_filter_write(dev);
+#else
+		ret = 0;
+#endif
+		break;
 	case ETHERNET_CONFIG_TYPE_PROMISC_MODE:
 		if (data->promisc_mode == config->promisc_mode) {
-			return -EALREADY;
+			ret = -EALREADY;
+			break;
 		}
 
 		data->promisc_mode = config->promisc_mode;
-		return 0;
+#if defined(CONFIG_ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER)
+		ret = eth_tsnes_unicast_filter_write(dev);
+		if (ret == 0) {
+			ret = eth_tsnes_group_filter_write(dev);
+		}
+#else
+		ret = 0;
+#endif
+		break;
+#if defined(CONFIG_ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER)
+	case ETHERNET_CONFIG_TYPE_FILTER:
+		if ((config->filter.type != ETHERNET_FILTER_TYPE_DST_MAC_ADDRESS) ||
+		    !net_eth_is_addr_multicast(
+			    (struct net_eth_addr *)&config->filter.mac_address)) {
+			ret = -ENOTSUP;
+			break;
+		}
+
+		ret = config->filter.set
+			      ? eth_tsnes_mcast_group_join(dev, config->filter.mac_address.addr)
+			      : eth_tsnes_mcast_group_leave(dev, config->filter.mac_address.addr);
+		if (ret == 0) {
+			ret = eth_tsnes_group_filter_write(dev);
+		}
+		break;
+#endif
 	default:
-		return -ENOTSUP;
+		ret = -ENOTSUP;
+		break;
 	}
+
+	k_mutex_unlock(&data->config_lock);
+
+	return ret;
 }
 
 static int eth_tsnes_get_config(const struct device *dev, struct net_if *iface,
@@ -1551,6 +1811,7 @@ static int eth_tsnes_init(const struct device *dev)
 	}
 
 	k_sem_init(&data->rx_sem, 0, 1);
+	k_mutex_init(&data->config_lock);
 
 	ret = pinctrl_apply_state(cfg->pcfg, PINCTRL_STATE_DEFAULT);
 	if (ret) {

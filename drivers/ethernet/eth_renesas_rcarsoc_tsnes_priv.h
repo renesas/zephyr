@@ -107,6 +107,27 @@ extern "C" {
 	(ETH_TSNES_MRAFC_UCEN | ETH_TSNES_MRAFC_MCEN | ETH_TSNES_MRAFC_BCEN |                      \
 	 ETH_TSNES_MRAFC_NDARE | ETH_TSNES_MRAFC_SDSFRE | ETH_TSNES_MRAFC_NSARE |                  \
 	 ETH_TSNES_MRAFC_MSARE)
+/* RMACS RX filter */
+#define ETH_TSNES_RMACS_N2B              32U
+#define ETH_TSNES_FILTER_ID_2B(i)        ((i) * 2U)
+#define ETH_TSNES_FILTER_ID_4B(i)        (ETH_TSNES_RMACS_N2B * 2U + (i) * 2U)
+#define ETH_TSNES_FILTER_FOV             GENMASK(23, 16)
+#define ETH_TSNES_CFCR_EFV               BIT(13)
+#define ETH_TSNES_CFCR_FV0               BIT(0)
+#define ETH_TSNES_CFCR_FV1               BIT(1)
+#define ETH_TSNES_SFN0_SFN1              GENMASK(15, 8)
+#define ETH_TSNES_FMSCR_DRE              BIT(12)
+#define ETH_TSNES_FVLSR_FVLS             BIT(0)
+/* Bit of the first DA byte in a 4-byte filter value that marks a group address */
+#define ETH_TSNES_FBFV_DA_GROUP          BIT(24)
+#define ETH_TSNES_FILTER_LOAD_TIMEOUT_US 1000U
+/* Cascade filters: one fixed use each, then one per multicast group */
+#define ETH_TSNES_CF_UNICAST             0U
+#define ETH_TSNES_CF_BROADCAST           1U
+#define ETH_TSNES_CF_LINK_LOCAL          2U
+#define ETH_TSNES_CF_ALL_GROUPS          3U
+#define ETH_TSNES_CF_GROUP_FIRST         4U
+#define ETH_TSNES_CF_GROUP_COUNT         28U
 #define ETH_TSNES_TATLS0_CONFIG         0x00000002UL
 #define ETH_TSNES_TATLR_LEARNING        0x80000000UL
 #define ETH_TSNES_TATLR_FAILED          0x00000001UL
@@ -718,6 +739,13 @@ struct eth_tsnes_config {
 };
 
 /* Zephyr Driver Runtime Data Structure */
+#if defined(CONFIG_ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER)
+struct eth_tsnes_mcast_group {
+	uint8_t mac_addr[ETH_TSNES_MAC_ADDR_LEN];
+	uint16_t joined; /* 0: cascade filter unused */
+};
+#endif
+
 struct eth_tsnes_data {
 	struct net_if *iface;
 	const struct device *dev;
@@ -735,6 +763,11 @@ struct eth_tsnes_data {
 	/* Runtime L2 settings, the RMAC takes mac_addr at init only */
 	uint8_t mac_addr[ETH_TSNES_MAC_ADDR_LEN];
 	bool promisc_mode;
+	struct k_mutex config_lock;
+#if defined(CONFIG_ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER)
+	struct eth_tsnes_mcast_group mcast_groups[ETH_TSNES_CF_GROUP_COUNT];
+	uint16_t mcast_overflow; /* joined groups without a cascade filter */
+#endif
 
 #if defined(CONFIG_NET_STATISTICS_ETHERNET)
 	/* Networking Stats */
