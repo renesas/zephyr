@@ -431,7 +431,8 @@ static int rswitch3_etha_hw_init_tsn_internal(const struct device *dev, uint32_t
 	rswitch3_etha_init_tsn_egress_path(dev, rswitch_port);
 
 	/* Configure internal ETHA port for TSN-ES connection */
-	sys_write32(EAVCC_VEM_NO_TAG, etha_base + EAVCC);
+	sys_write32(IS_ENABLED(CONFIG_NET_VLAN) ? EAVCC_VEM_SC_TAG : EAVCC_VEM_NO_TAG,
+		    etha_base + EAVCC);
 	rswitch3_etha_write_mac_address(dev, rswitch_port, tsnes_mac);
 	sys_write32(RSW3_MRAFC_RX_PROMISC, etha_base + MRAFC);
 
@@ -2391,6 +2392,7 @@ struct rswitch3_port_config {
 struct rswitch3_port_data {
 	struct net_if *iface;
 	bool is_started;
+	bool promisc_mode;
 #if defined(CONFIG_NET_STATISTICS_ETHERNET)
 	struct net_stats_eth stats;
 	/* Hardware error totals already added to stats.errors */
@@ -2566,16 +2568,56 @@ static enum ethernet_hw_caps rswitch3_port_get_capabilities(const struct device 
 		caps |= ETHERNET_HW_TX_CHKSUM_OFFLOAD | ETHERNET_HW_RX_CHKSUM_OFFLOAD;
 	}
 
+	if (IS_ENABLED(CONFIG_NET_PROMISCUOUS_MODE)) {
+		caps |= ETHERNET_PROMISC_MODE;
+	}
+
+	if (IS_ENABLED(CONFIG_NET_VLAN)) {
+		caps |= ETHERNET_HW_VLAN;
+	}
+
+	if (IS_ENABLED(CONFIG_NET_LLDP)) {
+		caps |= ETHERNET_LLDP;
+	}
+
 	return caps;
+}
+
+static int rswitch3_port_set_config(const struct device *dev, struct net_if *iface,
+				    enum ethernet_config_type type,
+				    const struct ethernet_config *config)
+{
+	struct rswitch3_port_data *data = dev->data;
+
+	ARG_UNUSED(iface);
+
+	switch (type) {
+	case ETHERNET_CONFIG_TYPE_MAC_ADDRESS:
+		/* Forwarding to the CPU is port based: no hardware state uses this address. */
+		return 0;
+	case ETHERNET_CONFIG_TYPE_PROMISC_MODE:
+		if (data->promisc_mode == config->promisc_mode) {
+			return -EALREADY;
+		}
+
+		data->promisc_mode = config->promisc_mode;
+		return 0;
+	default:
+		return -ENOTSUP;
+	}
 }
 
 static int rswitch3_port_get_config(const struct device *dev, struct net_if *iface,
 				    enum ethernet_config_type type, struct ethernet_config *config)
 {
-	ARG_UNUSED(dev);
+	struct rswitch3_port_data *data = dev->data;
+
 	ARG_UNUSED(iface);
 
 	switch (type) {
+	case ETHERNET_CONFIG_TYPE_PROMISC_MODE:
+		config->promisc_mode = data->promisc_mode;
+		return 0;
 #if defined(CONFIG_NET_CHECKSUM_OFFLOAD)
 	case ETHERNET_CONFIG_TYPE_RX_CHECKSUM_SUPPORT:
 	case ETHERNET_CONFIG_TYPE_TX_CHECKSUM_SUPPORT:
@@ -2703,6 +2745,7 @@ static struct net_stats_eth *rswitch3_port_get_stats(const struct device *dev, s
 static const struct ethernet_api rswitch3_port_api = {
 	.iface_api.init = rswitch3_port_iface_init,
 	.get_capabilities = rswitch3_port_get_capabilities,
+	.set_config = rswitch3_port_set_config,
 	.get_config = rswitch3_port_get_config,
 	.send = rswitch3_port_send,
 	.get_phy = rswitch3_port_get_phy,
