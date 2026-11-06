@@ -11,6 +11,7 @@ LOG_MODULE_REGISTER(eth_tsnes, CONFIG_ETHERNET_LOG_LEVEL);
 
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
+#include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/sys_io.h>
 #include <zephyr/sys/util.h>
 #include <zephyr/net/ethernet.h>
@@ -182,15 +183,23 @@ static int eth_tsnes_set_mac_loopback(const struct eth_tsnes_config *cfg, bool e
 
 	if (enable) {
 		rmac->MLBC = 0x00000001UL;
-		rmac->MRAFC |= 0x01010101UL; /* Allow DA=SA frames (anti-spoofing bypass) */
 		LOG_INF("MAC Loopback enabled");
 	} else {
 		rmac->MLBC = 0x00000000UL;
-		rmac->MRAFC &= ~0x01010101UL;
 		LOG_INF("MAC Loopback disabled");
 	}
 
 	return 0;
+}
+
+static void eth_tsnes_write_mac_address(const struct device *dev)
+{
+	const struct eth_tsnes_config *cfg = dev->config;
+	struct eth_tsnes_data *data = dev->data;
+	volatile eth_tsnes_rmac_reg_t *rmac = &cfg->tsnes_base->stRMACSys.stRMAC;
+
+	rmac->MRMAC0 = sys_get_be16(&data->mac_addr[0]);
+	rmac->MRMAC1 = sys_get_be32(&data->mac_addr[2]);
 }
 
 static int eth_tsnes_alloc_buffer_pool(const struct device *dev)
@@ -296,8 +305,14 @@ static int eth_tsnes_alloc_queues(const struct device *dev)
 #ifdef CONFIG_ETH_RENESAS_RCARSOC_TSNES_TIMESTAMP_CAPTURE
 static inline bool eth_tsnes_should_capture_tx_ts(struct net_pkt *pkt)
 {
-	return (net_ntohs(NET_ETH_HDR(pkt)->type) == NET_ETH_PTYPE_PTP) ||
-	       net_pkt_is_tx_timestamping(pkt);
+	struct net_eth_hdr *hdr = NET_ETH_HDR(pkt);
+	uint16_t type = net_ntohs(hdr->type);
+
+	if (type == NET_ETH_PTYPE_VLAN) {
+		type = net_ntohs(((struct net_eth_vlan_hdr *)hdr)->type);
+	}
+
+	return (type == NET_ETH_PTYPE_PTP) || net_pkt_is_tx_timestamping(pkt);
 }
 #endif
 
@@ -657,9 +672,7 @@ static void eth_tsnes_rmac_init(const struct device *dev)
 	volatile eth_tsnes_rmac_reg_t *rmac = &rmacs->stRMAC;
 
 	/* --- RMAC Initialization --- */
-	rmac->MRMAC0 = (cfg->mac_addr[0] << 8) | cfg->mac_addr[1];
-	rmac->MRMAC1 = (cfg->mac_addr[2] << 24) | (cfg->mac_addr[3] << 16) |
-		       (cfg->mac_addr[4] << 8) | cfg->mac_addr[5];
+	eth_tsnes_write_mac_address(dev);
 
 	rmac->MLBC = 0;
 	rmac->MTFFC = 0;
@@ -679,7 +692,8 @@ static void eth_tsnes_rmac_init(const struct device *dev)
 	rmac->MRSCE = 0x003F003FUL; /* FSP ETH_TSNES_MRSCE_CONFIG */
 	rmac->MRSCP = 0x003F003FUL; /* FSP ETH_TSNES_MRSCP_CONFIG */
 
-	rmac->MRAFC = 0x07870787UL;
+	/* MRAFC is writable in CONFIG mode only: accept every frame and let the L2 filter */
+	rmac->MRAFC = ETH_TSNES_MRAFC_PROMISC;
 
 	rmac->MEIS = ETH_TSNES_MEIE_CONFIG;
 	rmac->MEIE = ETH_TSNES_MEIE_CONFIG;
@@ -1400,7 +1414,57 @@ static enum ethernet_hw_caps eth_tsnes_caps(const struct device *dev, struct net
 	ARG_UNUSED(dev);
 	ARG_UNUSED(iface);
 	return ETHERNET_LINK_10BASE | ETHERNET_LINK_100BASE | ETHERNET_LINK_1000BASE |
+#if defined(CONFIG_NET_PROMISCUOUS_MODE)
+	       ETHERNET_PROMISC_MODE |
+#endif
+#if defined(CONFIG_NET_VLAN)
+	       ETHERNET_HW_VLAN |
+#endif
+#if defined(CONFIG_NET_LLDP)
+	       ETHERNET_LLDP |
+#endif
 	       ETHERNET_LINK_2500BASE;
+}
+
+static int eth_tsnes_set_config(const struct device *dev, struct net_if *iface,
+				enum ethernet_config_type type,
+				const struct ethernet_config *config)
+{
+	struct eth_tsnes_data *data = dev->data;
+
+	ARG_UNUSED(iface);
+
+	switch (type) {
+	case ETHERNET_CONFIG_TYPE_MAC_ADDRESS:
+		/* MRMAC0/1 are writable in CONFIG mode only, the L2 filters on the new address */
+		memcpy(data->mac_addr, config->mac_address.addr, sizeof(data->mac_addr));
+		return 0;
+	case ETHERNET_CONFIG_TYPE_PROMISC_MODE:
+		if (data->promisc_mode == config->promisc_mode) {
+			return -EALREADY;
+		}
+
+		data->promisc_mode = config->promisc_mode;
+		return 0;
+	default:
+		return -ENOTSUP;
+	}
+}
+
+static int eth_tsnes_get_config(const struct device *dev, struct net_if *iface,
+				enum ethernet_config_type type, struct ethernet_config *config)
+{
+	struct eth_tsnes_data *data = dev->data;
+
+	ARG_UNUSED(iface);
+
+	switch (type) {
+	case ETHERNET_CONFIG_TYPE_PROMISC_MODE:
+		config->promisc_mode = data->promisc_mode;
+		return 0;
+	default:
+		return -ENOTSUP;
+	}
 }
 
 #if defined(CONFIG_NET_STATISTICS_ETHERNET)
@@ -1458,6 +1522,8 @@ static const struct device *eth_tsnes_get_ptp_clock(const struct device *dev, st
 static const struct ethernet_api eth_tsnes_api = {
 	.iface_api.init = eth_tsnes_iface_init,
 	.get_capabilities = eth_tsnes_caps,
+	.set_config = eth_tsnes_set_config,
+	.get_config = eth_tsnes_get_config,
 	.send = eth_tsnes_tx,
 #if defined(CONFIG_NET_STATISTICS_ETHERNET)
 	.get_stats = eth_tsnes_stats,
@@ -1495,6 +1561,7 @@ static int eth_tsnes_init(const struct device *dev)
 	data->dev = dev;
 	data->link_up = false;
 	data->is_started = false;
+	memcpy(data->mac_addr, cfg->mac_addr, sizeof(data->mac_addr));
 
 	ret = eth_tsnes_alloc_buffer_pool(dev);
 	if (ret) {

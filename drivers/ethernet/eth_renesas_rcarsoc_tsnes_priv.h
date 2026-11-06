@@ -95,6 +95,18 @@ extern "C" {
 #define ETH_TSNES_EIE1_TSFEICE          BIT(25)
 #define ETH_TSNES_EIE1_TSCEICE          BIT(26)
 #define ETH_TSNES_TS_CHAIN0             BIT(0)
+/* MRAFC: each field is set for both e-frames (bits 15:0) and p-frames (bits 31:16) */
+#define ETH_TSNES_MRAFC_UCEN            0x00010001UL
+#define ETH_TSNES_MRAFC_MCEN            0x00020002UL
+#define ETH_TSNES_MRAFC_BCEN            0x00040004UL
+#define ETH_TSNES_MRAFC_NDARE           0x00800080UL
+#define ETH_TSNES_MRAFC_SDSFRE          0x01000100UL
+#define ETH_TSNES_MRAFC_NSARE           0x02000200UL
+#define ETH_TSNES_MRAFC_MSARE           0x04000400UL
+#define ETH_TSNES_MRAFC_PROMISC                                                                    \
+	(ETH_TSNES_MRAFC_UCEN | ETH_TSNES_MRAFC_MCEN | ETH_TSNES_MRAFC_BCEN |                      \
+	 ETH_TSNES_MRAFC_NDARE | ETH_TSNES_MRAFC_SDSFRE | ETH_TSNES_MRAFC_NSARE |                  \
+	 ETH_TSNES_MRAFC_MSARE)
 #define ETH_TSNES_TATLS0_CONFIG         0x00000002UL
 #define ETH_TSNES_TATLR_LEARNING        0x80000000UL
 #define ETH_TSNES_TATLR_FAILED          0x00000001UL
@@ -719,6 +731,10 @@ struct eth_tsnes_data {
 	uint32_t buf_pool_size;
 	uint32_t buf_pool_used;
 	uint32_t max_frame_size;
+
+	/* Runtime L2 settings, the RMAC takes mac_addr at init only */
+	uint8_t mac_addr[ETH_TSNES_MAC_ADDR_LEN];
+	bool promisc_mode;
 
 #if defined(CONFIG_NET_STATISTICS_ETHERNET)
 	/* Networking Stats */
