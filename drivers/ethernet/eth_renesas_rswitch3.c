@@ -789,6 +789,11 @@ static int rswitch3_fwd_init(const struct device *dev)
 		return ret;
 	}
 
+	if (IS_ENABLED(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)) {
+		rswitch3_modify(dev, FWGC, FWGC_LTWUFRP,
+				FIELD_PREP(FWGC_LTWUFRP, FWGC_LTWUFRP_MAX));
+	}
+
 	return 0;
 }
 
@@ -2393,6 +2398,11 @@ struct rswitch3_port_data {
 	struct net_if *iface;
 	bool is_started;
 	bool promisc_mode;
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
+	uint8_t mac_addr[RSWITCH3_PORT_MAC_ADDR_LEN];
+	bool mac_filter_ready;
+	uint16_t mac_filter_overflow; /* joined groups without a MAC table entry */
+#endif
 #if defined(CONFIG_NET_STATISTICS_ETHERNET)
 	struct net_stats_eth stats;
 	/* Hardware error totals already added to stats.errors */
@@ -2401,6 +2411,111 @@ struct rswitch3_port_data {
 	uint32_t etha_tx_errors_reported;
 #endif
 };
+
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
+#define RSWITCH3_PORT_PEER_PROPS(n)                                                                \
+	DT_NODE_HAS_PROP(n, renesas_peer_gwca_instance) + DT_NODE_HAS_PROP(n, renesas_peer_tsnes) +
+
+BUILD_ASSERT((DT_FOREACH_STATUS_OKAY(renesas_rcarsoc_rswitch3_port, RSWITCH3_PORT_PEER_PROPS) 0) ==
+		     0,
+	     "CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER needs the MAC table: no port can be handed "
+	     "to another OS");
+
+/* Entry 0 is the reset value of the hardware learning range, where a learn fails. */
+#define RSWITCH3_MAC_TABLE_ENTRY(idx) ((idx) + 1U)
+
+static int rswitch3_mac_table_write(const struct device *dev, uint32_t idx, const uint8_t *mac,
+				    bool del)
+{
+	int ret;
+
+	rswitch3_write(dev, FWMACTL0, RSWITCH3_MAC_TABLE_ENTRY(idx));
+	rswitch3_write(dev, FWMACTL1, del ? FWMACTL1_MACED : FWMACTL1_MACHLDL);
+	rswitch3_write(dev, FWMACTL2, 0U);
+	rswitch3_write(dev, FWMACTL3, 0U);
+	rswitch3_write(dev, FWMACTL4,
+		       FIELD_PREP(FWMACTL4_MACDSLVL, GENMASK(RSWITCH3_NUM_AGENTS - 1, 0)));
+	rswitch3_write(dev, FWMACTL5, sys_get_be16(&mac[0]));
+	rswitch3_write(dev, FWMACTL6, sys_get_be32(&mac[2]));
+	rswitch3_write(dev, FWMACTL7(0), 0U);
+	rswitch3_write(dev, FWMACTL7(1), 0U);
+	rswitch3_write(dev, FWMACTL8,
+		       FIELD_PREP(FWMACTL8_MACDVL,
+				  GENMASK(RSWITCH3_NUM_AGENTS - 1, RSWITCH3_NUM_AGENTS - 2)));
+
+	ret = rswitch3_reg_wait(dev, FWMACTLR, FWMACTLR_MACTL, 0);
+	if (ret) {
+		return ret;
+	}
+
+	if ((rswitch3_read(dev, FWMACTLR) & FWMACTLR_FAILED) != 0U) {
+		LOG_ERR("MAC table entry %u: %s failed (0x%08x)", idx, del ? "delete" : "learn",
+			rswitch3_read(dev, FWMACTLR));
+		return -EIO;
+	}
+
+	return 0;
+}
+
+/*
+ * Returns -ENOSPC when the table is full, or when the address has no entry yet and
+ * new_entry is false. Called with data->lock held.
+ */
+static int rswitch3_mac_filter_add(const struct device *dev, const uint8_t *mac, bool new_entry)
+{
+	struct rswitch3_data *data = dev->data;
+	struct rswitch3_mac_filter_entry *entry = NULL;
+	int ret;
+
+	for (uint32_t i = 0U; i < ARRAY_SIZE(data->mac_filter); i++) {
+		struct rswitch3_mac_filter_entry *e = &data->mac_filter[i];
+
+		if ((e->users != 0U) && (memcmp(e->mac_addr, mac, sizeof(e->mac_addr)) == 0)) {
+			e->users++;
+			return 0;
+		}
+
+		if ((e->users == 0U) && (entry == NULL)) {
+			entry = e;
+		}
+	}
+
+	if ((entry == NULL) || !new_entry) {
+		return -ENOSPC;
+	}
+
+	ret = rswitch3_mac_table_write(dev, entry - data->mac_filter, mac, false);
+	if (ret == 0) {
+		memcpy(entry->mac_addr, mac, sizeof(entry->mac_addr));
+		entry->users = 1U;
+	}
+
+	return ret;
+}
+
+/* Returns -ENOENT when the address is not in the table. Called with data->lock held. */
+static int rswitch3_mac_filter_remove(const struct device *dev, const uint8_t *mac)
+{
+	struct rswitch3_data *data = dev->data;
+
+	for (uint32_t i = 0U; i < ARRAY_SIZE(data->mac_filter); i++) {
+		struct rswitch3_mac_filter_entry *e = &data->mac_filter[i];
+
+		if ((e->users == 0U) || (memcmp(e->mac_addr, mac, sizeof(e->mac_addr)) != 0)) {
+			continue;
+		}
+
+		e->users--;
+		if (e->users != 0U) {
+			return 0;
+		}
+
+		return rswitch3_mac_table_write(dev, i, mac, true);
+	}
+
+	return -ENOENT;
+}
+#endif /* CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER */
 
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_PTP)
 static bool rswitch3_port_is_ptp_frame(struct net_pkt *pkt)
@@ -2528,6 +2643,146 @@ static bool rswitch3_port_link_is_up(const struct device *rswitch_dev, uint32_t 
 	return (rswitch_data->port_link_mask & BIT(port_id)) != 0U;
 }
 
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
+/* A port that also feeds TSN-ES has to keep passing the frames TSN-ES filters itself. */
+static bool rswitch3_port_feeds_tsnes(const struct device *dev)
+{
+	const struct rswitch3_port_config *cfg = dev->config;
+	struct rswitch3_data *rswitch_data = cfg->rswitch_dev->data;
+
+	for (uint32_t agent = 0U; agent < RSWITCH3_NUM_AGENTS; agent++) {
+		const struct rswitch3_internal_port *ip = &rswitch_data->internal_ports[agent];
+
+		if ((ip->tsnes_dev != NULL) && ((ip->fwd_mask & BIT(cfg->port_id)) != 0U)) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/* Called with the lock of the switch held. */
+static void rswitch3_port_apply_mac_filter(const struct device *dev)
+{
+	const struct rswitch3_port_config *cfg = dev->config;
+	struct rswitch3_port_data *data = dev->data;
+	bool reject_unknown = data->mac_filter_ready && !data->promisc_mode &&
+			      (data->mac_filter_overflow == 0U) && !rswitch3_port_feeds_tsnes(dev);
+
+	rswitch3_modify(cfg->rswitch_dev, FWPC0(cfg->port_id), reject_unknown ? 0U : FWPC0_MACRUDA,
+			reject_unknown ? FWPC0_MACSDA | FWPC0_MACRUDA : 0U);
+}
+
+static void rswitch3_port_refresh_mac_filter(const struct device *dev)
+{
+	const struct rswitch3_port_config *cfg = dev->config;
+	struct rswitch3_data *rswitch_data = cfg->rswitch_dev->data;
+
+	k_mutex_lock(&rswitch_data->lock, K_FOREVER);
+	rswitch3_port_apply_mac_filter(dev);
+	k_mutex_unlock(&rswitch_data->lock);
+}
+
+static void rswitch3_port_mac_filter_init(const struct device *dev)
+{
+	static const uint8_t broadcast[] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+	static const uint8_t link_local[] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e};
+	const struct rswitch3_port_config *cfg = dev->config;
+	struct rswitch3_port_data *data = dev->data;
+	struct rswitch3_data *rswitch_data = cfg->rswitch_dev->data;
+	int ret;
+
+	memcpy(data->mac_addr, cfg->mac_addr, sizeof(data->mac_addr));
+
+	k_mutex_lock(&rswitch_data->lock, K_FOREVER);
+
+	ret = rswitch3_mac_filter_add(cfg->rswitch_dev, broadcast, true);
+	if (ret == 0) {
+		ret = rswitch3_mac_filter_add(cfg->rswitch_dev, link_local, true);
+	}
+	if (ret == 0) {
+		ret = rswitch3_mac_filter_add(cfg->rswitch_dev, data->mac_addr, true);
+	}
+
+	if (ret == 0) {
+		data->mac_filter_ready = true;
+		rswitch3_port_apply_mac_filter(dev);
+	} else {
+		LOG_ERR("Port %u: MAC filter not enabled (err %d)", cfg->port_id, ret);
+	}
+
+	k_mutex_unlock(&rswitch_data->lock);
+}
+
+static int rswitch3_port_set_mac_filter_address(const struct device *dev, const uint8_t *mac)
+{
+	const struct rswitch3_port_config *cfg = dev->config;
+	struct rswitch3_port_data *data = dev->data;
+	struct rswitch3_data *rswitch_data = cfg->rswitch_dev->data;
+	int ret;
+
+	k_mutex_lock(&rswitch_data->lock, K_FOREVER);
+
+	ret = rswitch3_mac_filter_add(cfg->rswitch_dev, mac, true);
+	if (ret == 0) {
+		/* A stale entry only lets extra frames through: keep the new address. */
+		if ((rswitch3_mac_filter_remove(cfg->rswitch_dev, data->mac_addr) != 0) &&
+		    data->mac_filter_ready) {
+			LOG_WRN("Port %u: old MAC table entry not removed", cfg->port_id);
+		}
+
+		memcpy(data->mac_addr, mac, sizeof(data->mac_addr));
+	}
+
+	k_mutex_unlock(&rswitch_data->lock);
+
+	return ret;
+}
+
+static int rswitch3_port_set_mac_filter_group(const struct device *dev,
+					      const struct ethernet_filter *filter)
+{
+	const struct rswitch3_port_config *cfg = dev->config;
+	struct rswitch3_port_data *data = dev->data;
+	struct rswitch3_data *rswitch_data = cfg->rswitch_dev->data;
+	const uint8_t *mac = filter->mac_address.addr;
+	int ret;
+
+	if ((filter->type != ETHERNET_FILTER_TYPE_DST_MAC_ADDRESS) ||
+	    !net_eth_is_addr_multicast((struct net_eth_addr *)&filter->mac_address)) {
+		return -ENOTSUP;
+	}
+
+	k_mutex_lock(&rswitch_data->lock, K_FOREVER);
+
+	/* The table is shared: no new entry while a join of any port has none. */
+	if (filter->set) {
+		ret = rswitch3_mac_filter_add(cfg->rswitch_dev, mac,
+					      rswitch_data->mac_filter_overflow == 0U);
+		if (ret == -ENOSPC) {
+			data->mac_filter_overflow++;
+			rswitch_data->mac_filter_overflow++;
+			ret = 0;
+		}
+	} else {
+		ret = rswitch3_mac_filter_remove(cfg->rswitch_dev, mac);
+		if (ret == -ENOENT) {
+			if (data->mac_filter_overflow > 0U) {
+				data->mac_filter_overflow--;
+				rswitch_data->mac_filter_overflow--;
+			}
+			ret = 0;
+		}
+	}
+
+	rswitch3_port_apply_mac_filter(dev);
+
+	k_mutex_unlock(&rswitch_data->lock);
+
+	return ret;
+}
+#endif /* CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER */
+
 static void rswitch3_port_iface_init(struct net_if *iface)
 {
 	const struct device *dev = net_if_get_device(iface);
@@ -2540,6 +2795,10 @@ static void rswitch3_port_iface_init(struct net_if *iface)
 			     NET_LINK_ETHERNET);
 
 	ethernet_init(iface);
+
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
+	rswitch3_port_mac_filter_init(dev);
+#endif
 
 	/*
 	 * Link changes reported before ethernet_init() were not applied to this
@@ -2580,6 +2839,10 @@ static enum ethernet_hw_caps rswitch3_port_get_capabilities(const struct device 
 		caps |= ETHERNET_LLDP;
 	}
 
+	if (IS_ENABLED(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)) {
+		caps |= ETHERNET_HW_FILTERING;
+	}
+
 	return caps;
 }
 
@@ -2593,15 +2856,26 @@ static int rswitch3_port_set_config(const struct device *dev, struct net_if *ifa
 
 	switch (type) {
 	case ETHERNET_CONFIG_TYPE_MAC_ADDRESS:
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
+		return rswitch3_port_set_mac_filter_address(dev, config->mac_address.addr);
+#else
 		/* Forwarding to the CPU is port based: no hardware state uses this address. */
 		return 0;
+#endif
 	case ETHERNET_CONFIG_TYPE_PROMISC_MODE:
 		if (data->promisc_mode == config->promisc_mode) {
 			return -EALREADY;
 		}
 
 		data->promisc_mode = config->promisc_mode;
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
+		rswitch3_port_refresh_mac_filter(dev);
+#endif
 		return 0;
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
+	case ETHERNET_CONFIG_TYPE_FILTER:
+		return rswitch3_port_set_mac_filter_group(dev, &config->filter);
+#endif
 	default:
 		return -ENOTSUP;
 	}

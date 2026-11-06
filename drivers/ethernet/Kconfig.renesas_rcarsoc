@@ -216,6 +216,22 @@ config ETH_RENESAS_RSWITCH3_PORT
 	  the ETHA ingress on RX (bad frames are dropped in the switch).
 	  IPv6 checksums stay in software.
 
+config ETH_RENESAS_RSWITCH3_MAC_FILTER
+	bool "Destination MAC address filtering in hardware on port net_ifs"
+	depends on ETH_RENESAS_RSWITCH3_PORT
+	depends on !NET_VLAN
+	depends on NET_IPV6_MLD || !NET_IPV6
+	help
+	  Forward a frame from a port to the CPU only when its destination is
+	  the address of a port net_if, broadcast, the address shared by gPTP
+	  and LLDP, or a multicast group a port net_if joined. Other frames are
+	  dropped in the switch. The groups come from MLD and IGMP joins, so an
+	  application using IPv4 multicast needs CONFIG_NET_IPV4_IGMP. Not
+	  available with VLANs: a group joined on a VLAN interface before
+	  net_eth_vlan_enable() attaches it is never given to the driver, so its
+	  frames would be dropped. Not available when a port is handed to
+	  another OS, because the MAC table is shared.
+
 config ETH_RENESAS_RSWITCH3_PTP
 	bool "Hardware timestamping on R-Switch 3 ports"
 	default y
