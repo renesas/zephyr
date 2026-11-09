@@ -603,6 +603,13 @@
 			};
 		};
 
+		vdc6: display-controller@fcff7400 {
+			compatible = "renesas,rza2m-vdc6";
+			reg = <0xfcff7400 0xb00>;
+			clocks = <&cpg RZA2M_CLOCK(RZA2M_MODULE_VDC6, RZA2M_CLK_P1C)>;
+			status = "disabled";
+		};
+
 		pinctrl: pin-controller@fcffe000 {
 			compatible = "renesas,rza2m-pinctrl";
 			reg = <0xfcffe000 0x1000>;
