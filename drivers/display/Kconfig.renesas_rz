@@ -1,6 +1,7 @@
 # Renesas RZ Family
 
 # SPDX-FileCopyrightText: 2026 Renesas Electronics Corporation
+# SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
 # SPDX-License-Identifier: Apache-2.0
 
 config RENESAS_RZ_LCDC
@@ -26,3 +27,14 @@ config RENESAS_RZ_LCDC_FB_NUM
 	    - 2 double frame buffer in RENESAS RZ LCDC driver.
 
 endif # RENESAS_RZ_LCDC
+
+config RENESAS_RZA2M_VDC6
+	bool "Renesas RZ/A2M VDC6 parallel RGB display"
+	default y
+	depends on DT_HAS_RENESAS_RZA2M_VDC6_ENABLED
+	select CLOCK_CONTROL
+	select PINCTRL
+	select GPIO
+	select NOCACHE_MEMORY
+	help
+	  Enable Renesas RZ/A2M VDC6 display controller driver.

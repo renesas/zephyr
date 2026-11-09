@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Renesas RZ/A2M VDC6 parallel RGB display controller. The input format is
+  little-endian RGB565 and the output bus is RGB888. TCON0, TCON3 and TCON4
+  carry VS, HS and DE respectively when selected by pinctrl. Panel timing
+  is supplied by a display-timings child with compatible zephyr,panel-timing.
+  Pixel clock is derived from P1 using an exact supported integer divisor.
+
+compatible: "renesas,rza2m-vdc6"
+
+include: [display-controller.yaml, pinctrl-device.yaml]
+
+properties:
+  reg:
+    required: true
+
+  clocks:
+    required: true
+
+  pinctrl-0:
+    required: true
+
+  pinctrl-names:
+    required: true
+
+  output-mode:
+    type: string
+    required: true
+    enum: [parallel-rgb]
+    description: Physical output interface.
+
+  backlight-gpios:
+    type: phandle-array
+    description: Optional panel backlight enable signal.
