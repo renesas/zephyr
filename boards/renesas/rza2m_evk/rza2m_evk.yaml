@@ -8,6 +8,7 @@ toolchain:
 supported:
   - adc
   - counter
+  - display
   - dma
   - i2c
   - uart

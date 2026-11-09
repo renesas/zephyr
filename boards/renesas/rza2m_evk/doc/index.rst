@@ -61,6 +61,52 @@ Here is an example for building and flashing the :zephyr:code-sample:`hello_worl
    :board: rza2m_evk
    :goals: build flash
 
+Display
+*******
+
+The VDC6 driver supports parallel RGB output with RGB565 framebuffers and an RGB888
+output bus. Native LVDS output is not supported.
+
+The display sample and read/write test board overlays target an ER-TFT070-2 panel on
+the RSK TFT application board. Connect CN15 on the RZ/A2M SUB board to CN32 on the
+RSK TFT board and set SW6-6 and SW6-7 on the SUB board to ON. Follow the TFT board
+application note for power and connector orientation.
+
+The panel uses DE mode with HS and VS held high, an 800 x 480 active area and a
+33 MHz pixel clock. P7_6 controls the active-high backlight enable. The board pinctrl
+file defines the RGB, clock and DE pin state; each application overlay enables the
+controller and provides the panel timing and backlight configuration. Applications
+without these overlays leave VDC6 disabled.
+
+Build the common display sample:
+
+.. zephyr-app-commands::
+   :zephyr-app: samples/drivers/display
+   :board: rza2m_evk
+   :gen-args: -DCONFIG_TEST=y
+   :goals: build
+
+The sample draws red, green and blue corner rectangles on a white background, with
+a changing gray rectangle in the remaining corner. Test mode stops after 30 updates.
+
+Build the common display read/write tests:
+
+.. zephyr-app-commands::
+   :zephyr-app: tests/drivers/display/display_read_write
+   :board: rza2m_evk
+   :goals: build
+
+After loading and resetting the board, check the console for four passing tests
+and ``PROJECT EXECUTION SUCCESSFUL``. Readback checks the active SRAM framebuffer;
+it does not verify panel colors or electrical timing.
+
+The driver reserves two non-cacheable framebuffers of 750 KiB each at 800 x 480.
+The read/write test adds a 1500 KiB comparison buffer. Check the linker memory report
+against the 3968 KiB internal SRAM budget; these allocations exclude application
+stacks, heaps and other data. External DDR/SDRAM is not required.
+
+See the `RSK TFT application board application note`_ for the panel board details.
+
 References
 **********
 
@@ -71,3 +117,6 @@ References
 
 .. _RZ/A2M-EVK Website:
    https://www.renesas.com/en/products/microcontrollers-microprocessors/rz-mpus/rza2m-evkit-rza2m-evaluation-kit
+
+.. _RSK TFT application board application note:
+   https://www.renesas.com/us/en/document/apn/rskrza1h-rsk-tft-application-board-application-note

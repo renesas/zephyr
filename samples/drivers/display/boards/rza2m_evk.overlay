@@ -1,0 +1,53 @@
+/*
+ * SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* RZ/A2M SUB CN15 to RSK TFT CN32; SW6-6 and SW6-7 ON. */
+/ {
+	chosen {
+		zephyr,display = &vdc6;
+	};
+};
+
+/* MODE is pulled high: ER-TFT070-2 DE mode requires inactive HS/VS. */
+&gpio7 {
+	vsync-high {
+		gpio-hog;
+		gpios = <7 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
+};
+
+&gpioc {
+	hsync-high {
+		gpio-hog;
+		gpios = <4 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
+};
+
+&vdc6 {
+	status = "okay";
+	pinctrl-0 = <&vdc6_rgb>;
+	pinctrl-names = "default";
+	output-mode = "parallel-rgb";
+	width = <800>;
+	height = <480>;
+	backlight-gpios = <&gpio7 6 GPIO_ACTIVE_HIGH>;
+
+	display-timings {
+		compatible = "zephyr,panel-timing";
+		clock-frequency = <33000000>;
+		hsync-len = <20>;
+		hback-porch = <26>;
+		hfront-porch = <210>;
+		vsync-len = <10>;
+		vback-porch = <13>;
+		vfront-porch = <22>;
+		hsync-active = <0>;
+		vsync-active = <0>;
+		de-active = <1>;
+		pixelclk-active = <1>;
+	};
+};

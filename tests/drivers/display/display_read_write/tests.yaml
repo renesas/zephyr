@@ -156,3 +156,9 @@ tests:
       - platform:ek_ra8d1/r7fa8d1bhecbd:SHIELD=rtkmipilcdb00000be
       - platform:ek_ra8d1/r7fa8d1bhecbd:SHIELD="rtk7eka6m3b00001bu;ek_ra8d1_rtk7eka6m3b00001bu"
       - platform:aik_ra8d1/r7fa8d1bhecbd:SHIELD=rtkmipilcdb00000be
+  drivers.display.read_write.renesas_rza2m_vdc6:
+    platform_allow:
+      - rza2m_evk
+    integration_platforms:
+      - rza2m_evk
+    filter: dt_compat_enabled("renesas,rza2m-vdc6")
