@@ -1,0 +1,73 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+config ARM_SMMU_V3
+	bool "Arm SMMUv3 stage-1 protection driver"
+	default y
+	depends on DT_HAS_ARM_SMMU_V3_ENABLED
+	depends on ARM_MPU && !MMU && MEM_ATTR
+	depends on MULTITHREADING && SYS_CLOCK_EXISTS
+	help
+	  Uses identity-addressed non-cacheable memory regions from Devicetree.
+	  A platform owner must claim the instance before any MMIO access. Supports
+	  bounded identity mappings and stream changes with quiescent DMA.
+
+if ARM_SMMU_V3
+
+config ARM_SMMU_V3_MAX_DOMAINS
+	int "Maximum SMMU domains per instance"
+	default 4
+	range 1 32
+	help
+	  Maximum number of simultaneously allocated domains for one SMMU.
+	  Each domain reserves a context descriptor and uses table pool pages.
+
+config ARM_SMMU_V3_MAX_STREAMS
+	int "Maximum configured Stream IDs per instance"
+	default 16
+	range 1 256
+	help
+	  Number of platform-approved routes, not the maximum SID numeric value.
+	  The backend supports up to 20 SID bits and checks hardware capability.
+
+config ARM_SMMU_V3_MAX_MAPPINGS
+	int "Maximum mapping ranges per domain"
+	default 16
+	range 1 64
+	help
+	  Metadata bound. Page-table memory is separately bounded by the shared
+	  arena. Maps build a replacement tree and unmaps invalidate leaves in place.
+
+config ARM_SMMU_V3_POOL_PAGES
+	int "4 KiB table pages per SMMU arena"
+	default 32
+	range 5 256
+	help
+	  Backing pages for translation tables and second-level stream tables.
+	  Increasing the pool increases the required Devicetree arena size.
+
+config ARM_SMMU_V3_EVTQ_LOG2
+	int "Log2 of the SMMU Event Queue capacity"
+	default 4
+	range 4 8
+	help
+	  The hardware queue holds 2 to the power of this value in event records.
+	  Check IDR1.EVENTQS and the reserved arena size when increasing it.
+
+config ARM_SMMU_V3_POLL_ATTEMPTS
+	int "Maximum SMMU register polls per wait"
+	default 10000
+	range 1 100000
+	help
+	  Every unsuccessful poll waits one microsecond before retrying a
+	  register update or waiting for command queue space or completion.
+
+config ARM_SMMU_V3_EVTQ_POLL_MS
+	int "SMMU Event Queue worker polling interval (ms)"
+	default 2
+	range 1 1000
+	help
+	  Time between Event Queue polls. A shorter interval reduces fault
+	  reporting latency and increases the frequency of worker wakeups.
+
+endif

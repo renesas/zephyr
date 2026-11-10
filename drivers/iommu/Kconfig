@@ -1,0 +1,28 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig IOMMU
+	bool "Input/output memory management unit support (experimental)"
+	select EXPERIMENTAL
+	help
+	  Opt-in IOMMU subsystem. An enabled DT node does not enable this option.
+	  This package currently supplies a supervisor-only static-protection API.
+
+if IOMMU
+
+config IOMMU_INIT_PRIORITY
+	int "IOMMU POST_KERNEL initialization priority"
+	default 40
+	range 0 999
+	help
+	  Must precede consumer DMA initialization at the same init level.
+	  Consumers at PRE_KERNEL run earlier regardless of numeric priority and
+	  must remain held until protection is online. Review the full boot flow.
+
+module = IOMMU
+module-str = iommu
+source "subsys/logging/Kconfig.template.log_config"
+
+rsource "Kconfig.smmu"
+
+endif
