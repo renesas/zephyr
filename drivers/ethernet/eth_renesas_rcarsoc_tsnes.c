@@ -1503,7 +1503,10 @@ static int eth_tsnes_tx(const struct device *dev, struct net_pkt *pkt)
 {
 	struct eth_tsnes_data *data = dev->data;
 	const struct eth_tsnes_config *cfg = dev->config;
-	struct eth_tsnes_queue *tx_queue = &data->tx_queues[0];
+	/* TX chain q has priority q (TDPC), so the highest traffic class goes first. */
+	uint32_t queue_idx =
+		MIN((uint32_t)net_tx_priority2tc(net_pkt_priority(pkt)), data->num_tx_queues - 1U);
+	struct eth_tsnes_queue *tx_queue = &data->tx_queues[queue_idx];
 	struct eth_tsnes_ext_desc *ring = (struct eth_tsnes_ext_desc *)tx_queue->desc_ring;
 	struct eth_tsnes_ext_desc *desc;
 	size_t pkt_len = net_pkt_get_len(pkt);
@@ -1598,9 +1601,8 @@ static int eth_tsnes_tx(const struct device *dev, struct net_pkt *pkt)
 	desc->die_dt = die_dt;
 	barrier_dmem_fence_full();
 
-	/* Trigger transmission on Queue 0 */
 	/* TSRt is write-1-to-set */
-	axi->TRCR[0] = BIT(0);
+	axi->TRCR[queue_idx / 32U] = BIT(queue_idx % 32U);
 
 	/* Packet/byte counters are updated by the Ethernet L2 (ethernet.c). */
 	tx_queue->tail_idx = next_tail_idx;
@@ -1629,9 +1631,12 @@ static void eth_tsnes_iface_init(struct net_if *iface)
 
 static enum ethernet_hw_caps eth_tsnes_caps(const struct device *dev, struct net_if *iface)
 {
-	ARG_UNUSED(dev);
+	const struct eth_tsnes_config *cfg = dev->config;
+
 	ARG_UNUSED(iface);
-	return ETHERNET_LINK_10BASE | ETHERNET_LINK_100BASE | ETHERNET_LINK_1000BASE |
+
+	return ((cfg->num_tx_queues > 1U) ? (ETHERNET_PRIORITY_QUEUES | ETHERNET_QAV) : 0) |
+	       ETHERNET_LINK_10BASE | ETHERNET_LINK_100BASE | ETHERNET_LINK_1000BASE |
 #if defined(CONFIG_NET_PROMISCUOUS_MODE)
 	       ETHERNET_PROMISC_MODE |
 #endif
@@ -1645,6 +1650,146 @@ static enum ethernet_hw_caps eth_tsnes_caps(const struct device *dev, struct net
 	       ETHERNET_HW_FILTERING |
 #endif
 	       ETHERNET_LINK_2500BASE;
+}
+
+static uint32_t eth_tsnes_cbs_civ(uint32_t clk_hz, uint32_t idle_slope)
+{
+	return (uint32_t)(((uint64_t)idle_slope << ETH_TSNES_CBS_CIV_FRAC_BITS) / (8ULL * clk_hz));
+}
+
+static uint32_t eth_tsnes_cbs_idle_slope(uint32_t clk_hz, uint32_t civ)
+{
+	return (uint32_t)(((uint64_t)civ * 8U * clk_hz) >> ETH_TSNES_CBS_CIV_FRAC_BITS);
+}
+
+/* hiCredit, with every queue sending maximum size frames */
+static uint32_t eth_tsnes_cbs_cul(const struct device *dev, uint32_t queue, uint32_t civ)
+{
+	const struct eth_tsnes_config *cfg = dev->config;
+	struct eth_tsnes_data *data = dev->data;
+	uint32_t higher = data->num_tx_queues - 1U - queue;
+	uint32_t frames = MAX(higher + ((queue > 0U) ? 1U : 0U), 1U);
+	uint64_t bits =
+		(uint64_t)frames * (data->max_frame_size + ETH_TSNES_CBS_FRAME_OVERHEAD) * 8U;
+	uint64_t cycles = bits * cfg->cbs_clk_hz / ETH_TSNES_CBS_PORT_RATE_BPS +
+			  ETH_TSNES_CBS_REQUEST_DELAY_CYC;
+	uint64_t cul = (cycles * civ) >> ETH_TSNES_CBS_CIV_FRAC_BITS;
+
+	return (uint32_t)CLAMP(cul, 1U, ETH_TSNES_CBS_CUL_MAX);
+}
+
+/* Whether the idle slopes of the queues in mask plus extra stay within the CBS limit */
+static bool eth_tsnes_cbs_total_ok(const struct eth_tsnes_data *data, uint32_t mask, uint64_t extra)
+{
+	uint64_t total = extra;
+
+	for (uint32_t q = 0U; q < data->num_tx_queues; q++) {
+		if ((mask & BIT(q)) != 0U) {
+			total += data->qav_idle_slope[q];
+		}
+	}
+
+	return total * 100U <= ETH_TSNES_CBS_PORT_RATE_BPS * ETH_TSNES_CBS_MAX_BW_PERCENT;
+}
+
+static int eth_tsnes_set_qav(const struct device *dev, const struct ethernet_qav_param *param)
+{
+	const struct eth_tsnes_config *cfg = dev->config;
+	struct eth_tsnes_data *data = dev->data;
+	volatile eth_tsnes_mhd_reg_t *mhd = &cfg->tsnes_base->stMHD;
+	uint32_t q = (uint32_t)param->queue_id;
+	uint32_t others;
+	uint64_t idle_slope;
+	uint32_t civ;
+
+	if ((param->queue_id < 0) || (q >= data->num_tx_queues)) {
+		return -EINVAL;
+	}
+
+	others = mhd->CACC & ~BIT(q);
+
+	switch (param->type) {
+	case ETHERNET_QAV_PARAM_TYPE_STATUS:
+		/* An increment of 0 would stop the queue. */
+		if (param->enabled && (data->qav_idle_slope[q] == 0U)) {
+			return -EINVAL;
+		}
+
+		if (param->enabled &&
+		    !eth_tsnes_cbs_total_ok(data, others, data->qav_idle_slope[q])) {
+			return -EINVAL;
+		}
+
+		if (param->enabled) {
+			mhd->CACC |= BIT(q);
+		} else {
+			mhd->CACC &= ~BIT(q);
+		}
+		break;
+	case ETHERNET_QAV_PARAM_TYPE_DELTA_BANDWIDTH:
+	case ETHERNET_QAV_PARAM_TYPE_IDLE_SLOPE:
+		idle_slope = (param->type == ETHERNET_QAV_PARAM_TYPE_IDLE_SLOPE)
+				     ? param->idle_slope
+				     : ETH_TSNES_CBS_PORT_RATE_BPS * param->delta_bandwidth / 100U;
+		if (idle_slope > ETH_TSNES_CBS_PORT_RATE_BPS) {
+			return -EINVAL;
+		}
+
+		if (((mhd->CACC & BIT(q)) != 0U) &&
+		    !eth_tsnes_cbs_total_ok(data, others, idle_slope)) {
+			return -EINVAL;
+		}
+
+		civ = eth_tsnes_cbs_civ(cfg->cbs_clk_hz, (uint32_t)idle_slope);
+		if ((civ == 0U) && ((idle_slope != 0U) || ((mhd->CACC & BIT(q)) != 0U))) {
+			return -EINVAL;
+		}
+
+		mhd->CAIV[q] = civ;
+		mhd->CAUL[q] = eth_tsnes_cbs_cul(dev, q, civ);
+		data->qav_idle_slope[q] = (uint32_t)idle_slope;
+		break;
+	default:
+		return -ENOTSUP;
+	}
+
+	mhd->CCS = BIT(q);
+
+	return 0;
+}
+
+static int eth_tsnes_get_qav(const struct device *dev, struct ethernet_qav_param *param)
+{
+	const struct eth_tsnes_config *cfg = dev->config;
+	struct eth_tsnes_data *data = dev->data;
+	volatile eth_tsnes_mhd_reg_t *mhd = &cfg->tsnes_base->stMHD;
+	uint32_t q = (uint32_t)param->queue_id;
+
+	if ((param->queue_id < 0) || (q >= data->num_tx_queues)) {
+		return -EINVAL;
+	}
+
+	switch (param->type) {
+	case ETHERNET_QAV_PARAM_TYPE_STATUS:
+		param->enabled = (mhd->CACC & BIT(q)) != 0U;
+		return 0;
+	case ETHERNET_QAV_PARAM_TYPE_IDLE_SLOPE:
+		param->idle_slope = data->qav_idle_slope[q];
+		return 0;
+	case ETHERNET_QAV_PARAM_TYPE_DELTA_BANDWIDTH:
+		param->delta_bandwidth = (unsigned int)((uint64_t)data->qav_idle_slope[q] * 100U /
+							ETH_TSNES_CBS_PORT_RATE_BPS);
+		return 0;
+	case ETHERNET_QAV_PARAM_TYPE_OPER_IDLE_SLOPE:
+		param->oper_idle_slope = eth_tsnes_cbs_idle_slope(
+			cfg->cbs_clk_hz, mhd->COIV[q] & ETH_TSNES_CBS_CIV_MAX);
+		return 0;
+	case ETHERNET_QAV_PARAM_TYPE_TRAFFIC_CLASS:
+		param->traffic_class = q;
+		return 0;
+	default:
+		return -ENOTSUP;
+	}
 }
 
 static int eth_tsnes_set_config(const struct device *dev, struct net_if *iface,
@@ -1684,6 +1829,9 @@ static int eth_tsnes_set_config(const struct device *dev, struct net_if *iface,
 		ret = 0;
 #endif
 		break;
+	case ETHERNET_CONFIG_TYPE_QAV_PARAM:
+		ret = eth_tsnes_set_qav(dev, &config->qav_param);
+		break;
 #if defined(CONFIG_ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER)
 	case ETHERNET_CONFIG_TYPE_FILTER:
 		if ((config->filter.type != ETHERNET_FILTER_TYPE_DST_MAC_ADDRESS) ||
@@ -1722,6 +1870,11 @@ static int eth_tsnes_get_config(const struct device *dev, struct net_if *iface,
 	case ETHERNET_CONFIG_TYPE_PROMISC_MODE:
 		config->promisc_mode = data->promisc_mode;
 		return 0;
+	case ETHERNET_CONFIG_TYPE_PRIORITY_QUEUES_NUM:
+		config->priority_queues_num = (int)data->num_tx_queues;
+		return 0;
+	case ETHERNET_CONFIG_TYPE_QAV_PARAM:
+		return eth_tsnes_get_qav(dev, &config->qav_param);
 	default:
 		return -ENOTSUP;
 	}
@@ -1871,15 +2024,15 @@ static int eth_tsnes_init(const struct device *dev)
 
 #define ETH_TSNES_INIT_DESC(n)                                                                     \
 	.rx_desc_rings = {LISTIFY(DT_INST_PROP(n, rx_queues),                                      \
-				ETH_TSNES_RX_DESC_RING_PTR, (), n)},     \
+				ETH_TSNES_RX_DESC_RING_PTR, (,), n)},    \
 			  .tx_desc_rings = {LISTIFY(DT_INST_PROP(n, tx_queues),                    \
-				ETH_TSNES_TX_DESC_RING_PTR, (), n)}
+				ETH_TSNES_TX_DESC_RING_PTR, (,), n)}
 
 #define ETH_TSNES_INIT_BUF_NODE(n)                                                                 \
 	.rx_buf_nodes = {LISTIFY(DT_INST_PROP(n, rx_queues),                                       \
-				  ETH_TSNES_RX_BUF_NODES_PTR, (), n)},      \
+				  ETH_TSNES_RX_BUF_NODES_PTR, (,), n)},     \
 			 .tx_buf_nodes = {LISTIFY(DT_INST_PROP(n, tx_queues),                      \
-				  ETH_TSNES_TX_BUF_NODES_PTR, (), n)}
+				  ETH_TSNES_TX_BUF_NODES_PTR, (,), n)}
 
 #ifdef CONFIG_ETH_RENESAS_RCARSOC_TSNES_TIMESTAMP_CAPTURE
 #define RENESAS_RCAR_PTP_DEFINE(n)                                                                 \
@@ -1926,6 +2079,7 @@ static int eth_tsnes_init(const struct device *dev)
 		.pcfg = PINCTRL_DT_INST_DEV_CONFIG_GET(n),                                         \
 		.clock_dev = DEVICE_DT_GET(DT_INST_CLOCKS_CTLR_BY_NAME(n, module)),                \
 		.mod_clk = ETH_TSNES_MOD_CLK(n),                                                   \
+		.cbs_clk_hz = DT_INST_PROP(n, clock_frequency),                                    \
 		.config_irq = eth_tsnes_config_irq_##n,                                            \
 		.irq_data = DT_INST_IRQ_BY_NAME(n, tdis, irq),                                     \
 		.irq_err = DT_INST_IRQ_BY_NAME(n, tes_int_n, irq),                                 \

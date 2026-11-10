@@ -20,6 +20,13 @@ properties:
   clock-names:
     required: true
 
+  clock-frequency:
+    type: int
+    required: true
+    description: |
+      Frequency in Hz of the TSN-ES core clock, which runs the credit counters
+      of the 802.1Qav credit-based shaper.
+
   channel:
     type: int
     required: true
@@ -38,7 +45,12 @@ properties:
     default: 1
 
   tx-queues:
-    description: Number of TX queues (1-8)
+    description: |
+      Number of TX queues (1-8), one per traffic class. With more than one
+      queue the interface reports priority queues and 802.1Qav. The queues and
+      their credit-based shapers are on the link from TSN-ES to R-Switch 3:
+      the R-Switch 3 port that sends the frames on has a single egress queue
+      for them.
     type: int
     default: 1
 

@@ -128,6 +128,17 @@ extern "C" {
 #define ETH_TSNES_CF_ALL_GROUPS          3U
 #define ETH_TSNES_CF_GROUP_FIRST         4U
 #define ETH_TSNES_CF_GROUP_COUNT         28U
+/* CBS (802.1Qav) */
+/* GMII to the switch, ETH_TSNES_MPIC_CONFIG */
+#define ETH_TSNES_CBS_PORT_RATE_BPS      2500000000ULL
+#define ETH_TSNES_CBS_CIV_FRAC_BITS      16U
+#define ETH_TSNES_CBS_CIV_MAX            GENMASK(19, 0)
+#define ETH_TSNES_CBS_CUL_MAX            0x7FFFFFFFU
+#define ETH_TSNES_CBS_REQUEST_DELAY_CYC  10U
+/* The idle slopes of the enabled queues must not exceed this share of the port rate */
+#define ETH_TSNES_CBS_MAX_BW_PERCENT     75U
+/* Preamble, SFD and inter-frame gap around each frame on the wire */
+#define ETH_TSNES_CBS_FRAME_OVERHEAD     20U
 #define ETH_TSNES_TATLS0_CONFIG         0x00000002UL
 #define ETH_TSNES_TATLR_LEARNING        0x80000000UL
 #define ETH_TSNES_TATLR_FAILED          0x00000001UL
@@ -701,6 +712,7 @@ struct eth_tsnes_config {
 	const struct pinctrl_dev_config *pcfg;
 	const struct device *clock_dev;
 	rcar_generic_clk_t mod_clk;
+	uint32_t cbs_clk_hz;
 
 	void (*config_irq)(const struct device *dev);
 	uint32_t irq_data;
@@ -764,6 +776,7 @@ struct eth_tsnes_data {
 	uint8_t mac_addr[ETH_TSNES_MAC_ADDR_LEN];
 	bool promisc_mode;
 	struct k_mutex config_lock;
+	uint32_t qav_idle_slope[ETH_NUM_TX_QUEUES]; /* bit/s, as last set */
 #if defined(CONFIG_ETH_RENESAS_RCARSOC_TSNES_MCAST_FILTER)
 	struct eth_tsnes_mcast_group mcast_groups[ETH_TSNES_CF_GROUP_COUNT];
 	uint16_t mcast_overflow; /* joined groups without a cascade filter */

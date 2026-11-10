@@ -1381,6 +1381,7 @@
 				 <&scmi_clk R8A78000_CLK_S0D4_RSW3_TSN>,
 				 <&scmi_clk R8A78000_CLK_SUBD1_RSW3_TSN>;
 			clock-names = "module", "axi", "apb", "phy";
+			clock-frequency = <320833333>;
 		};
 
 		tsnes4: ethernet@c9c70000 {
@@ -1392,6 +1393,7 @@
 				 <&scmi_clk R8A78000_CLK_S0D4_RSW3_TSN>,
 				 <&scmi_clk R8A78000_CLK_SUBD1_RSW3_TSN>;
 			clock-names = "module", "axi", "apb", "phy";
+			clock-frequency = <320833333>;
 		};
 
 		mp_phy: mp_phy@c9a00000 {
