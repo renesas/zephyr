@@ -72,6 +72,7 @@ ieee802154	IEEE 802.15.4
 iio	IIO (Industrial I/O)
 input	Input
 interrupt-controller	Interrupt controller
+iommu	IOMMU (Input/Output Memory Management Unit)
 ipc	IPC (Inter-Processor Communication)
 ipm	IPM (Inter-Processor Mailbox)
 led	LED (Light Emitting Diode)

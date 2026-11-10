@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: Common properties for IOMMU providers
+
+include: base.yaml
+
+properties:
+  "#iommu-cells":
+    type: int
+    required: true

@@ -261,3 +261,10 @@ properties:
     description: |
       Do not initialize device automatically on boot. Device should be manually
       initialized using device_init().
+
+  iommus:
+    type: phandle-array
+    description: |
+      IOMMU controllers associated with this device.
+      Each entry contains an IOMMU controller phandle followed by
+      the specifier cells defined by that controller's binding.
