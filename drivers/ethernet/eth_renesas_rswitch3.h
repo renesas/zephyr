@@ -43,23 +43,33 @@ typedef void (*rswitch_gwca_rx_cb_t)(const struct device *dev, uint32_t port_id,
 #define CABPIRM              (RSWITCH3_COMA_OFFSET + 0x0160)
 
 /* Register rswitch3 forwarding */
-#define FWGC        0x0000
-#define FWPBFC(i)  (0x4a00 + (i) * 0x10)
-#define FWPBFC1(i) (0x4a04 + (i) * 0x10)
-#define FWPC0(i)   (0x0100 + (i) * 0x10)
-#define FWPC1(i)   (0x0104 + (i) * 0x10)
-#define FWPC2(i)   (0x0108 + (i) * 0x10)
-#define FWMACTL0    0x4610
-#define FWMACTL1    0x4614
-#define FWMACTL2    0x4618
-#define FWMACTL3    0x461c
-#define FWMACTL4    0x4620
-#define FWMACTL5    0x4624
-#define FWMACTL6    0x4628
-#define FWMACTL7(i) (0x462c + (i) * 4)
-#define FWMACTL8    0x466c
-#define FWMACTLR    0x4670
-#define FWMACTIM   0x4680
+#define FWGC         0x0000
+#define FWPBFC(i)    (0x4a00 + (i) * 0x10)
+#define FWPBFC1(i)   (0x4a04 + (i) * 0x10)
+#define FWPC0(i)     (0x0100 + (i) * 0x10)
+#define FWPC1(i)     (0x0104 + (i) * 0x10)
+#define FWPC2(i)     (0x0108 + (i) * 0x10)
+#define FWMACTL0     0x4610
+#define FWMACTL1     0x4614
+#define FWMACTL2     0x4618
+#define FWMACTL3     0x461c
+#define FWMACTL4     0x4620
+#define FWMACTL5     0x4624
+#define FWMACTL6     0x4628
+#define FWMACTL7(i)  (0x462c + (i) * 4)
+#define FWMACTL8     0x466c
+#define FWMACTLR     0x4670
+#define FWMACTIM     0x4680
+#define FWVLANTL0    0x4910
+#define FWVLANTL1    0x4914
+#define FWVLANTL2    0x4918
+#define FWVLANTL3    0x491c
+#define FWVLANTL4    0x4920
+#define FWVLANTL5    0x4924
+#define FWVLANTL6(i) (0x4928 + (i) * 4)
+#define FWVLANTL7    0x4968
+#define FWVLANTLR    0x496c
+#define FWVLANTIM    0x4970
 
 /* Register rswitch3 etha */
 #define EAMC     0x0000
@@ -171,7 +181,7 @@ enum rsw3_etha_mode {
 /* FWPBFC1 */
 #define FWPBFC1_PBRP     GENMASK(19, 16)
 /* Below FWGC_LTWUFRP, so that a rejection of an unknown destination wins over this forwarding */
-#define FWPBFC1_PBRP_TSN (IS_ENABLED(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER) ? 0x7 : 0xf)
+#define FWPBFC1_PBRP_TSN (RSWITCH3_HW_RX_FILTER ? 0x7 : 0xf)
 
 /*
  * FWPBFCSDC(agent, port) is Port-Based-Forwarding Software Destination
@@ -183,10 +193,14 @@ enum rsw3_etha_mode {
 /* FWGC */
 #define FWGC_LTWUFRP     GENMASK(23, 20)
 #define FWGC_LTWUFRP_MAX 0xf
+#define FWGC_SVM         GENMASK(1, 0)
+#define FWGC_SVM_CTAG    0x1
 
 /* FWPC0 */
 #define FWPC0_MACSDA BIT(20)
 #define FWPC0_MACRUDA BIT(21)
+#define FWPC0_VLANSA  BIT(28)
+#define FWPC0_VLANRU  BIT(29)
 
 /* FWMACTLx */
 #define FWMACTL1_MACED    BIT(31)
@@ -195,6 +209,18 @@ enum rsw3_etha_mode {
 #define FWMACTL8_MACDVL   GENMASK(14, 0)
 #define FWMACTLR_MACTL    BIT(31)
 #define FWMACTLR_FAILED   (BIT(5) | BIT(3) | BIT(1) | BIT(0))
+
+/* FWVLANTLx, FWVLANTIM */
+#define FWVLANTL0_VLANED   BIT(31)
+#define FWVLANTL0_VLANHLDL BIT(10)
+#define FWVLANTL0_VLANSLL  BIT(8)
+#define FWVLANTL1_VLANVIDL GENMASK(11, 0)
+#define FWVLANTL4_VLANSLVL GENMASK(30, 16)
+#define FWVLANTL7_VLANDVL  GENMASK(14, 0)
+#define FWVLANTLR_VLANTL   BIT(31)
+#define FWVLANTLR_FAILED   (BIT(2) | BIT(1) | BIT(0))
+#define FWVLANTIM_VLANTIOG BIT(0)
+#define FWVLANTIM_VLANTR   BIT(1)
 
 /* FWPC1 */
 #define FWCP1_LTHFW            GENMASK(31, 16)
@@ -218,6 +244,9 @@ enum rsw3_etha_mode {
 
 /* Constants */
 #define RSWITCH3_NUM_AGENTS 15
+#define RSWITCH3_HW_RX_FILTER                                                                      \
+	(IS_ENABLED(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER) ||                                     \
+	 IS_ENABLED(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER))
 #define RSWITCH3_TIMEOUT_US CONFIG_ETH_RENESAS_RSWITCH3_TIMEOUT
 
 /* Descriptor chains per gateway. A port handed to another core names a chain
@@ -626,11 +655,27 @@ struct rswitch3_mac_filter_entry {
 };
 #endif
 
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
+/* VLANs the switch lets through, one VLAN table entry each */
+#define RSWITCH3_VLAN_FILTER_ENTRIES 32
+/* Reset value of EAVTC.CTV and GWVTC.CTV: the VLAN of untagged frames in C-TAG mode */
+#define RSWITCH3_UNTAGGED_VID        1
+
+struct rswitch3_vlan_filter_entry {
+	uint16_t vid;
+	uint16_t users; /* 0: entry unused */
+};
+#endif
+
 struct rswitch3_data {
 	struct k_mutex lock;
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
 	struct rswitch3_mac_filter_entry mac_filter[RSWITCH3_MAC_FILTER_ENTRIES];
 	uint16_t mac_filter_overflow; /* group joins of all ports without a MAC table entry */
+#endif
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
+	struct rswitch3_vlan_filter_entry vlan_filter[RSWITCH3_VLAN_FILTER_ENTRIES];
+	uint16_t vlan_filter_overflow; /* VLANs of all ports without a VLAN table entry */
 #endif
 	/* Per-agent state for internal (TSN-ES-connected) rswitch3-port
 	 * nodes

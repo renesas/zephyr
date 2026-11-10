@@ -246,6 +246,18 @@ config ETH_RENESAS_RSWITCH3_MAC_FILTER
 	  frames would be dropped. Not available when a port is handed to
 	  another OS, because the MAC table is shared.
 
+config ETH_RENESAS_RSWITCH3_VLAN_FILTER
+	bool "VLAN filtering in hardware on port net_ifs"
+	depends on ETH_RENESAS_RSWITCH3_PORT
+	depends on NET_VLAN
+	help
+	  Put the switch in C-TAG VLAN mode and let a port net_if receive
+	  only untagged frames and the VLANs enabled on a port net_if. Frames
+	  of other VLANs are dropped in the switch, unless the port is
+	  promiscuous or also feeds TSN-ES. Untagged frames use VLAN 1 inside
+	  the switch. The VLAN mode applies to every agent of the switch, so
+	  this is not available when a port is handed to another OS.
+
 config ETH_RENESAS_RSWITCH3_PTP
 	bool "Hardware timestamping on R-Switch 3 ports"
 	default y

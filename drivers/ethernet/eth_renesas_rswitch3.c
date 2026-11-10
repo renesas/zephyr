@@ -768,6 +768,116 @@ static int rswitch3_coma_init(const struct device *dev)
 	return 0;
 }
 
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
+static int rswitch3_vlan_table_write(const struct device *dev, uint16_t vid, bool del)
+{
+	int ret;
+
+	rswitch3_write(dev, FWVLANTL0,
+		       del ? FWVLANTL0_VLANED : FWVLANTL0_VLANSLL | FWVLANTL0_VLANHLDL);
+	rswitch3_write(dev, FWVLANTL1, FIELD_PREP(FWVLANTL1_VLANVIDL, vid));
+	rswitch3_write(dev, FWVLANTL2, 0U);
+	rswitch3_write(dev, FWVLANTL3, 0U);
+	rswitch3_write(dev, FWVLANTL4,
+		       FIELD_PREP(FWVLANTL4_VLANSLVL, GENMASK(RSWITCH3_NUM_AGENTS - 1, 0)));
+	rswitch3_write(dev, FWVLANTL5, 0U);
+	rswitch3_write(dev, FWVLANTL6(0), 0U);
+	rswitch3_write(dev, FWVLANTL6(1), 0U);
+	rswitch3_write(dev, FWVLANTL7,
+		       FIELD_PREP(FWVLANTL7_VLANDVL,
+				  GENMASK(RSWITCH3_NUM_AGENTS - 1, RSWITCH3_NUM_AGENTS - 2)));
+
+	ret = rswitch3_reg_wait(dev, FWVLANTLR, FWVLANTLR_VLANTL, 0);
+	if (ret) {
+		return ret;
+	}
+
+	if ((rswitch3_read(dev, FWVLANTLR) & FWVLANTLR_FAILED) != 0U) {
+		LOG_ERR("VLAN %u: %s failed (0x%08x)", vid, del ? "delete" : "learn",
+			rswitch3_read(dev, FWVLANTLR));
+		return -EIO;
+	}
+
+	return 0;
+}
+
+/*
+ * Returns -ENOSPC when the table is full, or when the VLAN has no entry yet and
+ * new_entry is false. Called with data->lock held, or at init.
+ */
+static int rswitch3_vlan_filter_add(const struct device *dev, uint16_t vid, bool new_entry)
+{
+	struct rswitch3_data *data = dev->data;
+	struct rswitch3_vlan_filter_entry *entry = NULL;
+	int ret;
+
+	for (uint32_t i = 0U; i < ARRAY_SIZE(data->vlan_filter); i++) {
+		struct rswitch3_vlan_filter_entry *e = &data->vlan_filter[i];
+
+		if ((e->users != 0U) && (e->vid == vid)) {
+			e->users++;
+			return 0;
+		}
+
+		if ((e->users == 0U) && (entry == NULL)) {
+			entry = e;
+		}
+	}
+
+	if ((entry == NULL) || !new_entry) {
+		return -ENOSPC;
+	}
+
+	ret = rswitch3_vlan_table_write(dev, vid, false);
+	if (ret == 0) {
+		entry->vid = vid;
+		entry->users = 1U;
+	}
+
+	return ret;
+}
+
+/* Returns -ENOENT when the VLAN is not in the table. Called with data->lock held. */
+static int rswitch3_vlan_filter_remove(const struct device *dev, uint16_t vid)
+{
+	struct rswitch3_data *data = dev->data;
+
+	for (uint32_t i = 0U; i < ARRAY_SIZE(data->vlan_filter); i++) {
+		struct rswitch3_vlan_filter_entry *e = &data->vlan_filter[i];
+
+		if ((e->users == 0U) || (e->vid != vid)) {
+			continue;
+		}
+
+		e->users--;
+		if (e->users != 0U) {
+			return 0;
+		}
+
+		return rswitch3_vlan_table_write(dev, vid, true);
+	}
+
+	return -ENOENT;
+}
+
+static int rswitch3_vlan_filter_init(const struct device *dev)
+{
+	int ret;
+
+	rswitch3_write(dev, FWVLANTIM, FWVLANTIM_VLANTIOG);
+	ret = rswitch3_reg_wait(dev, FWVLANTIM, FWVLANTIM_VLANTR, FWVLANTIM_VLANTR);
+	if (ret) {
+		LOG_ERR("Timeout waiting for VLAN table initialization");
+		return ret;
+	}
+
+	rswitch3_modify(dev, FWGC, FWGC_SVM, FIELD_PREP(FWGC_SVM, FWGC_SVM_CTAG));
+
+	/* Never removed: untagged frames always reach the port net_ifs. */
+	return rswitch3_vlan_filter_add(dev, RSWITCH3_UNTAGGED_VID, true);
+}
+#endif /* CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER */
+
 static int rswitch3_fwd_init(const struct device *dev)
 {
 	uint32_t all_ports_mask = GENMASK(RSWITCH3_NUM_AGENTS - 1, 0);
@@ -789,10 +899,17 @@ static int rswitch3_fwd_init(const struct device *dev)
 		return ret;
 	}
 
-	if (IS_ENABLED(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)) {
+	if (RSWITCH3_HW_RX_FILTER) {
 		rswitch3_modify(dev, FWGC, FWGC_LTWUFRP,
 				FIELD_PREP(FWGC_LTWUFRP, FWGC_LTWUFRP_MAX));
 	}
+
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
+	ret = rswitch3_vlan_filter_init(dev);
+	if (ret) {
+		return ret;
+	}
+#endif
 
 	return 0;
 }
@@ -2403,6 +2520,9 @@ struct rswitch3_port_data {
 	bool mac_filter_ready;
 	uint16_t mac_filter_overflow; /* joined groups without a MAC table entry */
 #endif
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
+	uint16_t vlan_filter_overflow; /* enabled VLANs without a VLAN table entry */
+#endif
 #if defined(CONFIG_NET_STATISTICS_ETHERNET)
 	struct net_stats_eth stats;
 	/* Hardware error totals already added to stats.errors */
@@ -2412,14 +2532,18 @@ struct rswitch3_port_data {
 #endif
 };
 
-#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER) ||                                             \
+	defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
 #define RSWITCH3_PORT_PEER_PROPS(n)                                                                \
 	DT_NODE_HAS_PROP(n, renesas_peer_gwca_instance) + DT_NODE_HAS_PROP(n, renesas_peer_tsnes) +
 
 BUILD_ASSERT((DT_FOREACH_STATUS_OKAY(renesas_rcarsoc_rswitch3_port, RSWITCH3_PORT_PEER_PROPS) 0) ==
 		     0,
-	     "CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER needs the MAC table: no port can be handed "
+	     "the RX filters change state shared by the whole switch: no port can be handed "
 	     "to another OS");
+#endif
+
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
 
 /* Entry 0 is the reset value of the hardware learning range, where a learn fails. */
 #define RSWITCH3_MAC_TABLE_ENTRY(idx) ((idx) + 1U)
@@ -2643,7 +2767,8 @@ static bool rswitch3_port_link_is_up(const struct device *rswitch_dev, uint32_t 
 	return (rswitch_data->port_link_mask & BIT(port_id)) != 0U;
 }
 
-#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER) ||                                             \
+	defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
 /* A port that also feeds TSN-ES has to keep passing the frames TSN-ES filters itself. */
 static bool rswitch3_port_feeds_tsnes(const struct device *dev)
 {
@@ -2662,27 +2787,92 @@ static bool rswitch3_port_feeds_tsnes(const struct device *dev)
 }
 
 /* Called with the lock of the switch held. */
-static void rswitch3_port_apply_mac_filter(const struct device *dev)
+static void rswitch3_port_apply_filters(const struct device *dev)
 {
 	const struct rswitch3_port_config *cfg = dev->config;
 	struct rswitch3_port_data *data = dev->data;
-	bool reject_unknown = data->mac_filter_ready && !data->promisc_mode &&
-			      (data->mac_filter_overflow == 0U) && !rswitch3_port_feeds_tsnes(dev);
+	bool filter = !data->promisc_mode && !rswitch3_port_feeds_tsnes(dev);
+	uint32_t set = 0U;
 
-	rswitch3_modify(cfg->rswitch_dev, FWPC0(cfg->port_id), reject_unknown ? 0U : FWPC0_MACRUDA,
-			reject_unknown ? FWPC0_MACSDA | FWPC0_MACRUDA : 0U);
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
+	if (filter && data->mac_filter_ready && (data->mac_filter_overflow == 0U)) {
+		set |= FWPC0_MACSDA | FWPC0_MACRUDA;
+	}
+#endif
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
+	if (filter && (data->vlan_filter_overflow == 0U)) {
+		set |= FWPC0_VLANSA | FWPC0_VLANRU;
+	}
+#endif
+
+	rswitch3_modify(cfg->rswitch_dev, FWPC0(cfg->port_id), FWPC0_MACRUDA | FWPC0_VLANRU, set);
 }
 
-static void rswitch3_port_refresh_mac_filter(const struct device *dev)
+static void rswitch3_port_refresh_filters(const struct device *dev)
 {
 	const struct rswitch3_port_config *cfg = dev->config;
 	struct rswitch3_data *rswitch_data = cfg->rswitch_dev->data;
 
 	k_mutex_lock(&rswitch_data->lock, K_FOREVER);
-	rswitch3_port_apply_mac_filter(dev);
+	rswitch3_port_apply_filters(dev);
 	k_mutex_unlock(&rswitch_data->lock);
 }
+#endif
 
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
+static int rswitch3_port_vlan_setup(const struct device *dev, struct net_if *iface, uint16_t tag,
+				    bool enable)
+{
+	const struct rswitch3_port_config *cfg = dev->config;
+	struct rswitch3_port_data *data = dev->data;
+	struct rswitch3_data *rswitch_data = cfg->rswitch_dev->data;
+	int ret;
+
+	ARG_UNUSED(iface);
+
+	k_mutex_lock(&rswitch_data->lock, K_FOREVER);
+
+	/*
+	 * The table is shared: no new entry while a VLAN of any port has none. The L2
+	 * ignores the result, so a VLAN without an entry turns the filter off instead.
+	 */
+	if (enable) {
+		ret = rswitch3_vlan_filter_add(cfg->rswitch_dev, tag,
+					       rswitch_data->vlan_filter_overflow == 0U);
+		if (ret != 0) {
+			if (ret != -ENOSPC) {
+				LOG_ERR("Port %u: VLAN %u not in the VLAN table (err %d)",
+					cfg->port_id, tag, ret);
+			}
+			data->vlan_filter_overflow++;
+			rswitch_data->vlan_filter_overflow++;
+			ret = 0;
+		}
+	} else {
+		ret = rswitch3_vlan_filter_remove(cfg->rswitch_dev, tag);
+		if (ret == -ENOENT) {
+			if (data->vlan_filter_overflow > 0U) {
+				data->vlan_filter_overflow--;
+				rswitch_data->vlan_filter_overflow--;
+			}
+			ret = 0;
+		} else if (ret != 0) {
+			/* The entry stays, so the VLAN is still received */
+			LOG_WRN("Port %u: VLAN %u not removed from the VLAN table (err %d)",
+				cfg->port_id, tag, ret);
+			ret = 0;
+		}
+	}
+
+	rswitch3_port_apply_filters(dev);
+
+	k_mutex_unlock(&rswitch_data->lock);
+
+	return ret;
+}
+#endif /* CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER */
+
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
 static void rswitch3_port_mac_filter_init(const struct device *dev)
 {
 	static const uint8_t broadcast[] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
@@ -2706,7 +2896,6 @@ static void rswitch3_port_mac_filter_init(const struct device *dev)
 
 	if (ret == 0) {
 		data->mac_filter_ready = true;
-		rswitch3_port_apply_mac_filter(dev);
 	} else {
 		LOG_ERR("Port %u: MAC filter not enabled (err %d)", cfg->port_id, ret);
 	}
@@ -2775,7 +2964,7 @@ static int rswitch3_port_set_mac_filter_group(const struct device *dev,
 		}
 	}
 
-	rswitch3_port_apply_mac_filter(dev);
+	rswitch3_port_apply_filters(dev);
 
 	k_mutex_unlock(&rswitch_data->lock);
 
@@ -2798,6 +2987,10 @@ static void rswitch3_port_iface_init(struct net_if *iface)
 
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
 	rswitch3_port_mac_filter_init(dev);
+#endif
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER) ||                                             \
+	defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
+	rswitch3_port_refresh_filters(dev);
 #endif
 
 	/*
@@ -2868,8 +3061,9 @@ static int rswitch3_port_set_config(const struct device *dev, struct net_if *ifa
 		}
 
 		data->promisc_mode = config->promisc_mode;
-#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
-		rswitch3_port_refresh_mac_filter(dev);
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER) ||                                             \
+	defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
+		rswitch3_port_refresh_filters(dev);
 #endif
 		return 0;
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_MAC_FILTER)
@@ -3023,6 +3217,9 @@ static const struct ethernet_api rswitch3_port_api = {
 	.get_config = rswitch3_port_get_config,
 	.send = rswitch3_port_send,
 	.get_phy = rswitch3_port_get_phy,
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER)
+	.vlan_setup = rswitch3_port_vlan_setup,
+#endif
 	.start = rswitch3_port_start,
 	.stop = rswitch3_port_stop,
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_PTP)
