@@ -311,6 +311,13 @@
 			status = "disabled";
 		};
 
+		smmu_rt: iommu@fb000000 {
+			compatible = "arm,smmu-v3";
+			reg = <0xfb000000 0x20000>;
+			#iommu-cells = <1>;
+			status = "disabled";
+		};
+
 		/* SYS-DMAC type 0, unit 0 */
 		sys_dmac00: dma@c0900000 {
 			compatible = "renesas,rcar-dma";
