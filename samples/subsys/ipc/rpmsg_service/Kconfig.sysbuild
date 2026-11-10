@@ -11,3 +11,4 @@ config RPMSG_REMOTE_BOARD
 	default "stm32h747i_disco/stm32h747xx/m4" if $(BOARD) = "stm32h747i_disco"
 	default "esp32_devkitc/esp32/appcpu" if $(BOARD) = "esp32_devkitc"
 	default "esp32s3_devkitc/esp32s3/appcpu" if $(BOARD) = "esp32s3_devkitc"
+	default "rcar_ironhide_x5h/r8a78000/r52" if $(BOARD) = "rcar_ironhide_x5h"
