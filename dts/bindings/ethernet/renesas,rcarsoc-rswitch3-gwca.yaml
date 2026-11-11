@@ -35,14 +35,27 @@ properties:
   interrupt-names:
     required: true
 
+  renesas,tx-queues:
+    type: int
+    default: 1
+    enum: [1, 2, 3, 4, 5, 6, 7, 8]
+    description: |
+      Transmit queues of every port of this engine, one per traffic class.
+      Queue N carries traffic class N, the engine fetches from higher queues
+      first and the port sends it from its egress queue N, which has a
+      credit-based shaper. With more than one queue the port interface
+      reports priority queues and 802.1Qav. Every port takes this many
+      descriptor chains plus one for reception, out of 128 per engine.
+
   renesas,tx-ring-size:
     type: int
     required: true
     description: |
-      Transmit descriptors in every queue of this engine. One queue serves one
-      port. The depth sets how many frames the engine holds for transmission
-      before software has to wait. It can range from 8 to 2048, and every
-      descriptor reserves a frame buffer in the dedicated Ethernet RAM.
+      Transmit descriptors in every transmit queue of this engine. A port has
+      renesas,tx-queues of them. The depth sets how many frames the engine
+      holds for transmission before software has to wait. It can range from 8
+      to 2048, and every descriptor reserves a frame buffer in the dedicated
+      Ethernet RAM.
 
   renesas,rx-ring-size:
     type: int

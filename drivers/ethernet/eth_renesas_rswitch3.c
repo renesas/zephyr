@@ -159,15 +159,21 @@ static void rswitch3_etha_err_isr(const struct device *dev)
 	}
 }
 
-static void rswitch3_etha_init_tsn_egress_path(const struct device *dev, uint32_t etha_port)
+static void rswitch3_etha_init_tsn_egress_path(const struct device *dev, uint32_t etha_port,
+					       uint32_t num_queues)
 {
 	const struct rswitch3_config *config = dev->config;
 	mm_reg_t etha_base =
 		config->secure_base + RSWITCH3_ETHA_OFFSET + etha_port * RSWITCH3_ETHA_SIZE;
+	uint32_t ipv_map = 0U;
 	int q;
 
+	for (q = 0; q < RSWITCH3_NUM_PRIOS; q++) {
+		ipv_map |= EAIRC_IPVR(q, MIN((uint32_t)q, num_queues - 1U));
+	}
+
 	sys_write32(0, etha_base + EATDRC);
-	sys_write32(0, etha_base + EAIRC);
+	sys_write32(ipv_map, etha_base + EAIRC);
 	sys_write32(0, etha_base + EATDQSC);
 	sys_write32(0, etha_base + EATDQAC);
 	sys_write32(0, etha_base + EATPEC);
@@ -428,7 +434,7 @@ static int rswitch3_etha_hw_init_tsn_internal(const struct device *dev, uint32_t
 		return ret;
 	}
 
-	rswitch3_etha_init_tsn_egress_path(dev, rswitch_port);
+	rswitch3_etha_init_tsn_egress_path(dev, rswitch_port, 1U);
 
 	/* Configure internal ETHA port for TSN-ES connection */
 	sys_write32(IS_ENABLED(CONFIG_NET_VLAN) ? EAVCC_VEM_SC_TAG : EAVCC_VEM_NO_TAG,
@@ -461,7 +467,8 @@ static int rswitch3_etha_hw_init_tsn_internal(const struct device *dev, uint32_t
 }
 
 static int rswitch3_etha_hw_init_physical(const struct device *dev, uint32_t port_id,
-					  const char *phy_mode, uint8_t ptp_timer)
+					  const char *phy_mode, uint8_t ptp_timer,
+					  uint32_t num_queues)
 {
 	const struct rswitch3_config *config = dev->config;
 	mm_reg_t etha_base =
@@ -504,7 +511,7 @@ static int rswitch3_etha_hw_init_physical(const struct device *dev, uint32_t por
 		sys_write32(MIOC_BIT3_SET, etha_base + MIOC);
 	}
 
-	rswitch3_etha_init_tsn_egress_path(dev, port_id);
+	rswitch3_etha_init_tsn_egress_path(dev, port_id, num_queues);
 	sys_write32(EAVCC_VEM_SC_TAG, etha_base + EAVCC);
 
 	/* Received frames are timestamped with the gPTP timer of the port. */
@@ -530,6 +537,128 @@ static int rswitch3_etha_hw_init_physical(const struct device *dev, uint32_t por
 	return 0;
 }
 
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_PORT)
+static uint32_t rswitch3_etha_cbs_civ(const struct device *dev, uint64_t idle_slope)
+{
+	const struct rswitch3_config *config = dev->config;
+
+	return (uint32_t)((idle_slope << RSWITCH3_CBS_CIV_FRAC_BITS) / (8ULL * config->cbs_clk_hz));
+}
+
+static uint32_t rswitch3_etha_cbs_idle_slope(const struct device *dev, uint32_t civ)
+{
+	const struct rswitch3_config *config = dev->config;
+	uint64_t idle_slope =
+		((uint64_t)civ * 8U * config->cbs_clk_hz) >> RSWITCH3_CBS_CIV_FRAC_BITS;
+
+	return (uint32_t)MIN(idle_slope, UINT32_MAX);
+}
+
+/* Upper limit of the credit of queue q, with every queue sending maximum size frames */
+static uint32_t rswitch3_etha_cbs_cul(const struct device *dev,
+				      const struct rswitch3_etha_egress *egress, uint32_t q,
+				      uint32_t civ)
+{
+	const struct rswitch3_config *config = dev->config;
+	uint32_t frames = 1U + ((q > 0U) ? 1U : 0U) + 2U * (egress->num_queues - 1U - q);
+	uint64_t bits =
+		(uint64_t)frames * (RSWITCH3_CBS_MAX_FRAME_SIZE + RSWITCH3_CBS_FRAME_OVERHEAD) * 8U;
+	uint64_t cycles;
+	uint64_t cul;
+
+	if (egress->link_mbps == 0U) {
+		return RSWITCH3_CBS_CUL_MAX;
+	}
+
+	cycles = bits * config->cbs_clk_hz / (egress->link_mbps * 1000000ULL) +
+		 RSWITCH3_CBS_REQUEST_DELAY_CYC;
+	cul = (cycles * civ) >> RSWITCH3_CBS_CIV_FRAC_BITS;
+
+	return (uint32_t)CLAMP(cul, 1U, RSWITCH3_CBS_CUL_MAX);
+}
+
+/* Sum of the idle slopes of the queues in mask */
+static uint64_t rswitch3_etha_cbs_total(const struct rswitch3_etha_egress *egress, uint32_t mask)
+{
+	uint64_t total = 0U;
+
+	for (uint32_t q = 0U; q < egress->num_queues; q++) {
+		if ((mask & BIT(q)) != 0U) {
+			total += egress->cbs_idle_slope[q];
+		}
+	}
+
+	return total;
+}
+
+static bool rswitch3_etha_cbs_total_ok(uint64_t total, uint64_t rate)
+{
+	return total * 100U < rate * RSWITCH3_CBS_MAX_BW_PERCENT;
+}
+
+/* Called with the lock of the switch held. */
+static void rswitch3_etha_cbs_apply(const struct device *dev, uint32_t port_id, uint32_t q,
+				    bool enable)
+{
+	struct rswitch3_data *data = dev->data;
+	const struct rswitch3_etha_egress *egress = &data->egress[port_id];
+	uint32_t civ = rswitch3_etha_cbs_civ(dev, egress->cbs_idle_slope[q]);
+
+	rswitch3_write(dev, RSWITCH3_ETHA_REG(port_id, EACAIVC(q)), civ);
+	rswitch3_write(dev, RSWITCH3_ETHA_REG(port_id, EACAULC(q)),
+		       rswitch3_etha_cbs_cul(dev, egress, q, civ));
+	rswitch3_modify(dev, RSWITCH3_ETHA_REG(port_id, EACAEC), BIT(q), enable ? BIT(q) : 0U);
+	rswitch3_write(dev, RSWITCH3_ETHA_REG(port_id, EACC), BIT(q));
+}
+
+/* Called with the lock of the switch held. */
+static void rswitch3_etha_cbs_set_link(const struct device *dev, uint32_t port_id,
+				       uint16_t link_mbps)
+{
+	struct rswitch3_data *data = dev->data;
+	struct rswitch3_etha_egress *egress = &data->egress[port_id];
+	uint32_t enabled;
+	uint64_t total;
+
+	egress->link_mbps = link_mbps;
+	if (link_mbps == 0U) {
+		return;
+	}
+
+	enabled = rswitch3_read(dev, RSWITCH3_ETHA_REG(port_id, EACAEC));
+	total = rswitch3_etha_cbs_total(egress, enabled);
+	if (!rswitch3_etha_cbs_total_ok(total, link_mbps * 1000000ULL)) {
+		LOG_WRN("Port %u: idle slopes total %u Mbit/s, not below %u%% of the %u Mbit/s "
+			"link",
+			port_id, (uint32_t)(total / 1000000U), RSWITCH3_CBS_MAX_BW_PERCENT,
+			link_mbps);
+	}
+
+	for (uint32_t q = 0U; q < egress->num_queues; q++) {
+		if (egress->cbs_idle_slope[q] == 0U) {
+			continue;
+		}
+
+		if (((enabled & BIT(q)) != 0U) &&
+		    (egress->cbs_idle_slope[q] > link_mbps * 1000000ULL)) {
+			LOG_WRN("Port %u queue %u: idle slope %u bit/s exceeds the %u Mbit/s link, "
+				"not shaped",
+				port_id, q, egress->cbs_idle_slope[q], link_mbps);
+		}
+
+		rswitch3_etha_cbs_apply(dev, port_id, q, (enabled & BIT(q)) != 0U);
+	}
+}
+#else
+static inline void rswitch3_etha_cbs_set_link(const struct device *dev, uint32_t port_id,
+					      uint16_t link_mbps)
+{
+	ARG_UNUSED(dev);
+	ARG_UNUSED(port_id);
+	ARG_UNUSED(link_mbps);
+}
+#endif /* CONFIG_ETH_RENESAS_RSWITCH3_PORT */
+
 static int rswitch3_set_link_state(const struct device *dev, uint32_t port_id,
 				   const struct phy_link_state *state)
 {
@@ -538,12 +667,14 @@ static int rswitch3_set_link_state(const struct device *dev, uint32_t port_id,
 		config->secure_base + RSWITCH3_ETHA_OFFSET + port_id * RSWITCH3_ETHA_SIZE;
 	uint32_t mpic_lsc_val;
 	uint32_t mpic_set = 0;
+	uint16_t link_mbps;
 	int ret;
 
 	if (!state->is_up) {
 		/* Force link down on the MAC side */
 		rswitch3_modify(dev, etha_base - config->secure_base + MIOC, MIOC_FORCE_PHY_LINK,
 				0);
+		rswitch3_etha_cbs_set_link(dev, port_id, 0U);
 		return 0;
 	}
 
@@ -555,12 +686,15 @@ static int rswitch3_set_link_state(const struct device *dev, uint32_t port_id,
 	switch (state->speed) {
 	case LINK_FULL_100BASE:
 		mpic_lsc_val = MPIC_LSC_100M;
+		link_mbps = 100U;
 		break;
 	case LINK_FULL_1000BASE:
 		mpic_lsc_val = MPIC_LSC_1G;
+		link_mbps = 1000U;
 		break;
 	case LINK_FULL_2500BASE:
 		mpic_lsc_val = MPIC_LSC_2_5G;
+		link_mbps = RSWITCH3_PORT_MAX_RATE_MBPS;
 		break;
 	default:
 		LOG_ERR("Port %u: Unsupported link speed 0x%x", port_id, state->speed);
@@ -603,6 +737,8 @@ static int rswitch3_set_link_state(const struct device *dev, uint32_t port_id,
 
 	sys_write32(EATDQC_DISABLE_CUT_THROUGH, etha_base + EATDQC);
 
+	rswitch3_etha_cbs_set_link(dev, port_id, link_mbps);
+
 	return 0;
 }
 
@@ -610,6 +746,7 @@ static void rswitch3_phys_port_link_changed(const struct device *phy_dev,
 					    struct phy_link_state *state, void *user_data)
 {
 	const struct rswitch3_phys_port_ctx *ctx = user_data;
+	struct rswitch3_data *data = ctx->rswitch_dev->data;
 	int ret;
 
 	ARG_UNUSED(phy_dev);
@@ -625,7 +762,10 @@ static void rswitch3_phys_port_link_changed(const struct device *phy_dev,
 		rswitch3_update_forwarding_for_link(ctx->rswitch_dev, ctx->port_id, false);
 	}
 
+	/* The ETHA leaves OPERATION meanwhile: no CBS update may write to it. */
+	k_mutex_lock(&data->lock, K_FOREVER);
 	ret = rswitch3_set_link_state(ctx->rswitch_dev, ctx->port_id, state);
+	k_mutex_unlock(&data->lock);
 	if (ret) {
 		LOG_ERR("Port %u: failed to update MAC link state (err %d)", ctx->port_id, ret);
 		return;
@@ -996,15 +1136,15 @@ static inline int rswitch3_gwca_reg_wait(const struct device *gw, uint32_t offs,
 }
 
 static inline struct rswitch3_gwca_tx_slot *
-rswitch3_gwca_tx_ring(const struct rswitch3_gwca_config *gw_cfg, uint32_t row)
+rswitch3_gwca_tx_ring(const struct rswitch3_gwca_config *gw_cfg, uint32_t txq)
 {
-	return &gw_cfg->tx_rings[row * gw_cfg->tx_ring_size];
+	return &gw_cfg->tx_rings[txq * gw_cfg->tx_ring_size];
 }
 
-static inline uint8_t *rswitch3_gwca_tx_buf(const struct rswitch3_gwca_config *gw_cfg, uint32_t row,
+static inline uint8_t *rswitch3_gwca_tx_buf(const struct rswitch3_gwca_config *gw_cfg, uint32_t txq,
 					    uint32_t idx)
 {
-	return &gw_cfg->tx_bufs[(row * gw_cfg->tx_ring_size + idx) * RSWITCH3_GWCA_FRAME_BUF_SIZE];
+	return &gw_cfg->tx_bufs[(txq * gw_cfg->tx_ring_size + idx) * RSWITCH3_GWCA_FRAME_BUF_SIZE];
 }
 
 static inline struct rswitch3_gwca_rx_slot *
@@ -1081,7 +1221,7 @@ static int rswitch3_gwca_axi_ram_reset(const struct device *gw)
 static void rswitch3_gwca_linkfix_init(const struct device *gw)
 {
 	const struct rswitch3_gwca_config *gw_cfg = gw->config;
-	uint32_t num_queues = 2U * gw_cfg->num_ports;
+	uint32_t num_queues = gw_cfg->num_ports * (gw_cfg->num_tx_queues + 1U);
 	int i;
 
 	for (i = 0; i < num_queues; i++) {
@@ -1096,15 +1236,15 @@ static void rswitch3_gwca_linkfix_init(const struct device *gw)
 			    (uint32_t)((uint64_t)(uintptr_t)gw_cfg->linkfix_table >> 32));
 }
 
-static void rswitch3_gwca_tx_queue_format(const struct device *gw, uint32_t row)
+static void rswitch3_gwca_tx_queue_format(const struct device *gw, uint32_t txq)
 {
 	const struct rswitch3_gwca_config *gw_cfg = gw->config;
-	struct rswitch3_gwca_tx_queue *q = &gw_cfg->tx_queues[row];
+	struct rswitch3_gwca_tx_queue *q = &gw_cfg->tx_queues[txq];
 	size_t ring_bytes;
 	uint32_t i;
 
-	q->ring = rswitch3_gwca_tx_ring(gw_cfg, row);
-	q->bufs = rswitch3_gwca_tx_buf(gw_cfg, row, 0);
+	q->ring = rswitch3_gwca_tx_ring(gw_cfg, txq);
+	q->bufs = rswitch3_gwca_tx_buf(gw_cfg, txq, 0);
 	ring_bytes = gw_cfg->tx_ring_size * sizeof(*q->ring);
 
 	memset(q->ring, 0, ring_bytes);
@@ -1131,10 +1271,11 @@ static void rswitch3_gwca_tx_queue_format(const struct device *gw, uint32_t row)
 
 	/* No TX data interrupt: a completed slot reads back as FEMPTY, which is
 	 * both "free" for SW and a terminate descriptor for HW, so nothing needs
-	 * reaping.
+	 * reaping. The queue of traffic class tc gets chain priority tc.
 	 */
 	rswitch3_gwca_write(gw, GWDCC_OFFS(q->index),
-			    GWDCC_BALR | GWDCC_DCP(RSWITCH3_GWCA_IPV) | GWDCC_DQT | GWDCC_EDE);
+			    GWDCC_BALR | GWDCC_DCP(txq % gw_cfg->num_tx_queues) | GWDCC_DQT |
+				    GWDCC_EDE);
 }
 
 static void rswitch3_gwca_rx_desc_arm(struct rswitch3_gwca_rx_queue *q, uint32_t idx)
@@ -1198,13 +1339,14 @@ static void rswitch3_gwca_rx_queue_format(const struct device *gw, uint32_t row)
 	gw_data->rx_irq_mask[q->index / 32U] |= GWCA_Q_BIT(q->index);
 }
 
+/* Returns the first of the num_tx_queues TX queues of the port, one per traffic class. */
 static struct rswitch3_gwca_tx_queue *rswitch3_gwca_tx_queue_alloc(const struct device *gw,
 								   uint32_t port_id)
 {
 	const struct rswitch3_gwca_config *gw_cfg = gw->config;
 	struct rswitch3_gwca_data *gw_data = gw->data;
 	uint8_t row;
-	struct rswitch3_gwca_tx_queue *q;
+	uint32_t first;
 
 	if (port_id >= RSWITCH3_NUM_AGENTS) {
 		return NULL;
@@ -1215,18 +1357,22 @@ static struct rswitch3_gwca_tx_queue *rswitch3_gwca_tx_queue_alloc(const struct 
 		return NULL;
 	}
 
-	q = &gw_cfg->tx_queues[row];
-	if (!q->used) {
-		q->index = row;
-		q->port_id = port_id;
-		q->cur = 0;
-		rswitch3_gwca_tx_queue_format(gw, row);
-		/* Publish the queue only once its ring is formatted. */
-		barrier_dmem_fence_full();
-		q->used = true;
+	first = row * gw_cfg->num_tx_queues;
+	for (uint32_t txq = first; txq < first + gw_cfg->num_tx_queues; txq++) {
+		struct rswitch3_gwca_tx_queue *q = &gw_cfg->tx_queues[txq];
+
+		if (!q->used) {
+			q->index = txq;
+			q->port_id = port_id;
+			q->cur = 0;
+			rswitch3_gwca_tx_queue_format(gw, txq);
+			/* Publish the queue only once its ring is formatted. */
+			barrier_dmem_fence_full();
+			q->used = true;
+		}
 	}
 
-	return q;
+	return &gw_cfg->tx_queues[first];
 }
 
 static struct rswitch3_gwca_rx_queue *rswitch3_gwca_rx_queue_alloc(const struct device *gw,
@@ -1250,7 +1396,8 @@ static struct rswitch3_gwca_rx_queue *rswitch3_gwca_rx_queue_alloc(const struct 
 
 	q = &gw_cfg->rx_queues[row];
 	if (!q->used) {
-		q->index = gw_cfg->num_ports + row;
+		/* After the TX queues of every port */
+		q->index = gw_cfg->num_ports * gw_cfg->num_tx_queues + row;
 		q->port_id = port_id;
 		q->cur = 0;
 		q->rx_cb = rx_cb;
@@ -1676,7 +1823,8 @@ static int rswitch3_gwca_init(const struct device *gw)
 	rswitch3_gwca_write(gw, GWMDNC,
 			    GWMDNC_TSDMN(RSWITCH3_GWCA_TSDMN) | GWMDNC_TXDMN(0x1e) |
 				    GWMDNC_RXDMN(0x1f));
-	rswitch3_gwca_write(gw, GWTPC0, GWTPC_PPPL(RSWITCH3_GWCA_IPV));
+	/* Pause the queues of every priority when the switch is about to overflow. */
+	rswitch3_gwca_write(gw, GWTPC0, BIT_MASK(gw_cfg->num_tx_queues));
 	rswitch3_gwca_modify(gw, GWCKSC, 0, GWCKSC_USMFSPE);
 	rswitch3_gwca_write(gw, GWIDPC, CONFIG_ETH_RENESAS_RSWITCH3_GWCA_IRQ_DELAY_PRESCALER);
 
@@ -1740,7 +1888,9 @@ static int rswitch3_gwca_attach_port(const struct device *gw, uint32_t port_id,
 	rxq = rswitch3_gwca_rx_queue_alloc(gw, port_id, rx_cb, user_data);
 	if (!rxq) {
 		LOG_ERR("Port %u: no free GWCA RX queue", port_id);
-		txq->used = false;
+		for (uint32_t tc = 0U; tc < gw_cfg->num_tx_queues; tc++) {
+			txq[tc].used = false;
+		}
 		ret = -ENOSPC;
 		goto out_unlock;
 	}
@@ -1764,8 +1914,8 @@ static int rswitch3_gwca_attach_port(const struct device *gw, uint32_t port_id,
 	/* The net_if is not initialized yet; rswitch3_port_iface_init() sets its carrier. */
 	data->phys_ports[port_id].port_net_dev = user_data;
 
-	LOG_INF("Port %u attached to GWCA%u (tx queue %u, rx queue %u)", port_id, gw_cfg->instance,
-		txq->index, rxq->index);
+	LOG_INF("Port %u attached to GWCA%u (tx queues %u-%u, rx queue %u)", port_id,
+		gw_cfg->instance, txq->index, txq->index + gw_cfg->num_tx_queues - 1U, rxq->index);
 
 out_unlock:
 	k_mutex_unlock(&data->lock);
@@ -1900,12 +2050,12 @@ static uint32_t rswitch3_gwca_ts_slot_find(const struct rswitch3_gwca_data *gw_d
 #endif
 
 /*
- * Queues @p pkt on the TX ring of @p port_id. With @p ts_timer >= 0 the port
- * captures the TX timestamp with that gPTP timer, and the packet is passed to
- * net_if_add_tx_timestamp() once it comes back.
+ * Queues @p pkt on the TX ring of traffic class @p tc of @p port_id. With
+ * @p ts_timer >= 0 the port captures the TX timestamp with that gPTP timer,
+ * and the packet is passed to net_if_add_tx_timestamp() once it comes back.
  */
-static int rswitch3_gwca_port_send(const struct device *gw, uint32_t port_id, struct net_pkt *pkt,
-				   int ts_timer)
+static int rswitch3_gwca_port_send(const struct device *gw, uint32_t port_id, uint32_t tc,
+				   struct net_pkt *pkt, int ts_timer)
 {
 	const struct rswitch3_gwca_config *gw_cfg = gw->config;
 	struct rswitch3_gwca_data *gw_data = gw->data;
@@ -1932,7 +2082,11 @@ static int rswitch3_gwca_port_send(const struct device *gw, uint32_t port_id, st
 		return -ENODEV;
 	}
 
-	q = &gw_cfg->tx_queues[row];
+	if (tc >= gw_cfg->num_tx_queues) {
+		return -EINVAL;
+	}
+
+	q = &gw_cfg->tx_queues[row * gw_cfg->num_tx_queues + tc];
 	if (!q->used) {
 		return -ENODEV;
 	}
@@ -1976,7 +2130,8 @@ static int rswitch3_gwca_port_send(const struct device *gw, uint32_t port_id, st
 	}
 	rswitch3_gwca_dcache_flush(buf, len);
 
-	meta_lo = RSWITCH3_GWCA_META_FMT | RSWITCH3_GWCA_META_IPV(RSWITCH3_GWCA_IPV);
+	/* The ETHA of the port queues the frame by its IPV. */
+	meta_lo = RSWITCH3_GWCA_META_FMT | RSWITCH3_GWCA_META_IPV(tc);
 #if defined(CONFIG_NET_CHECKSUM_OFFLOAD)
 	meta_lo |= rswitch3_gwca_tx_chksum_flags(buf, len);
 #endif
@@ -2031,13 +2186,18 @@ out_unlock:
  */
 static int __maybe_unused rswitch3_init_physical_port(const struct device *dev, uint32_t port_id,
 						      const char *phy_mode, uint8_t ptp_timer,
+						      uint32_t num_queues,
 						      const struct device *phy_dev,
 						      const struct device *pcs_dev, int peer_gwca,
 						      uint32_t peer_rx_chain, int peer_tsnes)
 {
 	int ret;
 
-	ret = rswitch3_etha_hw_init_physical(dev, port_id, phy_mode, ptp_timer);
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_PORT)
+	((struct rswitch3_data *)dev->data)->egress[port_id].num_queues = num_queues;
+#endif
+
+	ret = rswitch3_etha_hw_init_physical(dev, port_id, phy_mode, ptp_timer, num_queues);
 	if (ret) {
 		LOG_ERR("Port %u: physical ETHA init failed (err %d)", port_id, ret);
 		return ret;
@@ -2083,11 +2243,17 @@ static int __maybe_unused rswitch3_init_physical_port(const struct device *dev, 
 	return 0;
 }
 
+/* TX queues of the gateway of port n: one egress queue per queue. */
+#define RSWITCH3_PORT_TX_QUEUES(n)                                                                 \
+	COND_CODE_1(DT_NODE_HAS_PROP(n, renesas_gwca),                                             \
+		    (DT_PROP(DT_PHANDLE(n, renesas_gwca), renesas_tx_queues)), (1))
+
 #define RSWITCH3_INIT_PHYSICAL_PORT(n)                                                             \
 	if (ret == 0) {                                                                            \
 		ret = rswitch3_init_physical_port(                                                 \
 			dev, DT_REG_ADDR(n), DT_PROP(n, phy_mode), RSWITCH3_PORT_PTP_TIMER(n),     \
-			RSWITCH3_DT_DEV_OR_NULL(n, phy_handle), RSWITCH3_DT_DEV_OR_NULL(n, xpcs),  \
+			RSWITCH3_PORT_TX_QUEUES(n), RSWITCH3_DT_DEV_OR_NULL(n, phy_handle),        \
+			RSWITCH3_DT_DEV_OR_NULL(n, xpcs),                                          \
 			DT_PROP_OR(n, renesas_peer_gwca_instance, -1),                             \
 			DT_PROP_OR(n, renesas_peer_rx_chain, 0),                                   \
 			DT_PROP_OR(n, renesas_peer_tsnes, -1));                                    \
@@ -2274,6 +2440,7 @@ static int rswitch3_init_common(const struct device *dev)
 		.intc_gwca_cr_mask = DT_INST_REG_ADDR_BY_NAME(inst, intc_gwca_cr_mask),            \
 		.intc_etha_cr_status = DT_INST_REG_ADDR_BY_NAME(inst, intc_etha_cr_status),        \
 		.intc_etha_cr_mask = DT_INST_REG_ADDR_BY_NAME(inst, intc_etha_cr_mask),            \
+		.cbs_clk_hz = DT_INST_PROP(inst, clock_frequency),                                 \
 		.clock_dev = DEVICE_DT_GET(DT_INST_CLOCKS_CTLR_BY_IDX(inst, 0)),                   \
 		.mod_clk = RCAR_DT_INST_CLOCKS_CELL_BY_IDX(inst, 0),                               \
 		RSWITCH3_GWCA_DEV_LIST_INIT(inst)};                                                \
@@ -2313,6 +2480,7 @@ DT_INST_FOREACH_STATUS_OKAY(RSWITCH3_INIT)
 
 #undef RSWITCH3_INIT
 #undef RSWITCH3_INIT_PHYSICAL_PORT
+#undef RSWITCH3_PORT_TX_QUEUES
 #undef RSWITCH3_INIT_TSNES_PORT
 #undef RSWITCH3_INIT_PORT_EXTERNAL
 #undef RSWITCH3_INIT_PORT_INTERNAL
@@ -2353,7 +2521,8 @@ DT_INST_FOREACH_STATUS_OKAY(RSWITCH3_INIT)
 
 #define RSWITCH3_GWCA_NUM_ROWS(inst) ARRAY_SIZE(rswitch3_gwca_port_ids_##inst)
 
-/* Each ring size comes from this gateway's own node. */
+/* Each ring size and the TX queue count come from this gateway's own node. */
+#define RSWITCH3_GWCA_TX_QUEUES(inst) DT_INST_PROP(inst, renesas_tx_queues)
 #define RSWITCH3_GWCA_TX_RING(inst) DT_INST_PROP(inst, renesas_tx_ring_size)
 #define RSWITCH3_GWCA_RX_RING(inst) DT_INST_PROP(inst, renesas_rx_ring_size)
 
@@ -2401,8 +2570,12 @@ DT_INST_FOREACH_STATUS_OKAY(RSWITCH3_INIT)
 						   DT_DRV_INST(inst))};                            \
 	BUILD_ASSERT(RSWITCH3_GWCA_NUM_ROWS(inst) > 0,                                             \
 		     DT_NODE_FULL_NAME(DT_DRV_INST(inst)) ": no port names this gateway");         \
+	BUILD_ASSERT(RSWITCH3_GWCA_NUM_ROWS(inst) * (RSWITCH3_GWCA_TX_QUEUES(inst) + 1) <=         \
+			     RSWITCH3_GWCA_NUM_CHAINS,                                             \
+		     DT_NODE_FULL_NAME(DT_DRV_INST(inst)) ": more queues than descriptor chains"); \
 	static struct rswitch3_gwca_tx_queue                                                       \
-		rswitch3_gwca_tx_queues_##inst[RSWITCH3_GWCA_NUM_ROWS(inst)];                      \
+		rswitch3_gwca_tx_queues_##inst[RSWITCH3_GWCA_NUM_ROWS(inst) *                      \
+					       RSWITCH3_GWCA_TX_QUEUES(inst)];                     \
 	static struct rswitch3_gwca_rx_queue                                                       \
 		rswitch3_gwca_rx_queues_##inst[RSWITCH3_GWCA_NUM_ROWS(inst)];                      \
 	static atomic_t rswitch3_gwca_rx_lent_##inst[RSWITCH3_GWCA_NUM_ROWS(                       \
@@ -2418,11 +2591,13 @@ DT_INST_FOREACH_STATUS_OKAY(RSWITCH3_INIT)
 	static struct rswitch3_gwca_rx_buf_meta                                                    \
 		rswitch3_gwca_rx_buf_meta_##inst[RSWITCH3_GWCA_NUM_ROWS(inst) *                    \
 						 RSWITCH3_GWCA_RX_RING(inst)];                     \
-	static struct rswitch3_gwca_tx_slot rswitch3_gwca_tx_rings_##inst[RSWITCH3_GWCA_NUM_ROWS(  \
-		inst)][RSWITCH3_GWCA_TX_RING(inst)] RSWITCH3_GWCA_RAM_SECTION                      \
+	static struct rswitch3_gwca_tx_slot rswitch3_gwca_tx_rings_##inst                          \
+		[RSWITCH3_GWCA_NUM_ROWS(inst) * RSWITCH3_GWCA_TX_QUEUES(inst)]                     \
+		[RSWITCH3_GWCA_TX_RING(inst)] RSWITCH3_GWCA_RAM_SECTION                            \
 		__aligned(RSWITCH3_GWCA_DESC_ALIGN);                                               \
 	static uint8_t                                                                             \
-		rswitch3_gwca_tx_bufs_##inst[RSWITCH3_GWCA_NUM_ROWS(inst)][RSWITCH3_GWCA_TX_RING(  \
+		rswitch3_gwca_tx_bufs_##inst[RSWITCH3_GWCA_NUM_ROWS(inst) *                        \
+					     RSWITCH3_GWCA_TX_QUEUES(inst)][RSWITCH3_GWCA_TX_RING( \
 			inst)][RSWITCH3_GWCA_FRAME_BUF_SIZE] RSWITCH3_GWCA_RAM_SECTION             \
 		__aligned(RSWITCH3_GWCA_DESC_ALIGN);                                               \
 	static struct rswitch3_gwca_rx_slot rswitch3_gwca_rx_rings_##inst[RSWITCH3_GWCA_NUM_ROWS(  \
@@ -2433,8 +2608,9 @@ DT_INST_FOREACH_STATUS_OKAY(RSWITCH3_INIT)
 			inst)][RSWITCH3_GWCA_FRAME_BUF_SIZE] RSWITCH3_GWCA_RAM_SECTION             \
 		__aligned(RSWITCH3_GWCA_DESC_ALIGN);                                               \
 	static struct rswitch3_gwca_desc                                                           \
-		rswitch3_gwca_linkfix_table_##inst[2 * RSWITCH3_GWCA_NUM_ROWS(                     \
-							       inst)] RSWITCH3_GWCA_RAM_SECTION    \
+		rswitch3_gwca_linkfix_table_##inst[RSWITCH3_GWCA_NUM_ROWS(inst) *                  \
+						   (RSWITCH3_GWCA_TX_QUEUES(inst) +                \
+						    1)] RSWITCH3_GWCA_RAM_SECTION                  \
 		__aligned(RSWITCH3_GWCA_DESC_ALIGN);                                               \
 	RSWITCH3_GWCA_TS_RING_DEFINE(inst)                                                         \
 	static void rswitch3_gwca_irq_config_##inst(void)                                          \
@@ -2464,10 +2640,10 @@ DT_INST_FOREACH_STATUS_OKAY(RSWITCH3_INIT)
 		.agent = DT_INST_REG_ADDR(inst),                                                   \
 		.instance = RSWITCH3_GWCA_INSTANCE(inst),                                          \
 		.irq_config = rswitch3_gwca_irq_config_##inst,                                     \
+		.num_tx_queues = RSWITCH3_GWCA_TX_QUEUES(inst),                                    \
 		.tx_ring_size = RSWITCH3_GWCA_TX_RING(inst),                                       \
 		.rx_ring_size = RSWITCH3_GWCA_RX_RING(inst),                                       \
-		RSWITCH3_GWCA_TS_CONFIG(inst)                                                      \
-	};                                                                                         \
+		RSWITCH3_GWCA_TS_CONFIG(inst)};                                                    \
 	DEVICE_DT_INST_DEFINE(inst, rswitch3_gwca_init, NULL, &rswitch3_gwca_data_##inst,          \
 			      &rswitch3_gwca_config_##inst, POST_KERNEL,                           \
 			      CONFIG_ETH_RENESAS_RSWITCH3_GWCA_INIT_PRIORITY, NULL);
@@ -2480,6 +2656,7 @@ DT_INST_FOREACH_STATUS_OKAY(RSWITCH3_GWCA_INIT)
 #undef RSWITCH3_PORT_USES_GWCA
 #undef RSWITCH3_GWCA_RSWITCH
 #undef RSWITCH3_GWCA_INSTANCE
+#undef RSWITCH3_GWCA_TX_QUEUES
 #undef RSWITCH3_GWCA_TX_RING
 #undef RSWITCH3_GWCA_RX_RING
 #undef RSWITCH3_GWCA_PORT_TS_TIMER
@@ -2505,6 +2682,7 @@ struct rswitch3_port_config {
 	uint32_t port_id;
 	uint8_t mac_addr[RSWITCH3_PORT_MAC_ADDR_LEN];
 	const struct device *phy_dev;
+	uint8_t num_tx_queues; /* of the gateway, one per traffic class */
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_PTP)
 	const struct device *ptp_clock; /* NULL: the port does not timestamp */
 	uint8_t ptp_timer;              /* gPTP timer of ptp_clock */
@@ -2736,6 +2914,9 @@ static int rswitch3_port_send(const struct device *dev, struct net_pkt *pkt)
 {
 	const struct rswitch3_port_config *cfg = dev->config;
 	struct rswitch3_port_data *data = dev->data;
+	/* Queue tc has chain priority and egress queue tc, so the highest class goes first. */
+	uint32_t tc =
+		MIN((uint32_t)net_tx_priority2tc(net_pkt_priority(pkt)), cfg->num_tx_queues - 1U);
 	int ts_timer = -1;
 	int ret;
 
@@ -2750,7 +2931,7 @@ static int rswitch3_port_send(const struct device *dev, struct net_pkt *pkt)
 	}
 #endif
 
-	ret = rswitch3_gwca_port_send(cfg->gwca, cfg->port_id, pkt, ts_timer);
+	ret = rswitch3_gwca_port_send(cfg->gwca, cfg->port_id, tc, pkt, ts_timer);
 	if (ret) {
 		LOG_DBG("Port %u: send failed (err %d)", cfg->port_id, ret);
 		return ret;
@@ -3007,13 +3188,17 @@ static void rswitch3_port_iface_init(struct net_if *iface)
 static enum ethernet_hw_caps rswitch3_port_get_capabilities(const struct device *dev,
 							    struct net_if *iface)
 {
+	const struct rswitch3_port_config *cfg = dev->config;
 	enum ethernet_hw_caps caps;
 
-	ARG_UNUSED(dev);
 	ARG_UNUSED(iface);
 
 	/* Matches the speeds rswitch3_set_link_state() actually programs into MPIC. */
 	caps = ETHERNET_LINK_100BASE | ETHERNET_LINK_1000BASE | ETHERNET_LINK_2500BASE;
+
+	if (cfg->num_tx_queues > 1U) {
+		caps |= ETHERNET_PRIORITY_QUEUES | ETHERNET_QAV;
+	}
 
 	if (IS_ENABLED(CONFIG_NET_CHECKSUM_OFFLOAD)) {
 		/* TX: GWCA direct descriptor L3CC/L4CC. RX: ETHA EACKSC ingress check. */
@@ -3037,6 +3222,135 @@ static enum ethernet_hw_caps rswitch3_port_get_capabilities(const struct device 
 	}
 
 	return caps;
+}
+
+static int rswitch3_port_set_qav(const struct device *dev, const struct ethernet_qav_param *param)
+{
+	const struct rswitch3_port_config *cfg = dev->config;
+	struct rswitch3_data *rswitch_data = cfg->rswitch_dev->data;
+	struct rswitch3_etha_egress *egress = &rswitch_data->egress[cfg->port_id];
+	uint32_t q = (uint32_t)param->queue_id;
+	uint32_t eacaec;
+	uint32_t enabled;
+	uint64_t others;
+	uint64_t max_rate;
+	uint64_t idle_slope;
+	int ret = 0;
+
+	if ((param->queue_id < 0) || (q >= cfg->num_tx_queues)) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&rswitch_data->lock, K_FOREVER);
+
+	eacaec = rswitch3_read(cfg->rswitch_dev, RSWITCH3_ETHA_REG(cfg->port_id, EACAEC));
+	enabled = eacaec & BIT(q);
+	others = rswitch3_etha_cbs_total(egress, eacaec & ~BIT(q));
+	max_rate = (egress->link_mbps != 0U ? egress->link_mbps : RSWITCH3_PORT_MAX_RATE_MBPS) *
+		   1000000ULL;
+
+	switch (param->type) {
+	case ETHERNET_QAV_PARAM_TYPE_STATUS:
+		/* An increment of 0 would stop the queue. */
+		if (param->enabled && (egress->cbs_idle_slope[q] == 0U)) {
+			ret = -EINVAL;
+			break;
+		}
+
+		if (param->enabled &&
+		    !rswitch3_etha_cbs_total_ok(others + egress->cbs_idle_slope[q], max_rate)) {
+			ret = -EINVAL;
+			break;
+		}
+
+		rswitch3_etha_cbs_apply(cfg->rswitch_dev, cfg->port_id, q, param->enabled);
+		break;
+	case ETHERNET_QAV_PARAM_TYPE_DELTA_BANDWIDTH:
+	case ETHERNET_QAV_PARAM_TYPE_IDLE_SLOPE:
+		if (param->type == ETHERNET_QAV_PARAM_TYPE_IDLE_SLOPE) {
+			idle_slope = param->idle_slope;
+		} else if (egress->link_mbps != 0U) {
+			idle_slope = max_rate * param->delta_bandwidth / 100U;
+		} else {
+			/* The bandwidth is a share of the link rate. */
+			ret = -ENETDOWN;
+			break;
+		}
+
+		if ((idle_slope > max_rate) ||
+		    ((enabled != 0U) &&
+		     !rswitch3_etha_cbs_total_ok(others + idle_slope, max_rate)) ||
+		    ((rswitch3_etha_cbs_civ(cfg->rswitch_dev, idle_slope) == 0U) &&
+		     ((idle_slope != 0U) || enabled))) {
+			ret = -EINVAL;
+			break;
+		}
+
+		egress->cbs_idle_slope[q] = (uint32_t)idle_slope;
+		rswitch3_etha_cbs_apply(cfg->rswitch_dev, cfg->port_id, q, enabled != 0U);
+		break;
+	default:
+		ret = -ENOTSUP;
+		break;
+	}
+
+	k_mutex_unlock(&rswitch_data->lock);
+
+	return ret;
+}
+
+static int rswitch3_port_get_qav(const struct device *dev, struct ethernet_qav_param *param)
+{
+	const struct rswitch3_port_config *cfg = dev->config;
+	struct rswitch3_data *rswitch_data = cfg->rswitch_dev->data;
+	const struct rswitch3_etha_egress *egress = &rswitch_data->egress[cfg->port_id];
+	uint32_t q = (uint32_t)param->queue_id;
+	int ret = 0;
+
+	if ((param->queue_id < 0) || (q >= cfg->num_tx_queues)) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&rswitch_data->lock, K_FOREVER);
+
+	switch (param->type) {
+	case ETHERNET_QAV_PARAM_TYPE_STATUS:
+		param->enabled =
+			(rswitch3_read(cfg->rswitch_dev, RSWITCH3_ETHA_REG(cfg->port_id, EACAEC)) &
+			 BIT(q)) != 0U;
+		break;
+	case ETHERNET_QAV_PARAM_TYPE_IDLE_SLOPE:
+		param->idle_slope = egress->cbs_idle_slope[q];
+		break;
+	case ETHERNET_QAV_PARAM_TYPE_DELTA_BANDWIDTH:
+		if (egress->link_mbps == 0U) {
+			ret = -ENETDOWN;
+			break;
+		}
+
+		param->delta_bandwidth =
+			(unsigned int)MIN((uint64_t)egress->cbs_idle_slope[q] * 100U /
+						  (egress->link_mbps * 1000000ULL),
+					  100U);
+		break;
+	case ETHERNET_QAV_PARAM_TYPE_OPER_IDLE_SLOPE:
+		param->oper_idle_slope = rswitch3_etha_cbs_idle_slope(
+			cfg->rswitch_dev,
+			rswitch3_read(cfg->rswitch_dev,
+				      RSWITCH3_ETHA_REG(cfg->port_id, EACOIVM(q))) &
+				RSWITCH3_CBS_CIV_MAX);
+		break;
+	case ETHERNET_QAV_PARAM_TYPE_TRAFFIC_CLASS:
+		param->traffic_class = q;
+		break;
+	default:
+		ret = -ENOTSUP;
+		break;
+	}
+
+	k_mutex_unlock(&rswitch_data->lock);
+
+	return ret;
 }
 
 static int rswitch3_port_set_config(const struct device *dev, struct net_if *iface,
@@ -3070,6 +3384,8 @@ static int rswitch3_port_set_config(const struct device *dev, struct net_if *ifa
 	case ETHERNET_CONFIG_TYPE_FILTER:
 		return rswitch3_port_set_mac_filter_group(dev, &config->filter);
 #endif
+	case ETHERNET_CONFIG_TYPE_QAV_PARAM:
+		return rswitch3_port_set_qav(dev, &config->qav_param);
 	default:
 		return -ENOTSUP;
 	}
@@ -3078,6 +3394,7 @@ static int rswitch3_port_set_config(const struct device *dev, struct net_if *ifa
 static int rswitch3_port_get_config(const struct device *dev, struct net_if *iface,
 				    enum ethernet_config_type type, struct ethernet_config *config)
 {
+	const struct rswitch3_port_config *cfg = dev->config;
 	struct rswitch3_port_data *data = dev->data;
 
 	ARG_UNUSED(iface);
@@ -3086,6 +3403,11 @@ static int rswitch3_port_get_config(const struct device *dev, struct net_if *ifa
 	case ETHERNET_CONFIG_TYPE_PROMISC_MODE:
 		config->promisc_mode = data->promisc_mode;
 		return 0;
+	case ETHERNET_CONFIG_TYPE_PRIORITY_QUEUES_NUM:
+		config->priority_queues_num = cfg->num_tx_queues;
+		return 0;
+	case ETHERNET_CONFIG_TYPE_QAV_PARAM:
+		return rswitch3_port_get_qav(dev, &config->qav_param);
 #if defined(CONFIG_NET_CHECKSUM_OFFLOAD)
 	case ETHERNET_CONFIG_TYPE_RX_CHECKSUM_SUPPORT:
 	case ETHERNET_CONFIG_TYPE_TX_CHECKSUM_SUPPORT:
@@ -3292,8 +3614,8 @@ static int rswitch3_port_init(const struct device *dev)
 		.port_id = DT_INST_REG_ADDR(n),                                                    \
 		.mac_addr = DT_INST_PROP_OR(n, local_mac_address, {0}),                            \
 		.phy_dev = RSWITCH3_DT_DEV_OR_NULL(DT_DRV_INST(n), phy_handle),                    \
-		RSWITCH3_PORT_PTP_CONFIG(n)                                                        \
-	};                                                                                         \
+		.num_tx_queues = DT_PROP(DT_INST_PHANDLE(n, renesas_gwca), renesas_tx_queues),     \
+		RSWITCH3_PORT_PTP_CONFIG(n)};                                                      \
 	ETH_NET_DEVICE_DT_INST_DEFINE(n, rswitch3_port_init, NULL, &rswitch3_port_data_##n,        \
 				      &rswitch3_port_config_##n, CONFIG_ETH_INIT_PRIORITY,         \
 				      &rswitch3_port_api, NET_ETH_MTU);

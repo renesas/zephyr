@@ -1357,6 +1357,7 @@
 			clock-names = "module", "main-axi", "main-apb", "main-phy",
 				      "main-core", "tsn-axi", "tsn-apb", "tsn-phy",
 				      "tsn-core", "mfwd-core", "aes-apb", "aes-core";
+			clock-frequency = <712500000>;
 			interrupts = <GIC_SPI 492 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
 				     <GIC_SPI 491 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
 			interrupt-names = "gwca_gwdis", "etha";

@@ -85,6 +85,8 @@ typedef void (*rswitch_gwca_rx_cb_t)(const struct device *dev, uint32_t port_id,
 #define EACTDQDC 0x0104
 #define EATTFC   0x0138
 #define EACKSC   0x013c
+#define EACAEC   0x0200
+#define EACC     0x0204
 #define EACKSECN 0x0414 /* checksum error counter, cleared on read */
 #define EADQOECN 0x040c /* descriptor queue overflow error counter, cleared on read */
 #define EAEIS0   0x0500
@@ -106,6 +108,12 @@ typedef void (*rswitch_gwca_rx_cb_t)(const struct device *dev, uint32_t port_id,
 
 #define EATMFSC(q) (EATMFSC0 + (q) * 0x04)
 #define EATDQDC(q) (EATDQDC0 + (q) * 0x04)
+#define EACAIVC(q) (0x0220 + (q) * 0x04)
+#define EACAULC(q) (0x0240 + (q) * 0x04)
+#define EACOIVM(q) (0x0280 + (q) * 0x04)
+
+/* Register reg of the ETHA of a port, from the switch register base */
+#define RSWITCH3_ETHA_REG(port, reg) (RSWITCH3_ETHA_OFFSET + (port) * RSWITCH3_ETHA_SIZE + (reg))
 
 /* EAMC/EAMS */
 enum rsw3_etha_mode {
@@ -156,11 +164,28 @@ enum rsw3_etha_mode {
 /* EATDQC */
 #define EATDQC_DISABLE_CUT_THROUGH BIT(8)
 
+/* EAIRC: egress queue of the frames with internal priority i */
+#define EAIRC_IPVR(i, q) ((uint32_t)(q) << ((i) * 4))
+
 /* TSN-ES egress path (per-priority TX queue depth / max frame size) */
 #define RSWITCH3_NUM_PRIOS           8
 #define RSWITCH3_TSNA_DESC_RAM_DEPTH 2048
 #define RSWITCH3_TSNA_QUEUE_DEPTH    (RSWITCH3_TSNA_DESC_RAM_DEPTH / RSWITCH3_NUM_PRIOS)
 #define EATMFSC_MAX                  0xffff
+
+/* CBS (802.1Qav) of the ETHA egress queues */
+#define RSWITCH3_CBS_CIV_FRAC_BITS     16U
+#define RSWITCH3_CBS_CIV_MAX           GENMASK(19, 0)
+#define RSWITCH3_CBS_CUL_MAX           0x7FFFFFFFU
+#define RSWITCH3_CBS_REQUEST_DELAY_CYC 50U
+/* Largest frame a port sends: VLAN tagged, FCS included */
+#define RSWITCH3_CBS_MAX_FRAME_SIZE    1522U
+/* Preamble, SFD and inter-frame gap around each frame on the wire */
+#define RSWITCH3_CBS_FRAME_OVERHEAD    20U
+/* The idle slopes of the enabled queues must stay below this share of the link rate */
+#define RSWITCH3_CBS_MAX_BW_PERCENT    70U
+/* Fastest link of a port */
+#define RSWITCH3_PORT_MAX_RATE_MBPS    2500U
 
 /* RCEC/RCDC (per-agent clock gating) */
 #define RCEC_RCE BIT(16)
@@ -365,9 +390,6 @@ enum rsw3_gwca_mode {
 #define GWMDNC_TXDMN(n) (((n) << 8) & GENMASK(12, 8))
 #define GWMDNC_RXDMN(n) ((n) & GENMASK(4, 0))
 
-/* GWTPC0 */
-#define GWTPC_PPPL(ipv) BIT(ipv)
-
 /* GWDCC (per-queue descriptor-chain config) */
 #define GWDCC_BALR     BIT(24)
 #define GWDCC_DCP_MASK GENMASK(18, 16)
@@ -378,9 +400,6 @@ enum rsw3_gwca_mode {
 
 /* GWCKSC */
 #define GWCKSC_USMFSPE BIT(31)
-
-/* GWCA IPV */
-#define RSWITCH3_GWCA_IPV 0
 
 /* GWCA descriptor formats. */
 struct rswitch3_gwca_desc {
@@ -515,7 +534,7 @@ BUILD_ASSERT(RSWITCH3_GWCA_DESC_ALIGN >= CONFIG_DCACHE_LINE_SIZE,
 
 struct rswitch3_gwca_tx_queue {
 	bool used;
-	uint32_t index;                     /* GWCA hardware queue index (== row) */
+	uint32_t index;                     /* GWCA hardware queue index (== tx_queues index) */
 	uint32_t port_id;                   /* owning port's ETHA agent index */
 	struct rswitch3_gwca_tx_slot *ring; /* tx_ring_size slots, cyclic */
 	uint8_t *bufs; /* [tx_ring_size][RSWITCH3_GWCA_FRAME_BUF_SIZE], this queue's block */
@@ -549,12 +568,15 @@ struct rswitch3_gwca_rx_queue {
 
 struct rswitch3_gwca_config {
 	const struct device *rswitch_dev;         /* parent switch device */
-	struct rswitch3_gwca_tx_slot *tx_rings;   /* [num_ports][tx_ring_size] */
-	uint8_t *tx_bufs;                         /* [num_ports][tx_ring_size][FRAME_BUF_SIZE] */
+	/* [num_ports * num_tx_queues][tx_ring_size] */
+	struct rswitch3_gwca_tx_slot *tx_rings;
+	/* [num_ports * num_tx_queues][tx_ring_size][FRAME_BUF_SIZE] */
+	uint8_t *tx_bufs;
 	struct rswitch3_gwca_rx_slot *rx_rings;   /* [num_ports][rx_ring_size] */
 	uint8_t *rx_bufs;                         /* [num_ports][rx_ring_size][FRAME_BUF_SIZE] */
-	struct rswitch3_gwca_desc *linkfix_table; /* [2 * num_ports] */
-	struct rswitch3_gwca_tx_queue *tx_queues; /* [num_ports], row-indexed */
+	struct rswitch3_gwca_desc *linkfix_table; /* [num_ports * (num_tx_queues + 1)] */
+	/* [num_ports * num_tx_queues]: queue tc of row r is at r * num_tx_queues + tc */
+	struct rswitch3_gwca_tx_queue *tx_queues;
 	struct rswitch3_gwca_rx_queue *rx_queues; /* [num_ports], row-indexed */
 	atomic_t *rx_lent; /* [num_ports][ATOMIC_BITMAP_SIZE(rx_ring_size)] */
 	/* net_buf headers lent to the stack, one per RX ring slot of every row */
@@ -565,8 +587,9 @@ struct rswitch3_gwca_config {
 	uint32_t reg_base;       /* RSWITCH3_GWCA0_OFFSET or RSWITCH3_GWCA1_OFFSET */
 	uint8_t agent;           /* forwarding-agent index (13 or 14) among RSWITCH3_NUM_AGENTS */
 	uint8_t instance;        /* GWCA sub-instance (0 or 1) for TPDEMIMC_GDICM()/FWPBFCSDC() */
-	/* Ring depths, both from this gateway's devicetree node. */
 	void (*irq_config)(void);
+	/* Queue count and ring depths, all from this gateway's devicetree node. */
+	uint8_t num_tx_queues;
 	uint32_t tx_ring_size;
 	uint32_t rx_ring_size;
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_PTP)
@@ -638,6 +661,7 @@ struct rswitch3_config {
 	mm_reg_t intc_etha_cr_status;
 	mm_reg_t intc_etha_cr_mask;
 	const struct device *clock_dev;
+	uint32_t cbs_clk_hz;
 #if defined(CONFIG_ETH_RENESAS_RSWITCH3_GWCA)
 	const struct device *const *gwca_dev; /* [num_gwca] gateway devices of this switch */
 	uint8_t num_gwca;
@@ -664,6 +688,15 @@ struct rswitch3_mac_filter_entry {
 struct rswitch3_vlan_filter_entry {
 	uint16_t vid;
 	uint16_t users; /* 0: entry unused */
+};
+#endif
+
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_PORT)
+/* Egress queues of an external port */
+struct rswitch3_etha_egress {
+	uint32_t cbs_idle_slope[RSWITCH3_NUM_PRIOS]; /* bit/s, as last set */
+	uint16_t link_mbps;                          /* 0 while the link is down */
+	uint8_t num_queues; /* queues in use, one per TX queue of the gateway */
 };
 #endif
 
@@ -698,6 +731,10 @@ struct rswitch3_data {
 	uint32_t etha_irq_agents;
 	/* Counted by the ETHA error ISR, indexed by agent id */
 	uint32_t etha_tx_errors[RSWITCH3_NUM_AGENTS];
+#if defined(CONFIG_ETH_RENESAS_RSWITCH3_PORT)
+	/* Indexed by port id */
+	struct rswitch3_etha_egress egress[RSWITCH3_NUM_AGENTS];
+#endif
 };
 
 #ifdef __cplusplus

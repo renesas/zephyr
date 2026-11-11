@@ -20,6 +20,13 @@ properties:
   clock-names:
     required: true
 
+  clock-frequency:
+    type: int
+    required: true
+    description: |
+      Frequency in Hz of the R-Switch 3 core clock, which runs the credit
+      counters of the 802.1Qav credit-based shapers of the ETHA egress queues.
+
   interrupts:
     description: |
       "gwca_gwdis" is the GWCA data interrupt ("RX/TX process complete for CPU").
