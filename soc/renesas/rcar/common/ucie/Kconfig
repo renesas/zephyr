@@ -1,0 +1,48 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+config RENESAS_RCAR_UCIE
+	bool "Renesas R-Car UCIe driver"
+	default y
+	depends on DT_HAS_RENESAS_RCAR_UCIE_ENABLED
+	select CLOCK_CONTROL
+	select RESET
+	select POWER_DOMAIN
+	select USE_RCARSOC_DRV_UCIE
+	help
+	  Enable the UCIe (Universal Chiplet Interconnect Express) driver for
+	  Renesas R-Car. The driver brings up the die-to-die link in Root
+	  Complex mode and provides iATU and HDMA access.
+
+if RENESAS_RCAR_UCIE
+
+config RENESAS_RCAR_UCIE_INIT_PRIORITY
+	int "UCIe driver initialization priority"
+	default 80
+	help
+	  UCIe driver initialization priority. It must be later than the
+	  SCMI clock, reset and power domain drivers.
+
+config RENESAS_RCAR_UCIE_LINKUP_TIMEOUT_MS
+	int "Link-up timeout in milliseconds"
+	default 1000
+	range 1 60000
+	help
+	  Maximum time to wait for each link-up step (frequency change
+	  request, UCIe link-up, PCIe link-up) during initialization and
+	  retry. When it expires, the channel stays in link-down state and
+	  the application can call ucie_rcar_link_retry().
+
+config RENESAS_RCAR_UCIE_HDMA_TIMEOUT_MS
+	int "HDMA transfer timeout in milliseconds"
+	default 3000
+	range 1 60000
+	help
+	  Maximum time ucie_rcar_hdma_wait() waits for the end of an HDMA
+	  transfer, and ucie_rcar_hdma_stop() waits for the channel to stop.
+
+module = RENESAS_RCAR_UCIE
+module-str = renesas_rcar_ucie
+source "subsys/logging/Kconfig.template.log_config"
+
+endif # RENESAS_RCAR_UCIE
