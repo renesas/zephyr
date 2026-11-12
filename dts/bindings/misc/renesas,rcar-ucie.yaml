@@ -1,0 +1,108 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Renesas R-Car UCIe (Universal Chiplet Interconnect Express) controller.
+
+  One node describes one UCIe channel. Each channel connects to one
+  partner die.
+
+compatible: "renesas,rcar-ucie"
+
+include: [base.yaml, reset-device.yaml]
+
+properties:
+  reg:
+    required: true
+    description: |
+      The two register regions of this channel:
+      - the controller register region, accessed through the AXI bus
+      - the register region accessed through the APB bus
+        (for example UCIEPWRMNGCTRL and UCIEDBIADR)
+
+  reg-names:
+    required: true
+    description: |
+      Name of each region in "reg", in the same order:
+      - "axi": controller register region (AXI bus)
+      - "apb": APB register region
+
+  clocks:
+    required: true
+    description: |
+      The clocks of this channel, controlled through SCMI:
+      - the UCIe IP core module clock
+      - the UCIe peripheral logic module clock
+      - the UCIe core clock UCICORED1CK, generated from PLL9_n by the
+        UCIxCORECKCR divider
+
+  clock-names:
+    required: true
+    description: |
+      Name of each clock in "clocks", in the same order:
+      - "core": UCIe IP core module clock
+      - "peri": UCIe peripheral logic module clock
+      - "cored1ck": UCIe core clock UCICORED1CK
+      The driver sets "cored1ck" to 500 MHz before the module clocks are
+      turned on. It turns on "peri" first and "core" last, as required by
+      the power-on sequence.
+
+  resets:
+    required: true
+    description: |
+      The two module resets of this channel, controlled through SCMI:
+      - the UCIe IP core reset
+      - the UCIe peripheral logic reset
+
+  reset-names:
+    required: true
+    description: |
+      Name of each reset in "resets", in the same order:
+      - "core": UCIe IP core reset
+      - "peri": UCIe peripheral logic reset
+      The driver releases "peri" first and "core" last.
+
+  power-domains:
+    required: true
+    description: Power domain that supplies the UCIe module (UCI).
+
+  channel:
+    type: int
+    required: true
+    description: |
+      UCIe channel number of this node. It selects the channel register
+      set used by the register setting functions.
+
+  mode:
+    type: string
+    default: "rc"
+    enum:
+      - "rc"
+      - "ep"
+    description: |
+      Operating mode of this UCIe channel. The driver writes the mode to
+      the UCIe common registers (device type, Root Port / Endpoint enable)
+      before link training.
+      - "rc": Root Complex (Root Port of the PCI Express root complex)
+      - "ep": Endpoint
+      The hardware supports both modes. Only "rc" is supported by the
+      driver; "ep" fails the build.
+      The default is "rc" because it is the only mode supported by the
+      driver. Set "ep" when the partner die is the Root Complex.
+
+  data-rate-gbps:
+    type: int
+    default: 4
+    enum: [4, 8, 12, 16]
+    description: |
+      Target data rate per pin, in Gbps, written as the target link speed
+      before link training. Link training always starts at 4 Gbps, then
+      the link moves to the highest rate supported by both dies, up to
+      this value.
+      The hardware supports all four rates. Only 4 is supported by the
+      driver; other values fail the build. 4 Gbps is the minimum UCIe
+      data rate, so the partner die can always link at it, and it needs
+      no UCIe core clock change during the frequency change handshake.
+      The link setting sequence of the HAL does no such clock change, so
+      the other rates are not supported until it is added and verified
+      on hardware.
