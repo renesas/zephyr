@@ -1,0 +1,23 @@
+sample:
+  name: Renesas R-Car UCIe
+tests:
+  sample.boards.renesas.ucie:
+    # The data exchange needs a partner die, which the R-Car Ironhide X5H
+    # board does not have.
+    build_only: true
+    tags:
+      - drivers
+    filter: dt_compat_enabled("renesas,rcar-ucie")
+    platform_allow:
+      - rcar_ironhide_x5h/r8a78000/r52
+    integration_platforms:
+      - rcar_ironhide_x5h/r8a78000/r52
+    harness: console
+    harness_config:
+      type: multi_line
+      ordered: true
+      regex:
+        - "UCIe link is up"
+        - "HDMA write done: [0-9]+ bytes"
+        - "Data received: [0-9]+ bytes"
+        - "Data exchange passed"

@@ -1,0 +1,50 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <mem.h>
+#include <zephyr/dt-bindings/memory-attr/memory-attr-arm.h>
+
+/*
+ * DRAM areas used for the data exchange. The partner die uses the same
+ * addresses in its own DRAM. The HDMA accesses DRAM directly, so the areas
+ * are not cacheable. Other software on this die, such as an OS on the
+ * Cortex-A720 cores, must not use these areas.
+ */
+/ {
+	soc {
+		/*
+		 * Transfer-done messages. The partner die writes its message at
+		 * offset 0; the message sent to the partner die is built at
+		 * offset 0x20. 64 bytes is the minimum MPU region size.
+		 */
+		ucie_msg: memory@90000000 {
+			compatible = "zephyr,memory-region";
+			reg = <0x90000000 0x40>;
+			zephyr,memory-region = "UCIE_MSG";
+			zephyr,memory-attr = <DT_MEM_ARM(ATTR_MPU_RAM_NOCACHE)>;
+		};
+
+		/* Data sent to the partner die */
+		ucie_tx: memory@b0000000 {
+			compatible = "zephyr,memory-region";
+			reg = <0xb0000000 DT_SIZE_M(64)>;
+			zephyr,memory-region = "UCIE_TX";
+			zephyr,memory-attr = <DT_MEM_ARM(ATTR_MPU_RAM_NOCACHE)>;
+		};
+
+		/* Data written by the partner die */
+		ucie_rx: memory@b4000000 {
+			compatible = "zephyr,memory-region";
+			reg = <0xb4000000 DT_SIZE_M(64)>;
+			zephyr,memory-region = "UCIE_RX";
+			zephyr,memory-attr = <DT_MEM_ARM(ATTR_MPU_RAM_NOCACHE)>;
+		};
+	};
+};
+
+&ucie0 {
+	status = "okay";
+};
