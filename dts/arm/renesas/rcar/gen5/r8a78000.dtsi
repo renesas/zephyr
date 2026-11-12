@@ -1757,6 +1757,28 @@
 			clocks = <&scmi_clk R8A78000_CLK_TAUD1>, /* Mod clk */
 				 <&scmi_clk R8A78000_CLK_BUSD8_SCP_MAIN>; /* Bus clk */
 		};
+
+		ucie0: ucie@d8000000 {
+			clocks = <&scmi_clk R8A78000_CLK_UCIE01>,
+				 <&scmi_clk R8A78000_CLK_UCIE02>,
+				 <&scmi_clk R8A78000_CLK_CD1_HSCS_UCI0>;
+			clock-names = "core", "peri", "cored1ck";
+			resets = <&scmi_reset R8A78000_RESET_UCIE01>,
+				 <&scmi_reset R8A78000_RESET_UCIE02>;
+			reset-names = "core", "peri";
+			power-domains = <&uci_pd>;
+		};
+
+		ucie1: ucie@d9000000 {
+			clocks = <&scmi_clk R8A78000_CLK_UCIE11>,
+				 <&scmi_clk R8A78000_CLK_UCIE12>,
+				 <&scmi_clk R8A78000_CLK_CD1_HSCS_UCI1>;
+			clock-names = "core", "peri", "cored1ck";
+			resets = <&scmi_reset R8A78000_RESET_UCIE11>,
+				 <&scmi_reset R8A78000_RESET_UCIE12>;
+			reset-names = "core", "peri";
+			power-domains = <&uci_pd>;
+		};
 	};
 
 	clocks: clocks {

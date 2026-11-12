@@ -215,5 +215,12 @@
 			#power-domain-cells = <0>;
 			zephyr,pm-device-runtime-auto;
 		};
+
+		uci_pd: power-domain@21 {
+			compatible = "arm,scmi-power-domain";
+			reg = <R8A78000_PD_UCI>;
+			#power-domain-cells = <0>;
+			zephyr,pm-device-runtime-auto;
+		};
 	};
 };

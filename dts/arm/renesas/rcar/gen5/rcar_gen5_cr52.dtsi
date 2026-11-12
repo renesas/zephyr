@@ -1659,5 +1659,21 @@
 			channel = <10>;
 			status = "disabled";
 		};
+
+		ucie0: ucie@d8000000 {
+			compatible = "renesas,rcar-ucie";
+			reg = <0xd8000000 0x1000000>, <0xdc000000 0x1000000>;
+			reg-names = "axi", "apb";
+			channel = <0>;
+			status = "disabled";
+		};
+
+		ucie1: ucie@d9000000 {
+			compatible = "renesas,rcar-ucie";
+			reg = <0xd9000000 0x1000000>, <0xdd000000 0x1000000>;
+			reg-names = "axi", "apb";
+			channel = <1>;
+			status = "disabled";
+		};
 	};
 };
