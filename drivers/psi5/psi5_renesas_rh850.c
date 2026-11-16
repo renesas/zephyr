@@ -19,7 +19,7 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/irq.h>
 #include <soc.h>
-#include "r_psi5.h"
+#include "rp_psi5.h"
 
 LOG_MODULE_REGISTER(psi5_renesas_rh850, CONFIG_PSI5_LOG_LEVEL);
 
@@ -32,11 +32,18 @@ LOG_MODULE_REGISTER(psi5_renesas_rh850, CONFIG_PSI5_LOG_LEVEL);
 
 /* PSI5 operating clock: 80 MHz */
 #define PSI5_RH850_CLOCK_FREQ_HZ         (80000000UL)
-#define PSI5_RH850_US_TO_CYCLES(us)      (((uint32_t)(us) * 80U))
+/* 64-bit, so that BUILD_ASSERT sees the value before any truncation */
+#define PSI5_RH850_US_TO_CYCLES(us)      ((uint64_t)(us) * 80U)
 /* Counter registers hold the number of clock cycles minus one */
 #define PSI5_RH850_US_TO_COUNTER(us)     (PSI5_RH850_US_TO_CYCLES(us) - 1U)
 /* A zero offset maps to 0 instead of underflowing */
 #define PSI5_RH850_US_TO_COUNTER_SAT(us) (((us) == 0U) ? 0U : PSI5_RH850_US_TO_COUNTER(us))
+
+/*
+ * One ECU-to-sensor bit is sent per sync pulse. Bound a frame, including the
+ * start condition, by a fixed number of sync periods.
+ */
+#define PSI5_RH850_TX_MAX_SYNC_PERIODS (128U)
 
 /* Maximum counter values of the timing register fields */
 #define PSI5_RH850_SHORTCNT_MAX (0x3FFFU)
@@ -74,6 +81,8 @@ struct psi5_renesas_rh850_config {
 	bool async_mode;
 	/* Data bits allowed by the configured TX frame format */
 	uint32_t tx_data_mask;
+	/* Upper bound for an in-progress TX frame to complete, in microseconds */
+	uint32_t tx_timeout_us;
 };
 
 /* Each PSI5 unit exposes a single channel (channel 0) */
@@ -89,22 +98,20 @@ struct psi5_renesas_rh850_data {
 	struct k_sem tx_sync_sem;
 	bool started;
 
-	/* Must stay valid until the TX ISR reads it */
+	/* Must stay valid until the frame is completed by the TX ISR */
 	uint32_t tx_data;
-	/* A TX request is waiting to be loaded by the TX ISR */
+	/* A TX request is in progress, from send() until the completion event */
 	bool tx_armed;
 	int tx_status;
 	psi5_tx_callback_t tx_callback;
 	void *tx_user_data;
 
 	/*
-	 * Last timestamp seen per slot. The FSP keeps the latest frame of each slot in a
-	 * persistent buffer and does not indicate which slot an RX event updated, so only a
-	 * slot whose timestamp changed holds a new frame. The baseline is taken in start_sync()
-	 * before enabling the channel. Requires the IP timer running in master mode.
+	 * Frames accumulated in the user buffers. A callback is invoked when max_num_frame
+	 * frames are collected, or earlier with the frames collected so far on an RX error.
 	 */
-	uint32_t last_ts[PSI5_RH850_MAX_SLOTS];
-	uint32_t last_msg_ts[PSI5_RH850_MAX_SLOTS];
+	uint32_t data_frame_cnt;
+	uint32_t serial_frame_cnt;
 
 	struct psi5_rx_callback_configs callback_configs;
 };
@@ -114,12 +121,13 @@ extern void r_psi5_tx_isr(void);
 extern void r_psi5_status_isr(void);
 
 /*
- * Complete a TX request. Call without tx_lock.
- * Callback mode releases tx_sem first so the callback can send the next frame.
+ * Complete the request holding the TX slot. Called from the TX ISR, without tx_lock.
  *
- * Completion means the frame has been loaded into the hardware TX buffer, not that it
- * has been fully sent. The hardware then sends one bit per sync pulse, so stop_sync()
- * may return -EBUSY until the frame has been sent.
+ * Async:    release the slot before the callback. The HAL has already returned its
+ *           TX state to idle, so the callback can send the next frame.
+ * Blocking: wake the waiting thread. The thread releases the slot itself after
+ *           reading tx_status, so no other request can reuse tx_status/tx_sync_sem
+ *           in between.
  */
 static void psi5_renesas_rh850_tx_complete(const struct device *dev, psi5_tx_callback_t cb,
 					   void *ud, int status)
@@ -135,14 +143,111 @@ static void psi5_renesas_rh850_tx_complete(const struct device *dev, psi5_tx_cal
 	}
 }
 
-/* Callback of a blocking request whose caller has timed out; tx_complete() releases tx_sem */
-static void psi5_renesas_rh850_tx_abandoned(const struct device *dev, uint8_t channel_id,
-					    int status, void *user_data)
+static inline bool psi5_renesas_rh850_rx_cb_valid(const struct psi5_rx_callback_config *cb)
 {
-	ARG_UNUSED(dev);
-	ARG_UNUSED(channel_id);
-	ARG_UNUSED(status);
-	ARG_UNUSED(user_data);
+	return (cb != NULL) && (cb->callback != NULL) && (cb->frame != NULL) &&
+	       (cb->max_num_frame != 0U);
+}
+
+/* Deliver the frames accumulated so far (num_frame may be 0 on an RX error) */
+static void psi5_renesas_rh850_rx_flush(const struct device *dev,
+					struct psi5_rx_callback_config *cb, uint32_t *cnt)
+{
+	uint32_t num = *cnt;
+
+	*cnt = 0;
+	cb->callback(dev, 0, num, cb->user_data);
+}
+
+/*
+ * PSI5_EVENT_RX_DATA_EXIST: the HAL has just stored the frame of slot_num in this ISR,
+ * so reading that slot here returns exactly the reported frame.
+ */
+static void psi5_renesas_rh850_rx_data(const struct device *dev, uint8_t slot)
+{
+	const struct psi5_renesas_rh850_config *config = dev->config;
+	struct psi5_renesas_rh850_data *data = dev->data;
+	struct psi5_rx_callback_config *cb = data->callback_configs.data_frame;
+	psi5_data_frame_t df;
+	struct psi5_frame *f;
+
+	if (!psi5_renesas_rh850_rx_cb_valid(cb)) {
+		return;
+	}
+
+	/* Invalid slot number: the FSP did not store any frame */
+	if ((slot == 0) || (slot > PSI5_RH850_MAX_SLOTS)) {
+		return;
+	}
+
+	if (config->fsp_api->dataFrameRead(data->fsp_ctrl, &df, slot) != FSP_SUCCESS) {
+		return;
+	}
+
+	/* CRC, parity or syntax error: deliver the good frames collected so far */
+	if ((df.rx_data_status & PSI5_RH850_RXDST_RXSTATUS) != 0U) {
+		LOG_DBG("PSI5 unit %d slot %d RX data frame error", config->unit_id, slot);
+		psi5_renesas_rh850_rx_flush(dev, cb, &data->data_frame_cnt);
+		return;
+	}
+
+	f = &cb->frame[data->data_frame_cnt];
+	f->type = PSI5_DATA_FRAME;
+	f->data = df.rx_data;
+	f->timestamp = df.rx_timestamp;
+	f->crc = (uint8_t)((df.rx_data_status >> 8) & 0x07U);
+	f->slot_number = slot - 1U;
+
+	if (++data->data_frame_cnt >= cb->max_num_frame) {
+		psi5_renesas_rh850_rx_flush(dev, cb, &data->data_frame_cnt);
+	}
+}
+
+/* PSI5_EVENT_RX_MESSAGE_EXIST: same principle as the data frame */
+static void psi5_renesas_rh850_rx_msg(const struct device *dev, uint8_t slot)
+{
+	const struct psi5_renesas_rh850_config *config = dev->config;
+	struct psi5_renesas_rh850_data *data = dev->data;
+	struct psi5_rx_callback_config *cb = data->callback_configs.serial_frame;
+	psi5_serial_message_frame_t mf;
+	psi5_status_t sts;
+	struct psi5_frame *f;
+
+	if (!psi5_renesas_rh850_rx_cb_valid(cb)) {
+		return;
+	}
+
+	if ((slot == 0) || (slot > PSI5_RH850_MAX_SLOTS)) {
+		return;
+	}
+
+	/*
+	 * An erroneous message is still stored, but its status is not. The status snapshot is
+	 * taken at the start of the same status ISR, before this event. Drop the message here;
+	 * PSI5_EVENT_RX_MESSAGE_ERR follows in the same ISR and reports the error.
+	 */
+	if ((config->fsp_api->statusGet(data->fsp_ctrl, &sts) == FSP_SUCCESS) &&
+	    ((sts.rx_message_status & PSI5_RH850_RXMMST_RXMERR) != 0U)) {
+		return;
+	}
+
+	if (config->fsp_api->messageFrameRead(data->fsp_ctrl, &mf, slot) != FSP_SUCCESS) {
+		return;
+	}
+
+	f = &cb->frame[data->serial_frame_cnt];
+	/* Configuration bit 0 selects the 8-bit IDs */
+	f->type = (mf.configuration == 0) ? PSI5_SERIAL_FRAME_8_BIT_ID
+					  : PSI5_SERIAL_FRAME_4_BIT_ID;
+	f->serial.id = mf.serial_id;
+	f->serial.data = mf.data_field;
+	f->timestamp = mf.rx_timestamp;
+	f->crc = mf.rx_crc;
+	f->slot_number = slot - 1U;
+
+	if (++data->serial_frame_cnt >= cb->max_num_frame) {
+		psi5_renesas_rh850_rx_flush(dev, cb, &data->serial_frame_cnt);
+	}
 }
 
 static void psi5_renesas_rh850_fsp_callback(psi5_callback_args_t *p_args)
@@ -150,152 +255,22 @@ static void psi5_renesas_rh850_fsp_callback(psi5_callback_args_t *p_args)
 	const struct device *dev = (const struct device *)p_args->p_context;
 	struct psi5_renesas_rh850_data *data = dev->data;
 	const struct psi5_renesas_rh850_config *config = dev->config;
-	psi5_extended_cfg_t *p_ext = (psi5_extended_cfg_t *)data->fsp_cfg->p_extend;
 
 	switch (p_args->event) {
-	case PSI5_EVENT_RX_DATA_EXIST: {
-		struct psi5_rx_callback_config *data_frame_cb = data->callback_configs.data_frame;
-
-		if (data_frame_cb && data_frame_cb->callback && data_frame_cb->frame) {
-			uint32_t num_frames = 0;
-			bool rx_err = false;
-
-			/*
-			 * Scan all slots: the FSP does not report which slot was updated. Only a
-			 * slot whose timestamp changed carries a new frame; skip the rest to avoid
-			 * duplicate or lost frames.
-			 */
-			for (uint8_t slot = 1; slot <= PSI5_RH850_MAX_SLOTS; slot++) {
-				if (p_ext->rx_setting.p_rx_slot[slot - 1].slot_enable !=
-				    PSI5_RX_SLOT_ENABLE) {
-					continue;
-				}
-
-				psi5_data_frame_t df;
-
-				if (config->fsp_api->dataFrameRead(data->fsp_ctrl, &df, slot) ==
-				    FSP_SUCCESS) {
-					uint8_t slot_in_status =
-						(uint8_t)((df.rx_data_status &
-							   R_PSI50_PSI5nEMRXDST_RXSLOTNUM_Msk) >>
-							  R_PSI50_PSI5nEMRXDST_RXSLOTNUM_Pos);
-
-					if (slot_in_status != slot) {
-						continue;
-					}
-
-					/* Skip slots not updated for this event */
-					if (df.rx_timestamp == data->last_ts[slot - 1]) {
-						continue;
-					}
-					data->last_ts[slot - 1] = df.rx_timestamp;
-
-					/* Drop frames with a CRC, parity or syntax error */
-					if ((df.rx_data_status & PSI5_RH850_RXDST_RXSTATUS) != 0U) {
-						rx_err = true;
-						continue;
-					}
-
-					if (num_frames < data_frame_cb->max_num_frame) {
-						struct psi5_frame *f =
-							&data_frame_cb->frame[num_frames];
-						f->type = PSI5_DATA_FRAME;
-						f->data = df.rx_data;
-						f->timestamp = df.rx_timestamp;
-						f->crc =
-							(uint8_t)((df.rx_data_status >> 8) & 0x07U);
-						f->slot_number = slot - 1;
-						num_frames++;
-					}
-				}
-			}
-
-			if (num_frames > 0) {
-				data_frame_cb->callback(dev, 0, num_frames,
-							data_frame_cb->user_data);
-			}
-
-			if (rx_err) {
-				LOG_DBG("PSI5 unit %d RX data frame error", config->unit_id);
-				data_frame_cb->callback(dev, 0, 0, data_frame_cb->user_data);
-			}
-		}
+	case PSI5_EVENT_RX_DATA_EXIST:
+		psi5_renesas_rh850_rx_data(dev, p_args->slot_num);
 		break;
-	}
 
-	case PSI5_EVENT_RX_MESSAGE_EXIST: {
-		struct psi5_rx_callback_config *serial_frame_cb =
-			data->callback_configs.serial_frame;
-
-		if (serial_frame_cb && serial_frame_cb->callback && serial_frame_cb->frame) {
-			uint32_t num_frames = 0;
-			bool msg_err = false;
-			psi5_status_t sts;
-
-			/*
-			 * An erroneous message is still copied to the slot buffer, but its status
-			 * is not kept. The module error flag is still set during this event, so
-			 * drop the message here; the error is reported by
-			 * PSI5_EVENT_RX_MESSAGE_ERR.
-			 */
-			if ((config->fsp_api->statusGet(data->fsp_ctrl, &sts) == FSP_SUCCESS) &&
-			    ((sts.rx_message_status & PSI5_RH850_RXMMST_RXMERR) != 0U)) {
-				msg_err = true;
-			}
-
-			for (uint8_t slot = 1; slot <= PSI5_RH850_MAX_SLOTS; slot++) {
-				if (p_ext->rx_setting.p_rx_slot[slot - 1].serial_message_enable !=
-				    PSI5_RX_SERIAL_MESSAGE_CHANNEL_ENABLE) {
-					continue;
-				}
-
-				psi5_serial_message_frame_t mf;
-
-				if (config->fsp_api->messageFrameRead(data->fsp_ctrl, &mf, slot) ==
-				    FSP_SUCCESS) {
-
-					/* Skip slots not updated for this event */
-					if (mf.rx_timestamp == data->last_msg_ts[slot - 1]) {
-						continue;
-					}
-
-					/*
-					 * Update the timestamp even for an erroneous message, so it
-					 * is not reported as new by a later event.
-					 */
-					data->last_msg_ts[slot - 1] = mf.rx_timestamp;
-
-					if (msg_err) {
-						continue;
-					}
-
-					if (num_frames < serial_frame_cb->max_num_frame) {
-						struct psi5_frame *f =
-							&serial_frame_cb->frame[num_frames];
-						/* Configuration bit 0 selects the 8-bit IDs */
-						f->type = (mf.configuration == 0)
-								  ? PSI5_SERIAL_FRAME_8_BIT_ID
-								  : PSI5_SERIAL_FRAME_4_BIT_ID;
-						f->serial.id = mf.serial_id;
-						f->serial.data = mf.data_field;
-						f->timestamp = mf.rx_timestamp;
-						f->crc = mf.rx_crc;
-						f->slot_number = slot - 1;
-						num_frames++;
-					}
-				}
-			}
-
-			if (num_frames > 0) {
-				serial_frame_cb->callback(dev, 0, num_frames,
-							  serial_frame_cb->user_data);
-			}
-		}
+	case PSI5_EVENT_RX_MESSAGE_EXIST:
+		psi5_renesas_rh850_rx_msg(dev, p_args->slot_num);
 		break;
-	}
 
 	case PSI5_EVENT_TRANSMIT_DATA_EMPTY: {
-		/* Ignore the event when no request is armed, so tx_sem is given only once */
+		/*
+		 * The HAL reports this once per accepted write(), on the second TX buffer
+		 * empty interrupt. tx_armed only filters an event without a pending request,
+		 * so tx_sem is never given while stop_sync() holds the slot.
+		 */
 		k_spinlock_key_t key = k_spin_lock(&data->tx_lock);
 		bool armed = data->tx_armed;
 		psi5_tx_callback_t cb = data->tx_callback;
@@ -316,31 +291,28 @@ static void psi5_renesas_rh850_fsp_callback(psi5_callback_args_t *p_args)
 		break;
 
 	case PSI5_EVENT_RX_DATA_ERR:
-		/* Already reported by PSI5_EVENT_RX_DATA_EXIST with num_frame = 0 */
+		/* Reported per frame through rx_data_status in PSI5_EVENT_RX_DATA_EXIST */
 		LOG_DBG("PSI5 unit %d RX data error", config->unit_id);
 		break;
 
 	case PSI5_EVENT_RX_DATA_FIFO_OVERFLOW: {
-		struct psi5_rx_callback_config *data_frame_cb = data->callback_configs.data_frame;
+		struct psi5_rx_callback_config *cb = data->callback_configs.data_frame;
 
 		LOG_WRN("PSI5 unit %d RX data FIFO overflow", config->unit_id);
-
-		if (data_frame_cb && data_frame_cb->callback) {
-			data_frame_cb->callback(dev, 0, 0, data_frame_cb->user_data);
+		if (psi5_renesas_rh850_rx_cb_valid(cb)) {
+			psi5_renesas_rh850_rx_flush(dev, cb, &data->data_frame_cnt);
 		}
 		break;
 	}
 
 	case PSI5_EVENT_RX_MESSAGE_ERR:
 	case PSI5_EVENT_RX_MESSAGE_FIFO_OVERFLOW: {
-		struct psi5_rx_callback_config *serial_frame_cb =
-			data->callback_configs.serial_frame;
+		struct psi5_rx_callback_config *cb = data->callback_configs.serial_frame;
 
 		LOG_WRN("PSI5 unit %d RX message error/overflow (0x%x)", config->unit_id,
 			p_args->event);
-
-		if (serial_frame_cb && serial_frame_cb->callback) {
-			serial_frame_cb->callback(dev, 0, 0, serial_frame_cb->user_data);
+		if (psi5_renesas_rh850_rx_cb_valid(cb)) {
+			psi5_renesas_rh850_rx_flush(dev, cb, &data->serial_frame_cnt);
 		}
 		break;
 	}
@@ -372,33 +344,9 @@ static int psi5_renesas_rh850_start_sync(const struct device *dev, uint8_t chann
 		return -EALREADY;
 	}
 
-	/*
-	 * Take the per-slot timestamps as a baseline before reception starts, so frames left
-	 * in the FSP buffers from a previous run are not reported as new. Reception is not yet
-	 * running here, so no RX ISR can race with these updates.
-	 */
-	psi5_extended_cfg_t *p_ext = (psi5_extended_cfg_t *)data->fsp_cfg->p_extend;
-
-	for (uint8_t slot = 1; slot <= PSI5_RH850_MAX_SLOTS; slot++) {
-		if (p_ext->rx_setting.p_rx_slot[slot - 1].slot_enable == PSI5_RX_SLOT_ENABLE) {
-			psi5_data_frame_t df;
-
-			if (config->fsp_api->dataFrameRead(data->fsp_ctrl, &df, slot) ==
-			    FSP_SUCCESS) {
-				data->last_ts[slot - 1] = df.rx_timestamp;
-			}
-		}
-
-		if (p_ext->rx_setting.p_rx_slot[slot - 1].serial_message_enable ==
-		    PSI5_RX_SERIAL_MESSAGE_CHANNEL_ENABLE) {
-			psi5_serial_message_frame_t mf;
-
-			if (config->fsp_api->messageFrameRead(data->fsp_ctrl, &mf, slot) ==
-			    FSP_SUCCESS) {
-				data->last_msg_ts[slot - 1] = mf.rx_timestamp;
-			}
-		}
-	}
+	/* Start with empty user buffers. Reception is not running yet, so no RX ISR races */
+	data->data_frame_cnt = 0;
+	data->serial_frame_cnt = 0;
 
 	err = config->fsp_api->start(data->fsp_ctrl);
 	if (err != FSP_SUCCESS) {
@@ -437,39 +385,30 @@ static int psi5_renesas_rh850_stop_sync(const struct device *dev, uint8_t channe
 		return -EALREADY;
 	}
 
-	/*
-	 * Reject the stop while a software TX request is still pending (armed but not yet
-	 * completed by the TX ISR). Checking tx_armed and clearing started under the same lock
-	 * keeps the decision atomic with send(), so the TX ISR cannot load the TX buffer after
-	 * the hardware-empty check and leave the channel disabled with a non-empty buffer.
-	 */
 	key = k_spin_lock(&data->tx_lock);
-	if (data->tx_armed) {
-		k_spin_unlock(&data->tx_lock, key);
-		k_mutex_unlock(&data->lock);
-		return -EBUSY;
-	}
 	data->started = false;
 	k_spin_unlock(&data->tx_lock, key);
 
-	/* Hardware-busy check for a frame already loaded into the peripheral */
 	err = config->fsp_api->stop(data->fsp_ctrl);
 	if (err != FSP_SUCCESS) {
 		/* The channel is still enabled */
 		key = k_spin_lock(&data->tx_lock);
 		data->started = true;
 		k_spin_unlock(&data->tx_lock, key);
-		k_mutex_unlock(&data->lock);
-
-		if (err == FSP_ERR_IN_USE) {
-			return -EBUSY;
-		}
-
-		LOG_ERR("Failed to stop PSI5 sync (err %d)", err);
-		return -EIO;
 	}
 
 	k_mutex_unlock(&data->lock);
+
+	/* A frame is still being transmitted */
+	if (err == FSP_ERR_IN_USE) {
+		return -EBUSY;
+	}
+
+	if (err != FSP_SUCCESS) {
+		/* Not expected: tx_sem guarantees an idle TX state */
+		LOG_ERR("Failed to stop PSI5 sync (err %d)", err);
+		return -EIO;
+	}
 
 	return 0;
 }
@@ -482,9 +421,7 @@ static int psi5_renesas_rh850_send(const struct device *dev, uint8_t channel,
 	const struct psi5_renesas_rh850_config *config = dev->config;
 	struct psi5_renesas_rh850_data *data = dev->data;
 	k_spinlock_key_t key;
-	k_timepoint_t end;
 	fsp_err_t err;
-	bool armed;
 	int status;
 
 	if (channel != 0) {
@@ -508,15 +445,13 @@ static int psi5_renesas_rh850_send(const struct device *dev, uint8_t channel,
 		return -EMSGSIZE;
 	}
 
-	/* One deadline for both waits below */
-	end = sys_timepoint_calc(timeout);
-
-	/* Only one request can be pending */
-	if (k_sem_take(&data->tx_sem, sys_timepoint_timeout(end)) != 0) {
+	/* Phase 1 */
+	if (k_sem_take(&data->tx_sem, timeout) != 0) {
 		return -EAGAIN;
 	}
 
-	k_sem_reset(&data->tx_sync_sem);
+	/* Every completion give is paired with the slot holder's take */
+	__ASSERT_NO_MSG(k_sem_count_get(&data->tx_sync_sem) == 0U);
 
 	/* stop_sync() clears started under the same lock */
 	key = k_spin_lock(&data->tx_lock);
@@ -550,28 +485,7 @@ static int psi5_renesas_rh850_send(const struct device *dev, uint8_t channel,
 		return 0;
 	}
 
-	if (k_sem_take(&data->tx_sync_sem, sys_timepoint_timeout(end)) == 0) {
-		status = data->tx_status;
-		k_sem_give(&data->tx_sem);
-		return status;
-	}
-
-	/*
-	 * Timed out. A request cannot be cancelled once given to the FSP: if still armed,
-	 * the TX ISR completes it later and releases tx_sem through the internal callback.
-	 */
-	key = k_spin_lock(&data->tx_lock);
-	armed = data->tx_armed;
-	if (armed) {
-		data->tx_callback = psi5_renesas_rh850_tx_abandoned;
-	}
-	k_spin_unlock(&data->tx_lock, key);
-
-	if (armed) {
-		return -EAGAIN;
-	}
-
-	/* Completed by the TX ISR right after the timeout */
+	/* Phase 2 */
 	(void)k_sem_take(&data->tx_sync_sem, K_FOREVER);
 	status = data->tx_status;
 	k_sem_give(&data->tx_sem);
@@ -590,6 +504,8 @@ static int psi5_renesas_rh850_register_callback(const struct device *dev, uint8_
 
 	k_mutex_lock(&data->lock, K_FOREVER);
 	data->callback_configs = callback_configs;
+	data->data_frame_cnt = 0U;
+	data->serial_frame_cnt = 0U;
 	k_mutex_unlock(&data->lock);
 
 	return 0;
@@ -654,7 +570,7 @@ static int psi5_renesas_rh850_init(const struct device *dev)
 	ret = pinctrl_apply_state(config->pin_config, PINCTRL_STATE_DEFAULT);
 	if (ret < 0) {
 		LOG_ERR("Failed to apply pinctrl (%d)", ret);
-		return ret;
+		goto clock_off;
 	}
 
 	k_mutex_init(&data->lock);
@@ -664,22 +580,28 @@ static int psi5_renesas_rh850_init(const struct device *dev)
 	data->tx_armed = false;
 
 	if (config->fsp_api->open(data->fsp_ctrl, data->fsp_cfg) != FSP_SUCCESS) {
-		LOG_ERR("Failed to open FSP PSI5 unit %d", config->unit_id);
-		return -EIO;
+		LOG_ERR("Failed to open HAL PSI5 unit %d", config->unit_id);
+		ret = -EIO;
+		goto clock_off;
 	}
 
 	if (config->async_mode) {
 		/* Asynchronous mode has no start_sync: start reception here */
 		if (config->fsp_api->start(data->fsp_ctrl) != FSP_SUCCESS) {
-			LOG_ERR("Failed to start FSP PSI5 unit %d (async)", config->unit_id);
+			LOG_ERR("Failed to start HAL PSI5 unit %d (async)", config->unit_id);
 			(void)config->fsp_api->close(data->fsp_ctrl);
-			return -EIO;
+			ret = -EIO;
+			goto clock_off;
 		}
 		data->started = true;
 	}
 
 	LOG_DBG("PSI5 unit %d initialized", config->unit_id);
 	return 0;
+
+clock_off:
+	(void)clock_control_off(config->clock_dev, config->clock_subsys);
+	return ret;
 }
 
 /* Channel node ch@0, or the instance node if it does not exist */
@@ -706,7 +628,10 @@ static int psi5_renesas_rh850_init(const struct device *dev)
 	BUILD_ASSERT(DT_REG_ADDR(slot_node) < PSI5_RH850_MAX_SLOTS, "slot index out of range");   \
 	BUILD_ASSERT(PSI5_RH850_US_TO_COUNTER_SAT(DT_PROP(slot_node, start_offset_us)) <=          \
 			     PSI5_RH850_CNT20_MAX,                                                 \
-		     "start-offset-us is too large");
+		     "start-offset-us is too large");                                              \
+	BUILD_ASSERT(DT_PROP_OR(slot_node, data_length, 10) >= 8 &&                                \
+			     DT_PROP_OR(slot_node, data_length, 10) <= 28,                         \
+		     "data-length must be between 8 and 28");
 
 #define PSI5_RH850_IRQ_CONNECT(n, irq_name, isr)                                                   \
 	IRQ_CONNECT(DT_INST_IRQ_BY_NAME(n, irq_name, irq),                                         \
@@ -754,6 +679,10 @@ static int psi5_renesas_rh850_init(const struct device *dev)
 	PINCTRL_DT_INST_DEFINE(n);                                                                 \
 	BUILD_ASSERT(DT_INST_PROP(n, renesas_unit_id) < BSP_FEATURE_PSI5_MAX_CHANNEL,              \
 		     "PSI5 unit-id exceeds BSP_FEATURE_PSI5_MAX_CHANNEL");                         \
+	/* The status ISR hands over the RX buffer: the RX ISR must not preempt it */              \
+	BUILD_ASSERT(DT_INST_IRQ_BY_NAME(n, rx, priority) ==                                       \
+			     DT_INST_IRQ_BY_NAME(n, status, priority),                             \
+		     "PSI5 rx and status IRQs must have the same priority");                       \
 	BUILD_ASSERT(DT_PROP_OR(PSI5_CHANNEL_NODE(n), period_sync_pulse_us, 500) > 0,              \
 		     "period-sync-pulse-us must be > 0");                                          \
 	BUILD_ASSERT(DT_PROP_OR(PSI5_CHANNEL_NODE(n), pulse_width_0_us, 15) > 0,                   \
@@ -857,6 +786,8 @@ static int psi5_renesas_rh850_init(const struct device *dev)
 		.unit_id = DT_INST_PROP(n, renesas_unit_id),                                       \
 		.async_mode = PSI5_RH850_ASYNC(n),                                                 \
 		.tx_data_mask = PSI5_RH850_TX_DATA_MASK(n),                                        \
+		.tx_timeout_us = DT_PROP_OR(PSI5_CHANNEL_NODE(n), period_sync_pulse_us, 500) * \
+				 PSI5_RH850_TX_MAX_SYNC_PERIODS, \
 	};                                                                                         \
                                                                                                    \
 	static struct psi5_renesas_rh850_data psi5_renesas_rh850_data_##n = {                      \
@@ -872,7 +803,7 @@ static int psi5_renesas_rh850_init(const struct device *dev)
 		PSI5_RH850_IRQ_CONNECT(n, tx, psi5_renesas_rh850_tx_isr);                          \
 		PSI5_RH850_IRQ_CONNECT(n, status, psi5_renesas_rh850_status_isr);                  \
                                                                                                    \
-		/* Enable IRQs after FSP open has set the ISR context */                           \
+		/* Enable IRQs after HAL open has set the ISR context */                           \
 		ret = psi5_renesas_rh850_init(dev);                                                \
 		if (ret == 0) {                                                                    \
 			PSI5_RH850_IRQ_ENABLE(n, rx);                                              \
