@@ -24,6 +24,14 @@ The sample:
 * Fills each band with the corresponding palette color index
 * Displays the result on screen
 
+Testing
+*******
+
+The sample scenarios use a build-only harness. Run the sample on a supported
+display to inspect the palette bands. The shared tests in
+``tests/drivers/display/display_read_write`` verify framebuffer read/write
+behavior; they do not verify this sample's rendering algorithm or physical colors.
+
 Requirements
 ************
 

@@ -97,7 +97,7 @@ Build the common display read/write tests:
    :goals: build
 
 After loading and resetting the board, check the console for four passing tests,
-one skipped monochrome-only test and ``PROJECT EXECUTION SUCCESSFUL``.
+two skipped format-specific tests and ``PROJECT EXECUTION SUCCESSFUL``.
 Readback checks the active SRAM framebuffer;
 it does not verify panel colors or electrical timing.
 
@@ -127,7 +127,8 @@ Build the common display sample with the extra CLUT1 overlay:
 Use the same extra-overlay argument with
 ``tests/drivers/display/display_read_write`` to build the CLUT1 read/write tests.
 The normal board overlay still supplies panel timing and wiring. Expect five
-passing tests and ``PROJECT EXECUTION SUCCESSFUL`` on the board, then inspect the
+passing tests, one skipped indexed-only test and
+``PROJECT EXECUTION SUCCESSFUL`` on the board, then inspect the
 sample on the panel for correct black/white polarity, left-to-right bit order and
 partial updates. Readback alone does not verify physical scanout.
 
@@ -159,6 +160,19 @@ The panel should show 16 vertical bands, from the configured black entry through
 red, green, blue and the remaining palette colors to white. Check color order
 and left-to-right pixel order on the physical panel. The common
 ``samples/drivers/display`` application does not generate I_4 pixels.
+
+Build the shared read/write tests with CLUT4:
+
+.. code-block:: console
+
+   west build -p always -b rza2m_evk tests/drivers/display/display_read_write \
+     -d build-rza2m-clut4-rw -- \
+     -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut4.overlay \
+     -DCONFIG_DISPLAY_COLOR_PALETTE=y -DCONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE=16
+
+Expect five passing tests, one skipped monochrome-only test and
+``PROJECT EXECUTION SUCCESSFUL``. Readback verifies packed indices and neighboring
+pixels; it does not verify palette lookup or physical scanout.
 
 At 800 x 480, each scanout row is 416 bytes after 32-byte alignment. Two non-cacheable
 buffers occupy 390 KiB. The palette sample adds a 187.5 KiB index buffer. These figures

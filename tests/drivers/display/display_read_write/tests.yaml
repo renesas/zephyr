@@ -170,3 +170,23 @@ tests:
     extra_args:
       - EXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut1.overlay
     filter: dt_compat_enabled("renesas,rza2m-vdc6")
+  drivers.display.read_write.renesas_rza2m_vdc6.clut4:
+    platform_allow:
+      - rza2m_evk
+    integration_platforms:
+      - rza2m_evk
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut4.overlay
+    extra_configs:
+      - CONFIG_DISPLAY_COLOR_PALETTE=y
+      - CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE=16
+    filter: dt_compat_enabled("renesas,rza2m-vdc6")
+  drivers.display.read_write.sdl.i4:
+    platform_allow:
+      - native_sim/native/64
+    extra_args:
+      - DTC_OVERLAY_FILE=../../../../samples/subsys/display/color_palette/boards/native_sim.overlay
+    extra_configs:
+      - CONFIG_DISPLAY_COLOR_DITHER=n
+      - CONFIG_DISPLAY_COLOR_PALETTE=y
+      - CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE=16

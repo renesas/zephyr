@@ -26,9 +26,13 @@ static struct display_capabilities cfg;
 static uint8_t bpp;
 static bool is_vtiled;
 static bool is_htiled;
+static bool is_i4;
 
 static inline size_t buffer_size(size_t width, size_t height)
 {
+	if (is_i4) {
+		return DIV_ROUND_UP(width, 2U) * height;
+	}
 	if (is_vtiled || is_htiled) {
 		return DIV_ROUND_UP(width * height, 8U);
 	}
@@ -117,6 +121,13 @@ static void verify_background_color(int x, int y, size_t width, size_t height, u
 				uint8_t *tptr = disp_buffer + i / 8;
 
 				zassert_equal(!!(*tptr & BIT(i % 8)), !!(color), "@%zu", i);
+			} else if (is_i4) {
+				size_t offset =
+					(i / width) * DIV_ROUND_UP(width, 2U) + (i % width) / 2U;
+				uint8_t shift = ((i % width) % 2U) == 0U ? 4U : 0U;
+
+				zassert_equal((buf8[offset] >> shift) & 0x0fU, color & 0x0fU,
+					      "@%zu", i);
 			} else {
 				zassert_equal(buf8[i], (uint8_t)color, "@%zu", i);
 			}
@@ -132,14 +143,18 @@ static void display_before(void *text_fixture)
 {
 	display_get_capabilities(dev, &cfg);
 	bpp = bytes_per_pixel(cfg.current_pixel_format);
-	is_vtiled = (bpp == 1 && (cfg.screen_info & SCREEN_INFO_MONO_VTILED));
-	is_htiled = (bpp == 1 && !(cfg.screen_info & SCREEN_INFO_MONO_VTILED));
+	is_i4 = cfg.current_pixel_format == PIXEL_FORMAT_I_4;
+	bool is_mono = cfg.current_pixel_format == PIXEL_FORMAT_MONO01 ||
+		       cfg.current_pixel_format == PIXEL_FORMAT_MONO10;
+
+	is_vtiled = is_mono && (cfg.screen_info & SCREEN_INFO_MONO_VTILED) != 0U;
+	is_htiled = is_mono && !is_vtiled;
 
 	struct display_buffer_descriptor desc = {
 		.height = display_height,
 		.pitch = display_width,
 		.width = display_width,
-		.buf_size = display_height * display_width * bpp,
+		.buf_size = buffer_size(display_width, display_height),
 	};
 
 	memset(disp_buffer, 0, sizeof(disp_buffer));
@@ -163,8 +178,8 @@ ZTEST(display_read_write, test_write_to_buffer_head)
 {
 	uint8_t data[4] = {0xFA, 0xAF, 0x9F, 0xFA};
 	uint8_t height = (is_vtiled ? 8 : 1);
-	uint16_t width = sizeof(data) / bpp * (is_htiled ? 8 : 1);
-	uint16_t buf_size = width * bpp;
+	uint16_t width = sizeof(data) / bpp * (is_i4 ? 2 : (is_htiled ? 8 : 1));
+	uint16_t buf_size = buffer_size(width, height);
 	struct display_buffer_descriptor desc = {
 		.height = height,
 		.pitch = width,
@@ -191,8 +206,8 @@ ZTEST(display_read_write, test_write_to_buffer_tail)
 {
 	uint8_t data[4] = {0xFA, 0xAF, 0x9F, 0xFA};
 	uint16_t height = (is_vtiled ? 8 : 1);
-	uint16_t width = sizeof(data) / bpp * (is_htiled ? 8 : 1);
-	uint16_t buf_size = width * bpp;
+	uint16_t width = sizeof(data) / bpp * (is_i4 ? 2 : (is_htiled ? 8 : 1));
+	uint16_t buf_size = buffer_size(width, height);
 	struct display_buffer_descriptor desc = {
 		.height = height,
 		.pitch = width,
@@ -233,8 +248,8 @@ ZTEST(display_read_write, test_read_does_not_clear_existing_buffer)
 {
 	uint8_t data[4] = {0xFA, 0xAF, 0x9F, 0xFA};
 	uint8_t height = (is_vtiled ? 8 : 1);
-	uint16_t width = sizeof(data) / bpp * (is_htiled ? 8 : 1);
-	uint16_t buf_size = width * bpp;
+	uint16_t width = sizeof(data) / bpp * (is_i4 ? 2 : (is_htiled ? 8 : 1));
+	uint16_t buf_size = buffer_size(width, height);
 	struct display_buffer_descriptor desc = {
 		.height = height,
 		.pitch = width,
@@ -330,6 +345,47 @@ ZTEST(display_read_write, test_horizontal_mono_unaligned_rows)
 					      input[row * 2U + bit / 8U] & mask);
 			}
 		}
+	}
+}
+
+ZTEST(display_read_write, test_indexed_unaligned_nibbles)
+{
+	if (!is_i4 || (cfg.screen_info & SCREEN_INFO_X_ALIGNMENT_WIDTH) != 0U ||
+	    display_width < 16U || display_height < 2U) {
+		ztest_test_skip();
+		return;
+	}
+	const uint8_t input[4] = {0x12U, 0x34U, 0x50U, 0U};
+	uint8_t output[4] = {0};
+	uint8_t neighbors[8] = {0};
+	const struct display_buffer_descriptor desc = {
+		.width = 5U,
+		.height = 1U,
+		.pitch = 8U,
+		.buf_size = sizeof(input),
+	};
+	const struct display_buffer_descriptor surrounding = {
+		.width = 16U,
+		.height = 1U,
+		.pitch = 16U,
+		.buf_size = sizeof(neighbors),
+	};
+
+	zassert_ok(display_write(dev, 3U, 1U, &desc, input));
+	zassert_ok(display_read(dev, 3U, 1U, &desc, output));
+	zassert_ok(display_read(dev, 0U, 1U, &surrounding, neighbors));
+	for (uint32_t x = 0U; x < 16U; x++) {
+		uint8_t actual = (neighbors[x / 2U] >> ((x % 2U) == 0U ? 4U : 0U)) & 0x0fU;
+		uint8_t expected = 0U;
+
+		if (x >= 3U && x < 8U) {
+			uint32_t source = x - 3U;
+			uint8_t shift = (source % 2U) == 0U ? 4U : 0U;
+
+			expected = (input[source / 2U] >> shift) & 0x0fU;
+			zassert_equal((output[source / 2U] >> shift) & 0x0fU, expected);
+		}
+		zassert_equal(actual, expected, "pixel %u", x);
 	}
 }
 
