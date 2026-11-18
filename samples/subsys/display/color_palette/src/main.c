@@ -23,9 +23,13 @@ static const struct device *display = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
 #define DISPLAY_WIDTH  DT_PROP(DT_CHOSEN(zephyr_display), width)
 #define DISPLAY_HEIGHT DT_PROP(DT_CHOSEN(zephyr_display), height)
 
+#define DISPLAY_PIXEL_FORMAT                                                                       \
+	(DT_PROP_OR(DT_CHOSEN(zephyr_display), pixel_format, PIXEL_FORMAT_I_4) == PIXEL_FORMAT_I_8 \
+		 ? PIXEL_FORMAT_I_8                                                                \
+		 : PIXEL_FORMAT_I_4)
 #define DISPLAY_BUFFER_SIZE                                                                        \
 	(DISPLAY_HEIGHT *                                                                          \
-	 DIV_ROUND_UP(DISPLAY_WIDTH * DISPLAY_BITS_PER_PIXEL(PIXEL_FORMAT_I_4), 8U))
+	 DIV_ROUND_UP(DISPLAY_WIDTH * DISPLAY_BITS_PER_PIXEL(DISPLAY_PIXEL_FORMAT), 8U))
 
 static uint8_t display_buffer[DISPLAY_BUFFER_SIZE];
 
@@ -48,6 +52,14 @@ static void fill_band_i4(uint8_t *buf, uint16_t x_start, uint16_t band_width, ui
 	}
 }
 
+static void fill_band_i8(uint8_t *buf, uint16_t x_start, uint16_t band_width, uint16_t height,
+			 uint16_t pitch, uint8_t color_idx)
+{
+	for (uint16_t y = 0U; y < height; y++) {
+		memset(buf + (size_t)y * pitch + x_start, color_idx, band_width);
+	}
+}
+
 static int draw_color_bands(const struct display_capabilities *caps, uint8_t *buf, size_t buf_size,
 			    uint16_t num_colors)
 {
@@ -55,10 +67,11 @@ static int draw_color_bands(const struct display_capabilities *caps, uint8_t *bu
 	uint16_t band_width;
 	uint16_t color_pos = 0U;
 
-	if (caps->current_pixel_format != PIXEL_FORMAT_I_4) {
+	if (caps->current_pixel_format != PIXEL_FORMAT_I_4 &&
+	    caps->current_pixel_format != PIXEL_FORMAT_I_8) {
 		return -ENOTSUP;
 	}
-	uint16_t palette_size = 16U;
+	uint16_t palette_size = caps->current_pixel_format == PIXEL_FORMAT_I_8 ? 256U : 16U;
 	size_t row_size = DIV_ROUND_UP((size_t)caps->x_resolution *
 					       DISPLAY_BITS_PER_PIXEL(caps->current_pixel_format),
 				       8U);
@@ -86,8 +99,13 @@ static int draw_color_bands(const struct display_capabilities *caps, uint8_t *bu
 		if (color_pos == num_colors - 1U) {
 			actual_width = caps->x_resolution - x_start;
 		}
-		fill_band_i4(buf, x_start, actual_width, caps->y_resolution, caps->x_resolution,
-			     palette_idx);
+		if (caps->current_pixel_format == PIXEL_FORMAT_I_8) {
+			fill_band_i8(buf, x_start, actual_width, caps->y_resolution,
+				     caps->x_resolution, palette_idx);
+		} else {
+			fill_band_i4(buf, x_start, actual_width, caps->y_resolution,
+				     caps->x_resolution, palette_idx);
+		}
 		color_pos++;
 	}
 
@@ -102,7 +120,7 @@ static int draw_color_bands(const struct display_capabilities *caps, uint8_t *bu
 
 int main(void)
 {
-	struct display_capabilities caps;
+	static struct display_capabilities caps;
 	int ret;
 
 	if (!device_is_ready(display)) {
@@ -111,7 +129,7 @@ int main(void)
 	}
 
 	/* Dithering drivers may default to RGB input; request the native indexed format. */
-	ret = display_set_pixel_format(display, PIXEL_FORMAT_I_4);
+	ret = display_set_pixel_format(display, DISPLAY_PIXEL_FORMAT);
 	if (ret < 0) {
 		LOG_ERR("Failed to select indexed pixel format: %d", ret);
 		return 0;
@@ -124,7 +142,7 @@ int main(void)
 
 	uint16_t num_colors = 0;
 
-	uint16_t palette_size = 16U;
+	uint16_t palette_size = DISPLAY_PIXEL_FORMAT == PIXEL_FORMAT_I_8 ? 256U : 16U;
 
 	for (uint16_t i = 0U; i < MIN(palette_size, CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE); i++) {
 

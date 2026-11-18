@@ -179,7 +179,36 @@ buffers occupy 390 KiB. The palette sample adds a 187.5 KiB index buffer. These 
 exclude stacks, heaps and other data; inspect the linker memory report for the total.
 Palette initialization writes the inactive hardware bank, performs the required CLUT
 RAM dummy read and waits for register latch and actual bank status before allowing
-unblanking. Runtime palette updates, CLUT8 and indexed LVGL/2DG are not supported.
+unblanking. Runtime palette updates and indexed LVGL/2DG are not supported.
+
+CLUT8 indexed output
+^^^^^^^^^^^^^^^^^^^^
+
+Set ``PANEL_PIXEL_FORMAT_I_8`` to use one palette index per byte through GR0 CLUT8.
+The palette must contain exactly 256 opaque ARGB8888 entries. Enable
+``CONFIG_DISPLAY_COLOR_PALETTE`` and set ``CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE``
+to at least 256. Format and palette remain fixed at build time.
+
+Build the palette sample with the CLUT8 extra overlay and palette capacity:
+
+.. code-block:: console
+
+   west build -p always -b rza2m_evk samples/subsys/display/color_palette \
+     -d build-rza2m-clut8 -- \
+     -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut8.overlay \
+     -DCONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE=256
+
+The overlay defines 256 distinct opaque RGB332 colors. Expect 256 static vertical
+bands and console messages reporting pixel format 131072 and 256 active entries.
+Compare colors and byte order on the panel. The default sample configuration
+continues to use CLUT4; no CLUT8 support is provided by the common display sample.
+
+At 800 x 480, the scanout stride is 800 bytes and two non-cacheable framebuffers
+occupy 750 KiB. The palette sample adds a 375 KiB index buffer. The capabilities
+palette field occupies 1024 bytes, so the sample keeps it outside the main stack.
+These figures exclude other data, stacks and heaps; inspect the linker memory report
+against the 3968 KiB internal SRAM budget. CLUT8 reuses the mapped CLUT RAM and
+bank initialization/completion mechanism of CLUT4.
 
 See the `RSK TFT application board application note`_ for the panel board details.
 

@@ -17,3 +17,14 @@ tests:
       - reterminal_e1002/esp32s3/procpu
       - inkplate_6color/esp32/procpu
       - rza2m_evk
+  sample.display.color_palette.renesas_rza2m_vdc6.clut8:
+    platform_allow:
+      - rza2m_evk
+    integration_platforms:
+      - rza2m_evk
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut8.overlay
+    extra_configs:
+      - CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE=256
+    filter: dt_compat_enabled("renesas,rza2m-vdc6") and
+            dt_compat_enabled("zephyr,panel-color-palette")

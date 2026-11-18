@@ -7,7 +7,7 @@
 Overview
 ********
 
-This sample demonstrates the use of indexed color formats (such as I_4) with
+This sample demonstrates the use of indexed color formats (I_4 and I_8) with
 a color palette. The sample divides the display into vertical bands, with each
 band filled using a different palette color index.
 
@@ -23,6 +23,13 @@ The sample:
 * Divides the display width evenly into vertical bands
 * Fills each band with the corresponding palette color index
 * Displays the result on screen
+
+I_4 stores two indices per byte, high nibble first, with byte-rounded rows. I_8
+stores one index per byte and supports up to 256 colors. The sample selects I_8
+when the display Devicetree pixel format is I_8 and otherwise requests I_4.
+Configure ``CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE`` for the palette capacity.
+The display width must be at least the number of active palette entries; the
+sample rejects narrower displays rather than writing outside the image.
 
 Testing
 *******
@@ -48,7 +55,8 @@ with the SDL display driver configured for I_4 pixel format.
 
 The :zephyr:board:`rza2m_evk` can use the external RSK TFT application board
 through VDC6 CLUT4 and parallel RGB. Its board overlay selects I_4 and supplies
-an opaque 16-color palette. See the board documentation for LCD wiring and switches.
+an opaque 16-color palette. An extra overlay selects I_8 and a 256-color palette.
+See the board documentation for LCD wiring, switches and CLUT8 build commands.
 
 Building and Running
 ********************
