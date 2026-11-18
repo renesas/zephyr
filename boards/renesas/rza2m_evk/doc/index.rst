@@ -105,6 +105,33 @@ The read/write test adds a 1500 KiB comparison buffer. Check the linker memory r
 against the 3968 KiB internal SRAM budget; these allocations exclude application
 stacks, heaps and other data. External DDR/SDRAM is not required.
 
+CLUT1 black-and-white output
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The same parallel RGB panel can display packed one-bit framebuffers through
+the VDC6 GR0 CLUT1 hardware. Set ``pixel-format`` to
+``PANEL_PIXEL_FORMAT_MONO01`` (zero is black, one is white) or
+``PANEL_PIXEL_FORMAT_MONO10`` (zero is white, one is black). Include
+``zephyr/dt-bindings/display/panel.h`` when using these constants in an overlay.
+RGB565 remains the default. The format is selected at build time; changing it
+through ``display_set_pixel_format()`` is not supported.
+
+Build the common display sample with the extra CLUT1 overlay:
+
+.. code-block:: console
+
+   west build -p always -b rza2m_evk samples/drivers/display -d build-rza2m-clut1 -- \
+     -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut1.overlay
+
+The normal board overlay still supplies panel timing and wiring. Inspect the
+sample on the panel for correct black/white polarity and repeated updates.
+
+Buffers use horizontal, most-significant-bit-first pixels, with each caller row
+rounded up to a whole byte from the descriptor pitch. Partial writes preserve
+neighboring bits. At 800 x 480, the two scanout buffers occupy 120 KiB in total,
+using 128-byte rows aligned to 32 bytes. The two opaque colors use GR0_AB10 and
+GR0_AB11; CLUT table RAM, arbitrary palettes and CLUT4/CLUT8 are not supported.
+
 See the `RSK TFT application board application note`_ for the panel board details.
 
 References
