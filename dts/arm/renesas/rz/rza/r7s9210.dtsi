@@ -605,7 +605,8 @@
 
 		vdc6: display-controller@fcff7400 {
 			compatible = "renesas,rza2m-vdc6";
-			reg = <0xfcff7400 0xb00>;
+			reg = <0xfcff7400 0xb00>, <0xfcff6000 0x400>;
+			reg-names = "registers", "clut";
 			clocks = <&cpg RZA2M_CLOCK(RZA2M_MODULE_VDC6, RZA2M_CLK_P1C)>;
 			status = "disabled";
 		};

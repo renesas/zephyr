@@ -3,7 +3,8 @@
 
 description: |
   Renesas RZ/A2M VDC6 parallel RGB display controller. The input format is
-  little-endian RGB565 or horizontal MSB-first CLUT1 monochrome. The output bus
+  little-endian RGB565, horizontal MSB-first CLUT1 monochrome or CLUT4 indexed
+  color. The output bus
   is RGB888. TCON0, TCON3 and TCON4
   carry VS, HS and DE respectively when selected by pinctrl. Panel timing
   is supplied by a display-timings child with compatible zephyr,panel-timing.
@@ -16,6 +17,12 @@ include: [display-controller.yaml, pinctrl-device.yaml]
 properties:
   reg:
     required: true
+    description: Controller registers followed by the GR0 CLUT RAM window.
+
+  reg-names:
+    required: true
+    description: Names of the controller registers and GR0 palette RAM resources.
+    const: [registers, clut]
 
   clocks:
     required: true
@@ -35,13 +42,18 @@ properties:
   pixel-format:
     type: int
     default: 16
-    enum: [2, 4, 16]
+    enum: [2, 4, 16, 8192]
     description: |
       Framebuffer format using PANEL_PIXEL_FORMAT_* values from
       zephyr/dt-bindings/display/panel.h. RGB_565 (16) is the default to
       preserve existing framebuffer allocations. MONO01 (2) and MONO10 (4)
       use CLUT1 with opaque black and white, horizontal MSB-first pixels
-      and byte-aligned rows. The selected format is fixed for the device;
+      and byte-aligned rows. I_4 (8192) uses CLUT4 with two pixels per byte,
+      high nibble first. Its color-palette child must provide exactly 16
+      opaque ARGB8888 entries using compatible zephyr,panel-color-palette.
+      Enable CONFIG_DISPLAY_COLOR_PALETTE and set
+      CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE to at least 16 for I_4.
+      The selected format and palette are fixed for the device;
       runtime format conversion is not supported.
 
   backlight-gpios:

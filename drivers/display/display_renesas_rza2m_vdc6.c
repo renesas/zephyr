@@ -4,6 +4,8 @@
  */
 
 #define DT_DRV_COMPAT renesas_rza2m_vdc6
+#define DEV_CFG(dev)  ((const struct vdc6_config *)(dev)->config)
+#define DEV_DATA(dev) ((struct vdc6_data *)(dev)->data)
 
 #include <errno.h>
 #include <string.h>
@@ -45,6 +47,7 @@ LOG_MODULE_REGISTER(display_renesas_rza2m_vdc6, CONFIG_DISPLAY_LOG_LEVEL);
 #define GR_AB10       0x244U
 #define GR_AB11       0x248U
 #define GR_BASE       0x24cU
+#define GR_CLUT       0x250U
 #define ADJ0_UPDATE   0x280U
 #define ADJ0_MTX_MODE 0x2b4U
 #define ADJ0_MTX_YG0  0x2b8U
@@ -77,6 +80,7 @@ LOG_MODULE_REGISTER(display_renesas_rza2m_vdc6, CONFIG_DISPLAY_LOG_LEVEL);
 #define OUT_PDTHA     0x614U
 #define OUT_CLK_PHASE 0x624U
 #define PANEL_CLK     0x698U
+#define SYSCNT_CLUT   0x69aU
 #define VIN_UPDATE    0xa00U
 #define VIN_AB1       0xa20U
 
@@ -113,7 +117,12 @@ LOG_MODULE_REGISTER(display_renesas_rza2m_vdc6, CONFIG_DISPLAY_LOG_LEVEL);
 #define GR_RDSWA_SWAP_32_16  6U
 #define GR_RDSWA_SWAP_ALL    7U
 #define GR_FORMAT_MASK       GENMASK(31, 28)
+#define GR_FORMAT_CLUT4      6U
 #define GR_FORMAT_CLUT1      7U
+#define GR_CLT_SEL           BIT(16)
+#define GR_CLT_SEL_ST        BIT(0)
+#define VDC6_PALETTE_SIZE    16U
+#define VDC6_PALETTE_ALPHA   GENMASK(31, 24)
 #define GR_CLUT1_BLACK       0xff000000U
 #define GR_CLUT1_WHITE       UINT32_MAX
 #define GR_DISP_SEL_MASK     GENMASK(1, 0)
@@ -192,6 +201,9 @@ LOG_MODULE_REGISTER(display_renesas_rza2m_vdc6, CONFIG_DISPLAY_LOG_LEVEL);
 
 struct vdc6_config {
 	DEVICE_MMIO_ROM;
+	DEVICE_MMIO_NAMED_ROM(clut);
+	const uint32_t *palette;
+	size_t palette_size;
 	const struct device *clock;
 	uint32_t clock_id;
 	const struct pinctrl_dev_config *pinctrl;
@@ -218,10 +230,11 @@ struct vdc6_config {
 
 struct vdc6_data {
 	DEVICE_MMIO_RAM;
+	DEVICE_MMIO_NAMED_RAM(clut);
 	struct k_mutex lock;
 	/* Index of the framebuffer last confirmed for scanout (0 or 1). */
 	uint8_t front;
-	/* Set when a register update times out. */
+	/* Set when a register update or CLUT bank switch times out. */
 	bool fault;
 };
 
@@ -247,8 +260,35 @@ static bool vdc6_is_mono(pixel_format_t format)
 
 static size_t vdc6_row_bytes(uint32_t pixels, pixel_format_t format)
 {
-	return vdc6_is_mono(format) ? DIV_ROUND_UP(pixels, 8U)
-				    : (size_t)pixels * VDC6_BYTES_PER_PIXEL;
+	return DIV_ROUND_UP((size_t)pixels * DISPLAY_BITS_PER_PIXEL(format), 8U);
+}
+
+/*
+ * Copy one span of 4-bit indexed pixels.
+ * Each byte stores the left pixel's palette index in the high nibble.
+ */
+static void vdc6_copy_nibbles(uint8_t *dst, uint16_t dst_x, const uint8_t *src, uint16_t src_x,
+			      uint16_t width)
+{
+	/* Even pixel offsets start on byte boundaries, so copy complete pairs directly. */
+	if (IS_ALIGNED(dst_x, 2U) && IS_ALIGNED(src_x, 2U)) {
+		size_t bytes = width / 2U;
+
+		memcpy(dst + dst_x / 2U, src + src_x / 2U, bytes);
+		dst_x += bytes * 2U;
+		src_x += bytes * 2U;
+		width %= 2U;
+	}
+	/* Copy one nibble at a time for odd offsets or a trailing pixel. */
+	for (uint16_t i = 0U; i < width; i++) {
+		uint8_t shift = ((dst_x + i) % 2U) == 0U ? 4U : 0U;
+		uint8_t source_shift = ((src_x + i) % 2U) == 0U ? 4U : 0U;
+		uint8_t pixel = (src[(src_x + i) / 2U] >> source_shift) & 0x0fU;
+		uint8_t *byte = &dst[(dst_x + i) / 2U];
+
+		/* Preserve the other pixel in the destination byte. */
+		*byte = (*byte & (uint8_t)~(0x0fU << shift)) | (pixel << shift);
+	}
 }
 
 /*
@@ -357,6 +397,8 @@ static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t
 
 		if (vdc6_is_mono(cfg->pixel_format)) {
 			vdc6_copy_bits(dst, x, src, 0U, desc->width);
+		} else if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
+			vdc6_copy_nibbles(dst, x, src, 0U, desc->width);
 		} else {
 			memcpy(dst + x * VDC6_BYTES_PER_PIXEL, src,
 			       desc->width * VDC6_BYTES_PER_PIXEL);
@@ -402,6 +444,8 @@ static int vdc6_read(const struct device *dev, const uint16_t x, const uint16_t 
 
 		if (vdc6_is_mono(cfg->pixel_format)) {
 			vdc6_copy_bits(dst, 0U, src, x, desc->width);
+		} else if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
+			vdc6_copy_nibbles(dst, 0U, src, x, desc->width);
 		} else {
 			memcpy(dst, src + x * VDC6_BYTES_PER_PIXEL,
 			       desc->width * VDC6_BYTES_PER_PIXEL);
@@ -424,6 +468,49 @@ static void vdc6_get_capabilities(const struct device *dev, struct display_capab
 		caps->screen_info = SCREEN_INFO_MONO_MSB_FIRST;
 	}
 	caps->current_orientation = DISPLAY_ORIENTATION_NORMAL;
+#if defined(CONFIG_DISPLAY_COLOR_PALETTE)
+	if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
+		memcpy(caps->color_palette, cfg->palette,
+		       cfg->palette_size * sizeof(cfg->palette[0]));
+	}
+#endif
+}
+
+static int vdc6_wait_clut_bank(const struct device *dev, uint16_t bank)
+{
+	if (!WAIT_FOR((sys_read16(DEVICE_MMIO_GET(dev) + SYSCNT_CLUT) & GR_CLT_SEL_ST) == bank,
+		      UPDATE_TIMEOUT_MS * USEC_PER_MSEC, k_usleep(UPDATE_POLL_INTERVAL_US))) {
+		struct vdc6_data *data = dev->data;
+
+		data->fault = true;
+		LOG_ERR("CLUT bank switch timed out: expected=%u", bank);
+		return -ETIMEDOUT;
+	}
+	return 0;
+}
+
+static int vdc6_init_palette(const struct device *dev)
+{
+	const struct vdc6_config *cfg = dev->config;
+	int ret = vdc6_wait_clut_bank(dev, 0U);
+
+	if (ret != 0) {
+		return ret;
+	}
+	/* GR0 reads bank 0; the CPU window accesses bank 1 (UM 38.1.15). */
+	DEVICE_MMIO_NAMED_MAP(dev, clut, K_MEM_CACHE_NONE);
+	mm_reg_t palette = DEVICE_MMIO_NAMED_GET(dev, clut);
+
+	for (size_t i = 0U; i < cfg->palette_size; i++) {
+		sys_write32(cfg->palette[i], palette + i * sizeof(uint32_t));
+	}
+	/* The CLUT RAM dummy read is required before switching banks. */
+	(void)sys_read32(palette);
+	barrier_dmem_fence_full();
+	vdc6_reg_write(dev, GR_CLUT, GR_CLT_SEL);
+	vdc6_reg_write(dev, GR_UPDATE, GR_P_VEN);
+	ret = vdc6_reg_wait_clear(dev, GR_UPDATE, GR_P_VEN);
+	return ret == 0 ? vdc6_wait_clut_bank(dev, 1U) : ret;
 }
 
 static int vdc6_set_pixel_format(const struct device *dev, const pixel_format_t format)
@@ -487,7 +574,8 @@ static int vdc6_init(const struct device *dev)
 	uint64_t vt = vs + cfg->height + cfg->vfront;
 	int ret;
 
-	if (cfg->pixel_format != PIXEL_FORMAT_RGB_565 && !vdc6_is_mono(cfg->pixel_format)) {
+	if (cfg->pixel_format != PIXEL_FORMAT_RGB_565 && cfg->pixel_format != PIXEL_FORMAT_I_4 &&
+	    !vdc6_is_mono(cfg->pixel_format)) {
 		LOG_ERR("Unsupported pixel format: %u", cfg->pixel_format);
 		return -EINVAL;
 	}
@@ -515,6 +603,28 @@ static int vdc6_init(const struct device *dev)
 	if (ht * vt * 1000U > (uint64_t)cfg->pixel_clock * (UPDATE_TIMEOUT_MS / 2U)) {
 		LOG_ERR("Frame period exceeds update timeout budget: pclk=%u", cfg->pixel_clock);
 		return -EINVAL;
+	}
+	if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
+		if (!IS_ENABLED(CONFIG_DISPLAY_COLOR_PALETTE) || cfg->palette == NULL ||
+		    cfg->palette_size != VDC6_PALETTE_SIZE) {
+			LOG_ERR("Invalid palette: support required, entries=%zu expected=%u",
+				cfg->palette_size, VDC6_PALETTE_SIZE);
+			return -EINVAL;
+		}
+#if defined(CONFIG_DISPLAY_COLOR_PALETTE)
+		if (CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE < VDC6_PALETTE_SIZE) {
+			LOG_ERR("Palette capacity too small: %d < %u",
+				CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE, VDC6_PALETTE_SIZE);
+			return -EINVAL;
+		}
+#endif
+		for (size_t i = 0U; i < cfg->palette_size; i++) {
+			if ((cfg->palette[i] & VDC6_PALETTE_ALPHA) != VDC6_PALETTE_ALPHA) {
+				LOG_ERR("Non-opaque palette entry: index=%zu value=0x%08x", i,
+					cfg->palette[i]);
+				return -EINVAL;
+			}
+		}
 	}
 	if (!device_is_ready(cfg->clock)) {
 		LOG_ERR("Clock device is not ready");
@@ -586,20 +696,26 @@ static int vdc6_init(const struct device *dev)
 	vdc6_reg_write(dev, GR_FLM4, 0U);
 	vdc6_reg_write(dev, GR_FLM5,
 		       FIELD_PREP(GR_FLM_LNUM_MASK, cfg->height - 1U) | GR_FLM_LOOP_MASK);
-	/* UM Figures 38.4/38.5: reverse byte order for MSB-first CLUT1 scanout. */
+	uint32_t format = cfg->pixel_format == PIXEL_FORMAT_I_4 ? GR_FORMAT_CLUT4 : 0U;
+
+	/* UM Figures 38.4/38.5: reverse byte order for packed indexed scanout. */
 	if (vdc6_is_mono(cfg->pixel_format)) {
 		bool one_is_white = cfg->pixel_format == PIXEL_FORMAT_MONO01;
+
+		format = GR_FORMAT_CLUT1;
 
 		vdc6_reg_write(dev, GR_AB10, one_is_white ? GR_CLUT1_BLACK : GR_CLUT1_WHITE);
 		vdc6_reg_write(dev, GR_AB11, one_is_white ? GR_CLUT1_WHITE : GR_CLUT1_BLACK);
 	}
+	if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
+		vdc6_reg_write(dev, GR_CLUT, 0U);
+	}
 	vdc6_reg_write(dev, GR_FLM6,
 		       FIELD_PREP(GR_HW_MASK, cfg->width - 1U) |
-			       FIELD_PREP(GR_FORMAT_MASK,
-					  vdc6_is_mono(cfg->pixel_format) ? GR_FORMAT_CLUT1 : 0U) |
-			       FIELD_PREP(GR_RDSWA_MASK, vdc6_is_mono(cfg->pixel_format)
-								 ? GR_RDSWA_SWAP_ALL
-								 : GR_RDSWA_SWAP_32_16));
+			       FIELD_PREP(GR_FORMAT_MASK, format) |
+			       FIELD_PREP(GR_RDSWA_MASK, cfg->pixel_format == PIXEL_FORMAT_RGB_565
+								 ? GR_RDSWA_SWAP_32_16
+								 : GR_RDSWA_SWAP_ALL));
 	/* ADJ0 resets to YCbCr conversion; RGB input needs zero offsets and unity gain. */
 	vdc6_reg_write(dev, ADJ0_MTX_MODE, ADJ_MTX_MODE_RGB);
 	vdc6_reg_write(dev, ADJ0_MTX_YG0,
@@ -667,7 +783,11 @@ static int vdc6_init(const struct device *dev)
 	vdc6_reg_write(dev, GR_UPDATE, GR_UPDATE_NOW | GR_LATCH);
 	vdc6_reg_write(dev, TCON_UPDATE, TCON_VEN);
 	vdc6_reg_write(dev, OUT_UPDATE, OUTCNT_VEN);
-	return vdc6_reg_wait_clear(dev, GR_UPDATE, GR_UPDATE_NOW | GR_LATCH);
+	ret = vdc6_reg_wait_clear(dev, GR_UPDATE, GR_UPDATE_NOW | GR_LATCH);
+	if (ret == 0 && cfg->pixel_format == PIXEL_FORMAT_I_4) {
+		ret = vdc6_init_palette(dev);
+	}
+	return ret;
 }
 
 static DEVICE_API(display, vdc6_api) = {
@@ -681,17 +801,22 @@ static DEVICE_API(display, vdc6_api) = {
 
 #define TIMING(n, prop) DT_PROP(DT_INST_CHILD(n, display_timings), prop)
 #define STRIDE(n)                                                                                  \
-	ROUND_UP(DT_INST_PROP(n, pixel_format) == PIXEL_FORMAT_RGB_565                             \
-			 ? DT_INST_PROP(n, width) * VDC6_BYTES_PER_PIXEL                           \
-			 : DIV_ROUND_UP(DT_INST_PROP(n, width), 8U),                               \
+	ROUND_UP(DIV_ROUND_UP(DT_INST_PROP(n, width) *                                             \
+				      DISPLAY_BITS_PER_PIXEL(DT_INST_PROP(n, pixel_format)),       \
+			      8U),                                                                 \
 		 VDC6_FB_ALIGNMENT)
 #define VDC6_DEFINE(n)                                                                             \
 	PINCTRL_DT_INST_DEFINE(n);                                                                 \
+	static const uint32_t palette##n[] =                                                       \
+		DT_PROP_OR(DT_INST_CHILD(n, color_palette), colors, {0});                          \
 	static uint8_t fb##n[2][STRIDE(n) * DT_INST_PROP(n, height)] __nocache                     \
 		__aligned(VDC6_FB_ALIGNMENT);                                                      \
 	static struct vdc6_data data##n;                                                           \
 	static const struct vdc6_config config##n = {                                              \
 		DEVICE_MMIO_ROM_INIT(DT_DRV_INST(n)),                                              \
+		DEVICE_MMIO_NAMED_ROM_INIT_BY_NAME(clut, DT_DRV_INST(n)),                          \
+		.palette = palette##n,                                                             \
+		.palette_size = DT_PROP_LEN_OR(DT_INST_CHILD(n, color_palette), colors, 0),        \
 		.clock = DEVICE_DT_GET(DT_INST_CLOCKS_CTLR(n)),                                    \
 		.clock_id = DT_INST_CLOCKS_CELL(n, clk_id),                                        \
 		.pinctrl = PINCTRL_DT_INST_DEV_CONFIG_GET(n),                                      \
