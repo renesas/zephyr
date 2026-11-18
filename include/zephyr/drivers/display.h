@@ -294,6 +294,15 @@ enum {
 	 * @endcode
 	 */
 	PIXEL_FORMAT_NV12 = BIT(16),
+
+	/**
+	 * @brief 8-bit indexed color format with one palette index per byte.
+	 *
+	 * Indices range from 0 to 255. Consecutive bytes store consecutive
+	 * pixels from left to right. Palette semantics are display-specific;
+	 * this format does not represent grayscale luminance.
+	 */
+	PIXEL_FORMAT_I_8 = BIT(17), /**< 8-bit indexed color */
 };
 
 /**
@@ -305,6 +314,8 @@ enum {
  */
 typedef uint32_t pixel_format_t;
 
+/* Keep one entry per pixel format. */
+/* clang-format off */
 /**
  * @brief Bits required per pixel for display format
  *
@@ -329,7 +340,9 @@ typedef uint32_t pixel_format_t;
 	(((fmt & PIXEL_FORMAT_I_4) >> 13) * 4U) +				\
 	(((fmt & PIXEL_FORMAT_L_4) >> 14) * 4U) +				\
 	(((fmt & PIXEL_FORMAT_YUYV) >> 15) * 16U) +				\
-	(((fmt & PIXEL_FORMAT_NV12) >> 16) * 16U))
+	(((fmt & PIXEL_FORMAT_NV12) >> 16) * 16U) +				\
+	(((fmt & PIXEL_FORMAT_I_8) >> 17) * 8U))
+/* clang-format on */
 
 /**
  * @brief Display screen information
