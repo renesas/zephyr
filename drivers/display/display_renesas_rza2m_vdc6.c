@@ -117,11 +117,13 @@ LOG_MODULE_REGISTER(display_renesas_rza2m_vdc6, CONFIG_DISPLAY_LOG_LEVEL);
 #define GR_RDSWA_SWAP_32_16  6U
 #define GR_RDSWA_SWAP_ALL    7U
 #define GR_FORMAT_MASK       GENMASK(31, 28)
+#define GR_FORMAT_CLUT8      5U
 #define GR_FORMAT_CLUT4      6U
 #define GR_FORMAT_CLUT1      7U
 #define GR_CLT_SEL           BIT(16)
 #define GR_CLT_SEL_ST        BIT(0)
-#define VDC6_PALETTE_SIZE    16U
+#define VDC6_CLUT4_ENTRIES   16U
+#define VDC6_CLUT8_ENTRIES   256U
 #define VDC6_PALETTE_ALPHA   GENMASK(31, 24)
 #define GR_CLUT1_BLACK       0xff000000U
 #define GR_CLUT1_WHITE       UINT32_MAX
@@ -195,7 +197,6 @@ LOG_MODULE_REGISTER(display_renesas_rza2m_vdc6, CONFIG_DISPLAY_LOG_LEVEL);
 #define VDC6_VTOTAL_MAX         1024U
 #define VDC6_STRIDE_MAX         32767U
 #define VDC6_FB_ALIGNMENT       32U
-#define VDC6_BYTES_PER_PIXEL    2U
 #define UPDATE_TIMEOUT_MS       100U
 #define UPDATE_POLL_INTERVAL_US 100U
 
@@ -256,6 +257,11 @@ static int vdc6_clock_divider(uint32_t source, uint32_t pixel)
 static bool vdc6_is_mono(pixel_format_t format)
 {
 	return format == PIXEL_FORMAT_MONO01 || format == PIXEL_FORMAT_MONO10;
+}
+
+static bool vdc6_is_indexed(pixel_format_t format)
+{
+	return format == PIXEL_FORMAT_I_4 || format == PIXEL_FORMAT_I_8;
 }
 
 static size_t vdc6_row_bytes(uint32_t pixels, pixel_format_t format)
@@ -400,8 +406,9 @@ static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t
 		} else if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
 			vdc6_copy_nibbles(dst, x, src, 0U, desc->width);
 		} else {
-			memcpy(dst + x * VDC6_BYTES_PER_PIXEL, src,
-			       desc->width * VDC6_BYTES_PER_PIXEL);
+			size_t pixel_size = DISPLAY_BITS_PER_PIXEL(cfg->pixel_format) / 8U;
+
+			memcpy(dst + x * pixel_size, src, desc->width * pixel_size);
 		}
 	}
 	if (!desc->frame_incomplete) {
@@ -447,8 +454,9 @@ static int vdc6_read(const struct device *dev, const uint16_t x, const uint16_t 
 		} else if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
 			vdc6_copy_nibbles(dst, 0U, src, x, desc->width);
 		} else {
-			memcpy(dst, src + x * VDC6_BYTES_PER_PIXEL,
-			       desc->width * VDC6_BYTES_PER_PIXEL);
+			size_t pixel_size = DISPLAY_BITS_PER_PIXEL(cfg->pixel_format) / 8U;
+
+			memcpy(dst, src + x * pixel_size, desc->width * pixel_size);
 		}
 	}
 	k_mutex_unlock(&data->lock);
@@ -469,7 +477,7 @@ static void vdc6_get_capabilities(const struct device *dev, struct display_capab
 	}
 	caps->current_orientation = DISPLAY_ORIENTATION_NORMAL;
 #if defined(CONFIG_DISPLAY_COLOR_PALETTE)
-	if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
+	if (vdc6_is_indexed(cfg->pixel_format)) {
 		memcpy(caps->color_palette, cfg->palette,
 		       cfg->palette_size * sizeof(cfg->palette[0]));
 	}
@@ -574,7 +582,7 @@ static int vdc6_init(const struct device *dev)
 	uint64_t vt = vs + cfg->height + cfg->vfront;
 	int ret;
 
-	if (cfg->pixel_format != PIXEL_FORMAT_RGB_565 && cfg->pixel_format != PIXEL_FORMAT_I_4 &&
+	if (cfg->pixel_format != PIXEL_FORMAT_RGB_565 && !vdc6_is_indexed(cfg->pixel_format) &&
 	    !vdc6_is_mono(cfg->pixel_format)) {
 		LOG_ERR("Unsupported pixel format: %u", cfg->pixel_format);
 		return -EINVAL;
@@ -604,17 +612,20 @@ static int vdc6_init(const struct device *dev)
 		LOG_ERR("Frame period exceeds update timeout budget: pclk=%u", cfg->pixel_clock);
 		return -EINVAL;
 	}
-	if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
+	if (vdc6_is_indexed(cfg->pixel_format)) {
+		size_t entries = cfg->pixel_format == PIXEL_FORMAT_I_8 ? VDC6_CLUT8_ENTRIES
+								       : VDC6_CLUT4_ENTRIES;
+
 		if (!IS_ENABLED(CONFIG_DISPLAY_COLOR_PALETTE) || cfg->palette == NULL ||
-		    cfg->palette_size != VDC6_PALETTE_SIZE) {
-			LOG_ERR("Invalid palette: support required, entries=%zu expected=%u",
-				cfg->palette_size, VDC6_PALETTE_SIZE);
+		    cfg->palette_size != entries) {
+			LOG_ERR("Invalid palette: support required, entries=%zu expected=%zu",
+				cfg->palette_size, entries);
 			return -EINVAL;
 		}
 #if defined(CONFIG_DISPLAY_COLOR_PALETTE)
-		if (CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE < VDC6_PALETTE_SIZE) {
-			LOG_ERR("Palette capacity too small: %d < %u",
-				CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE, VDC6_PALETTE_SIZE);
+		if (entries > CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE) {
+			LOG_ERR("Palette capacity too small: %d < %zu",
+				CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE, entries);
 			return -EINVAL;
 		}
 #endif
@@ -696,7 +707,11 @@ static int vdc6_init(const struct device *dev)
 	vdc6_reg_write(dev, GR_FLM4, 0U);
 	vdc6_reg_write(dev, GR_FLM5,
 		       FIELD_PREP(GR_FLM_LNUM_MASK, cfg->height - 1U) | GR_FLM_LOOP_MASK);
-	uint32_t format = cfg->pixel_format == PIXEL_FORMAT_I_4 ? GR_FORMAT_CLUT4 : 0U;
+	uint32_t format = 0U;
+
+	if (vdc6_is_indexed(cfg->pixel_format)) {
+		format = cfg->pixel_format == PIXEL_FORMAT_I_8 ? GR_FORMAT_CLUT8 : GR_FORMAT_CLUT4;
+	}
 
 	/* UM Figures 38.4/38.5: reverse byte order for packed indexed scanout. */
 	if (vdc6_is_mono(cfg->pixel_format)) {
@@ -707,7 +722,7 @@ static int vdc6_init(const struct device *dev)
 		vdc6_reg_write(dev, GR_AB10, one_is_white ? GR_CLUT1_BLACK : GR_CLUT1_WHITE);
 		vdc6_reg_write(dev, GR_AB11, one_is_white ? GR_CLUT1_WHITE : GR_CLUT1_BLACK);
 	}
-	if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
+	if (vdc6_is_indexed(cfg->pixel_format)) {
 		vdc6_reg_write(dev, GR_CLUT, 0U);
 	}
 	vdc6_reg_write(dev, GR_FLM6,
@@ -784,7 +799,7 @@ static int vdc6_init(const struct device *dev)
 	vdc6_reg_write(dev, TCON_UPDATE, TCON_VEN);
 	vdc6_reg_write(dev, OUT_UPDATE, OUTCNT_VEN);
 	ret = vdc6_reg_wait_clear(dev, GR_UPDATE, GR_UPDATE_NOW | GR_LATCH);
-	if (ret == 0 && cfg->pixel_format == PIXEL_FORMAT_I_4) {
+	if (ret == 0 && vdc6_is_indexed(cfg->pixel_format)) {
 		ret = vdc6_init_palette(dev);
 	}
 	return ret;
