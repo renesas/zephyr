@@ -3,7 +3,8 @@
 
 description: |
   Renesas RZ/A2M VDC6 parallel RGB display controller. The input format is
-  little-endian RGB565 and the output bus is RGB888. TCON0, TCON3 and TCON4
+  little-endian RGB565 or horizontal MSB-first CLUT1 monochrome. The output bus
+  is RGB888. TCON0, TCON3 and TCON4
   carry VS, HS and DE respectively when selected by pinctrl. Panel timing
   is supplied by a display-timings child with compatible zephyr,panel-timing.
   Pixel clock is derived from P1 using an exact supported integer divisor.
@@ -30,6 +31,18 @@ properties:
     required: true
     enum: [parallel-rgb]
     description: Physical output interface.
+
+  pixel-format:
+    type: int
+    default: 16
+    enum: [2, 4, 16]
+    description: |
+      Framebuffer format using PANEL_PIXEL_FORMAT_* values from
+      zephyr/dt-bindings/display/panel.h. RGB_565 (16) is the default to
+      preserve existing framebuffer allocations. MONO01 (2) and MONO10 (4)
+      use CLUT1 with opaque black and white, horizontal MSB-first pixels
+      and byte-aligned rows. The selected format is fixed for the device;
+      runtime format conversion is not supported.
 
   backlight-gpios:
     type: phandle-array
