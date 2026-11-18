@@ -389,4 +389,46 @@ ZTEST(display_read_write, test_indexed_unaligned_nibbles)
 	}
 }
 
+ZTEST(display_read_write, test_indexed_byte_rows)
+{
+	if (cfg.current_pixel_format != PIXEL_FORMAT_I_8 ||
+	    (cfg.screen_info & SCREEN_INFO_X_ALIGNMENT_WIDTH) != 0U || display_width < 24U ||
+	    display_height < 4U) {
+		ztest_test_skip();
+		return;
+	}
+	const uint8_t input[22] = {0U, 15U, 16U,  127U, 128U, 254U, 255U, 42U, 99U, 0U,  0U,
+				   0U, 0U,  255U, 254U, 128U, 127U, 16U,  15U, 0U,  99U, 42U};
+	uint8_t output[26];
+	uint8_t neighbors[48];
+	const struct display_buffer_descriptor desc = {
+		.width = 9U,
+		.height = 2U,
+		.pitch = 13U,
+		.buf_size = sizeof(input),
+	};
+	const struct display_buffer_descriptor surrounding = {
+		.width = 24U,
+		.height = 2U,
+		.pitch = 24U,
+		.buf_size = sizeof(neighbors),
+	};
+
+	memset(output, 0x6dU, sizeof(output));
+	zassert_ok(display_write(dev, 5U, 1U, &desc, input));
+	zassert_ok(display_read(dev, 5U, 1U, &desc, output));
+	zassert_ok(display_read(dev, 0U, 1U, &surrounding, neighbors));
+	for (size_t row = 0U; row < 2U; row++) {
+		zassert_mem_equal(output + row * 13U, input + row * 13U, 9U);
+		for (size_t x = 9U; x < 13U; x++) {
+			zassert_equal(output[row * 13U + x], 0x6dU);
+		}
+		for (size_t x = 0U; x < 24U; x++) {
+			uint8_t expected = x >= 5U && x < 14U ? input[row * 13U + x - 5U] : 0U;
+
+			zassert_equal(neighbors[row * 24U + x], expected);
+		}
+	}
+}
+
 ZTEST_SUITE(display_read_write, NULL, NULL, display_before, NULL, NULL);

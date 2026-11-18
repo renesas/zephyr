@@ -97,7 +97,7 @@ Build the common display read/write tests:
    :goals: build
 
 After loading and resetting the board, check the console for four passing tests,
-two skipped format-specific tests and ``PROJECT EXECUTION SUCCESSFUL``.
+three skipped format-specific tests and ``PROJECT EXECUTION SUCCESSFUL``.
 Readback checks the active SRAM framebuffer;
 it does not verify panel colors or electrical timing.
 
@@ -127,7 +127,7 @@ Build the common display sample with the extra CLUT1 overlay:
 Use the same extra-overlay argument with
 ``tests/drivers/display/display_read_write`` to build the CLUT1 read/write tests.
 The normal board overlay still supplies panel timing and wiring. Expect five
-passing tests, one skipped indexed-only test and
+passing tests, two skipped indexed-only tests and
 ``PROJECT EXECUTION SUCCESSFUL`` on the board, then inspect the
 sample on the panel for correct black/white polarity, left-to-right bit order and
 partial updates. Readback alone does not verify physical scanout.
@@ -170,7 +170,7 @@ Build the shared read/write tests with CLUT4:
      -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut4.overlay \
      -DCONFIG_DISPLAY_COLOR_PALETTE=y -DCONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE=16
 
-Expect five passing tests, one skipped monochrome-only test and
+Expect five passing tests, two skipped format-specific tests and
 ``PROJECT EXECUTION SUCCESSFUL``. Readback verifies packed indices and neighboring
 pixels; it does not verify palette lookup or physical scanout.
 
@@ -202,6 +202,19 @@ The overlay defines 256 distinct opaque RGB332 colors. Expect 256 static vertica
 bands and console messages reporting pixel format 131072 and 256 active entries.
 Compare colors and byte order on the panel. The default sample configuration
 continues to use CLUT4; no CLUT8 support is provided by the common display sample.
+
+Build the shared CLUT8 read/write tests:
+
+.. code-block:: console
+
+   west build -p always -b rza2m_evk tests/drivers/display/display_read_write \
+     -d build-rza2m-clut8-rw -- \
+     -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut8.overlay \
+     -DCONFIG_DISPLAY_COLOR_PALETTE=y -DCONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE=256
+
+Expect five passing tests, two skipped format-specific tests and
+``PROJECT EXECUTION SUCCESSFUL``. The indexed-byte test checks indices through 255,
+odd coordinates and pitch, neighboring pixels and destination padding.
 
 At 800 x 480, the scanout stride is 800 bytes and two non-cacheable framebuffers
 occupy 750 KiB. The palette sample adds a 375 KiB index buffer. The capabilities
