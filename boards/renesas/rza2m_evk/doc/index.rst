@@ -135,7 +135,37 @@ Buffers use horizontal, most-significant-bit-first pixels, with each caller row
 rounded up to a whole byte from the descriptor pitch. Partial writes preserve
 neighboring bits. At 800 x 480, the two scanout buffers occupy 120 KiB in total,
 using 128-byte rows aligned to 32 bytes. The two opaque colors use GR0_AB10 and
-GR0_AB11; CLUT table RAM, arbitrary palettes and CLUT4/CLUT8 are not supported.
+GR0_AB11; this format does not use CLUT table RAM.
+
+CLUT4 indexed output
+^^^^^^^^^^^^^^^^^^^^
+
+GR0 supports ``PANEL_PIXEL_FORMAT_I_4`` with a fixed 16-entry opaque palette.
+Each byte stores two palette indices, with the left pixel in the high nibble.
+Define the palette using a ``color-palette`` child with compatible
+``zephyr,panel-color-palette`` and exactly 16 ARGB8888 colors, all with alpha 255.
+Enable ``CONFIG_DISPLAY_COLOR_PALETTE`` and set
+``CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE`` to at least 16. The driver exposes these
+colors through display capabilities. Format and palette are fixed at build time.
+
+Build the existing color palette sample; its board overlay reuses the RGB panel setup:
+
+.. code-block:: console
+
+   west build -p always -b rza2m_evk samples/subsys/display/color_palette \
+     -d build-rza2m-clut4
+
+The panel should show 16 vertical bands, from the configured black entry through
+red, green, blue and the remaining palette colors to white. Check color order
+and left-to-right pixel order on the physical panel. The common
+``samples/drivers/display`` application does not generate I_4 pixels.
+
+At 800 x 480, each scanout row is 416 bytes after 32-byte alignment. Two non-cacheable
+buffers occupy 390 KiB. The palette sample adds a 187.5 KiB index buffer. These figures
+exclude stacks, heaps and other data; inspect the linker memory report for the total.
+Palette initialization writes the inactive hardware bank, performs the required CLUT
+RAM dummy read and waits for register latch and actual bank status before allowing
+unblanking. Runtime palette updates, CLUT8 and indexed LVGL/2DG are not supported.
 
 See the `RSK TFT application board application note`_ for the panel board details.
 

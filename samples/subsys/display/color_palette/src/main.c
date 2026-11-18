@@ -1,15 +1,19 @@
 /*
  * Copyright (c) 2026 Fabian Blatz <fabianblatz@gmail.com>
+ * SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
  *
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include <errno.h>
 #include <string.h>
 
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/display.h>
 #include <zephyr/dt-bindings/display/panel.h>
+
+#include <zephyr/sys/util.h>
 
 #include <zephyr/logging/log.h>
 LOG_MODULE_REGISTER(app);
@@ -20,7 +24,8 @@ static const struct device *display = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
 #define DISPLAY_HEIGHT DT_PROP(DT_CHOSEN(zephyr_display), height)
 
 #define DISPLAY_BUFFER_SIZE                                                                        \
-	((DISPLAY_WIDTH * DISPLAY_HEIGHT * DISPLAY_BITS_PER_PIXEL(PIXEL_FORMAT_I_4)) / 8)
+	(DISPLAY_HEIGHT *                                                                          \
+	 DIV_ROUND_UP(DISPLAY_WIDTH * DISPLAY_BITS_PER_PIXEL(PIXEL_FORMAT_I_4), 8U))
 
 static uint8_t display_buffer[DISPLAY_BUFFER_SIZE];
 
@@ -29,15 +34,15 @@ static void fill_band_i4(uint8_t *buf, uint16_t x_start, uint16_t band_width, ui
 {
 	uint16_t x_end = x_start + band_width;
 
-	for (uint16_t y = 0; y < height; y++) {
+	for (uint16_t y = 0U; y < height; y++) {
 		for (uint16_t x = x_start; x < x_end; x++) {
-			uint32_t byte_idx = (y * pitch + x) / 2;
-			bool is_high_nibble = ((x % 2) == 0);
+			size_t byte_idx = (size_t)y * DIV_ROUND_UP(pitch, 2U) + x / 2U;
+			bool is_high_nibble = ((x % 2U) == 0U);
 
 			if (is_high_nibble) {
-				buf[byte_idx] = (buf[byte_idx] & 0x0F) | (color_idx << 4);
+				buf[byte_idx] = (buf[byte_idx] & 0x0fU) | (color_idx << 4U);
 			} else {
-				buf[byte_idx] = (buf[byte_idx] & 0xF0) | (color_idx & 0x0F);
+				buf[byte_idx] = (buf[byte_idx] & 0xf0U) | (color_idx & 0x0fU);
 			}
 		}
 	}
@@ -48,50 +53,42 @@ static int draw_color_bands(const struct display_capabilities *caps, uint8_t *bu
 {
 	struct display_buffer_descriptor desc;
 	uint16_t band_width;
-	uint16_t color_pos = 0;
-	int ret;
+	uint16_t color_pos = 0U;
 
-	band_width = caps->x_resolution / num_colors;
-
-	if (band_width == 0) {
-		LOG_WRN("Display too narrow for %u colors, using 1 pixel bands", num_colors);
-		band_width = 1;
+	if (caps->current_pixel_format != PIXEL_FORMAT_I_4) {
+		return -ENOTSUP;
 	}
+	uint16_t palette_size = 16U;
+	size_t row_size = DIV_ROUND_UP((size_t)caps->x_resolution *
+					       DISPLAY_BITS_PER_PIXEL(caps->current_pixel_format),
+				       8U);
 
+	if (num_colors == 0U || num_colors > caps->x_resolution || num_colors > palette_size ||
+	    row_size * caps->y_resolution > buf_size) {
+		return -EINVAL;
+	}
+	band_width = caps->x_resolution / num_colors;
 	memset(buf, 0, buf_size);
 
-	if (caps->current_pixel_format == PIXEL_FORMAT_I_4) {
+	for (uint16_t palette_idx = 0U;
+	     palette_idx < MIN(palette_size, CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE) &&
+	     color_pos < num_colors;
+	     palette_idx++) {
+		uint32_t palette_entry;
 
-		for (uint16_t palette_idx = 0; palette_idx < CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE;
-		     palette_idx++) {
-
-			uint32_t palette_entry;
-
-			memcpy(&palette_entry, &caps->color_palette[palette_idx],
-			       sizeof(palette_entry));
-
-			/* Skip unset palette entries */
-			if (palette_entry == PANEL_COLOR_PALETTE_NULL) {
-				continue;
-			}
-
-			uint16_t x_start = color_pos * band_width;
-			uint16_t actual_width = band_width;
-
-			/* Last visible band extends to display edge */
-			if (color_pos == num_colors - 1) {
-				actual_width = caps->x_resolution - x_start;
-			}
-
-			fill_band_i4(buf, x_start, actual_width, caps->y_resolution,
-				     caps->x_resolution, palette_idx);
-
-			color_pos++;
+		memcpy(&palette_entry, &caps->color_palette[palette_idx], sizeof(palette_entry));
+		if (palette_entry == PANEL_COLOR_PALETTE_NULL) {
+			continue;
 		}
+		uint16_t x_start = color_pos * band_width;
+		uint16_t actual_width = band_width;
 
-	} else {
-		LOG_ERR("Unsupported pixel format: %u", caps->current_pixel_format);
-		return -ENOTSUP;
+		if (color_pos == num_colors - 1U) {
+			actual_width = caps->x_resolution - x_start;
+		}
+		fill_band_i4(buf, x_start, actual_width, caps->y_resolution, caps->x_resolution,
+			     palette_idx);
+		color_pos++;
 	}
 
 	desc.buf_size = buf_size;
@@ -100,13 +97,7 @@ static int draw_color_bands(const struct display_capabilities *caps, uint8_t *bu
 	desc.pitch = caps->x_resolution;
 	desc.frame_incomplete = false;
 
-	ret = display_write(display, 0, 0, &desc, buf);
-	if (ret < 0) {
-		LOG_ERR("Failed to write to display: %d", ret);
-		return ret;
-	}
-
-	return 0;
+	return display_write(display, 0U, 0U, &desc, buf);
 }
 
 int main(void)
@@ -119,14 +110,10 @@ int main(void)
 		return 0;
 	}
 
-	/*
-	 * This sample writes packed I_4 palette indices directly. Palette-backed drivers may
-	 * advertise an RGB input format by default (e.g. when the color dithering helper is
-	 * enabled), so explicitly request the native I_4 format before querying capabilities.
-	 */
+	/* Dithering drivers may default to RGB input; request the native indexed format. */
 	ret = display_set_pixel_format(display, PIXEL_FORMAT_I_4);
 	if (ret < 0) {
-		LOG_ERR("Failed to select I_4 pixel format: %d", ret);
+		LOG_ERR("Failed to select indexed pixel format: %d", ret);
 		return 0;
 	}
 
@@ -137,7 +124,9 @@ int main(void)
 
 	uint16_t num_colors = 0;
 
-	for (uint16_t i = 0; i < CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE; i++) {
+	uint16_t palette_size = 16U;
+
+	for (uint16_t i = 0U; i < MIN(palette_size, CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE); i++) {
 
 		uint32_t palette_entry;
 
