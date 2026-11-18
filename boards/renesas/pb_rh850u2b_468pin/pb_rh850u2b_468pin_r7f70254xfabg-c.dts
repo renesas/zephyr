@@ -175,8 +175,8 @@
 		compatible = "ethernet-phy";
 		reg = <0x1f>;
 		reset-gpios = <&ioport10 8 GPIO_ACTIVE_LOW>;
-		reset-assert-duration-us = <1000>;
-		reset-deassertion-timeout-ms = <10>;
+		reset-assert-us = <1000>;
+		reset-deassert-us = <10>;
 		default-speeds = "10BASE Full-Duplex", "100BASE Full-Duplex";
 		status = "disabled";
 	};
