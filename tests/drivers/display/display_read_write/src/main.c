@@ -281,4 +281,56 @@ ZTEST(display_read_write, test_read_does_not_clear_existing_buffer)
 	verify_background_color(0, height, display_width - width, display_height - height, 0);
 }
 
+ZTEST(display_read_write, test_horizontal_mono_unaligned_rows)
+{
+	if ((cfg.current_pixel_format != PIXEL_FORMAT_MONO01 &&
+	     cfg.current_pixel_format != PIXEL_FORMAT_MONO10) ||
+	    is_vtiled || (cfg.screen_info & SCREEN_INFO_X_ALIGNMENT_WIDTH) != 0U ||
+	    display_width < 24U || display_height < 4U) {
+		ztest_test_skip();
+		return;
+	}
+	const uint8_t input[6] = {0xa5U, 0xf8U, 0x5aU, 0x10U, 0xc3U, 0x88U};
+	uint8_t output[6];
+	uint8_t neighbors[9];
+	const struct display_buffer_descriptor desc = {
+		.width = 13U,
+		.height = 3U,
+		.pitch = 13U,
+		.buf_size = sizeof(input),
+	};
+	const struct display_buffer_descriptor surrounding = {
+		.width = 24U,
+		.height = 3U,
+		.pitch = 24U,
+		.buf_size = sizeof(neighbors),
+	};
+	bool msb_first = (cfg.screen_info & SCREEN_INFO_MONO_MSB_FIRST) != 0U;
+
+	memset(output, 0x6dU, sizeof(output));
+	zassert_ok(display_write(dev, 3U, 1U, &desc, input));
+	zassert_ok(display_read(dev, 3U, 1U, &desc, output));
+	zassert_ok(display_read(dev, 0U, 1U, &surrounding, neighbors));
+	for (uint32_t row = 0U; row < 3U; row++) {
+		for (uint32_t bit = 0U; bit < 24U; bit++) {
+			uint8_t mask = BIT(msb_first ? 7U - bit % 8U : bit % 8U);
+			bool actual = (neighbors[row * 3U + bit / 8U] & mask) != 0U;
+			bool expected = false;
+
+			if (bit >= 3U && bit < 16U) {
+				uint32_t source_bit = bit - 3U;
+				uint8_t source_mask =
+					BIT(msb_first ? 7U - source_bit % 8U : source_bit % 8U);
+
+				expected = (input[row * 2U + source_bit / 8U] & source_mask) != 0U;
+			}
+			zassert_equal(actual, expected, "row %u bit %u", row, bit);
+			if (bit < 13U) {
+				zassert_equal(output[row * 2U + bit / 8U] & mask,
+					      input[row * 2U + bit / 8U] & mask);
+			}
+		}
+	}
+}
+
 ZTEST_SUITE(display_read_write, NULL, NULL, display_before, NULL, NULL);

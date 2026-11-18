@@ -162,3 +162,11 @@ tests:
     integration_platforms:
       - rza2m_evk
     filter: dt_compat_enabled("renesas,rza2m-vdc6")
+  drivers.display.read_write.renesas_rza2m_vdc6.clut1:
+    platform_allow:
+      - rza2m_evk
+    integration_platforms:
+      - rza2m_evk
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut1.overlay
+    filter: dt_compat_enabled("renesas,rza2m-vdc6")

@@ -96,8 +96,9 @@ Build the common display read/write tests:
    :board: rza2m_evk
    :goals: build
 
-After loading and resetting the board, check the console for four passing tests
-and ``PROJECT EXECUTION SUCCESSFUL``. Readback checks the active SRAM framebuffer;
+After loading and resetting the board, check the console for four passing tests,
+one skipped monochrome-only test and ``PROJECT EXECUTION SUCCESSFUL``.
+Readback checks the active SRAM framebuffer;
 it does not verify panel colors or electrical timing.
 
 The driver reserves two non-cacheable framebuffers of 750 KiB each at 800 x 480.
@@ -123,8 +124,12 @@ Build the common display sample with the extra CLUT1 overlay:
    west build -p always -b rza2m_evk samples/drivers/display -d build-rza2m-clut1 -- \
      -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut1.overlay
 
-The normal board overlay still supplies panel timing and wiring. Inspect the
-sample on the panel for correct black/white polarity and repeated updates.
+Use the same extra-overlay argument with
+``tests/drivers/display/display_read_write`` to build the CLUT1 read/write tests.
+The normal board overlay still supplies panel timing and wiring. Expect five
+passing tests and ``PROJECT EXECUTION SUCCESSFUL`` on the board, then inspect the
+sample on the panel for correct black/white polarity, left-to-right bit order and
+partial updates. Readback alone does not verify physical scanout.
 
 Buffers use horizontal, most-significant-bit-first pixels, with each caller row
 rounded up to a whole byte from the descriptor pitch. Partial writes preserve
