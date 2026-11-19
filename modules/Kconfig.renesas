@@ -718,6 +718,11 @@ config USE_RH850_FSP_TAUD
 	help
 	  Enable RH850 FSP TAUD driver
 
+config USE_RH850_FSP_VMON
+	bool
+	help
+	  Enable RH850 FSP VMON driver
+
 config USE_RH850_FSP_WDT
 	bool
 	help
