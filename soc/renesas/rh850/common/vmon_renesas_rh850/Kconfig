@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# Renesas RH850 Voltage Monitor (VMON) config options (included by
+# soc/renesas/rh850/common/Kconfig, inside if SOC_FAMILY_RENESAS_RH850)
+
+menuconfig RENESAS_RH850_VMON
+	bool "Renesas RH850 Voltage Monitor (VMON) driver"
+	default y
+	depends on DT_HAS_RENESAS_RH850_VMON_ENABLED
+	select USE_RH850_FSP_VMON
+	help
+	  Enable the Renesas RH850 Voltage Monitor (VMON) driver. The rail names
+	  come from the renesas,rh850-vmon devicetree node.
+
+if RENESAS_RH850_VMON
+
+module = RENESAS_RH850_VMON
+module-str = vmon
+source "subsys/logging/Kconfig.template.log_config"
+
+config RENESAS_RH850_VMON_MAX_FACTORS
+	int "Maximum number of VMON factors (voltage rails)"
+	default 8
+	range 1 32
+	help
+	  Maximum number of voltage monitor factors (rails) reported through
+	  struct vmon_renesas_rh850_factor. This bounds the size of the public
+	  status structure independently of the HAL. A build assertion ensures the
+	  value is large enough for the target device.
+
+config RENESAS_RH850_VMON_INIT_PRIORITY
+	int "VMON driver init priority"
+	default KERNEL_INIT_PRIORITY_DEVICE
+	help
+	  VMON driver initialization priority.
+
+endif # RENESAS_RH850_VMON
