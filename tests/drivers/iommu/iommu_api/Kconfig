@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "IOMMU API tests"
+
+source "Kconfig.zephyr"
+
+config X5H_SMMU_API_BENCH
+	bool "X5H isolated IOMMU API test profile"
+	depends on BOARD_RCAR_IRONHIDE_X5H_R8A78000_R52
+	depends on ARM_SMMU_V3 && ARM_MPU
+	depends on !DMA && !SMP
+	help
+	  Build the RT API bench for a qualified Ironhide lab boot. The
+	  hardware fixture and DT memory regions require firmware handover
+	  and Page 1 register access. This image does not submit DMA.

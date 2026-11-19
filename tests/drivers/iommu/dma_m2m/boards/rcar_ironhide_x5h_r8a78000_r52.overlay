@@ -1,0 +1,20 @@
+/*
+ * SPDX-FileCopyrightText: Copyright 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	zephyr,user {
+		/* RT-DMAC0 channel 1 enters SMMU-RT through TBU14. */
+		dmas = <&rt_dmac0 1 0>;
+		iommus = <&smmu_rt 0xe0001>;
+	};
+};
+
+&smmu_rt {
+	zephyr,deferred-init;
+};
+
+&rt_dmac0 {
+	status = "disabled";
+};

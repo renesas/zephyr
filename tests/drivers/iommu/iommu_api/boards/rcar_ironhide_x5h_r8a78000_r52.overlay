@@ -1,0 +1,14 @@
+/*
+ * SPDX-FileCopyrightText: Copyright 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	zephyr,user {
+		iommus = <&smmu_rt 0xe0001>;
+	};
+};
+
+&smmu_rt {
+	zephyr,deferred-init;
+};

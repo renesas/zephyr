@@ -1,0 +1,42 @@
+/*
+ * SPDX-FileCopyrightText: Copyright 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <mem.h>
+#include <zephyr/dt-bindings/memory-attr/memory-attr-arm.h>
+
+/ {
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* Reserve the last 2 MiB of VRAM1 for the SMMU arena. */
+		smmu_lab_arena: memory@11400000 {
+			compatible = "zephyr,memory-region";
+			reg = <0x11400000 DT_SIZE_M(2)>;
+			zephyr,memory-region = "SMMU_LAB_ARENA";
+			zephyr,memory-attr = <DT_MEM_ARM_MPU_RAM_NOCACHE>;
+		};
+
+		/* Reserve the DMA pool in DDR in the lab boot layout. */
+		smmu_lab_data: memory@41200000 {
+			compatible = "zephyr,memory-region";
+			reg = <0x41200000 0x4000>;
+			zephyr,memory-region = "SMMU_LAB_DATA";
+			zephyr,memory-attr = <(DT_MEM_ARM_MPU_RAM_NOCACHE | DT_MEM_DMA)>;
+		};
+	};
+};
+
+/* Exclude the SMMU arena from the R52 linker RAM. */
+&sram0 {
+	reg = <0x10200000 DT_SIZE_M(18)>;
+};
+
+&smmu_rt {
+	status = "okay";
+	memory-region = <&smmu_lab_arena>;
+	zephyr,dma-pools = <&smmu_lab_data>;
+};

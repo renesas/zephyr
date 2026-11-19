@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+common:
+  tags:
+    - drivers
+    - iommu
+
+tests:
+  drivers.iommu.api.wrappers:
+    platform_allow:
+      - native_sim/native/64
+    integration_platforms:
+      - native_sim/native/64
+    extra_configs:
+      - CONFIG_IOMMU=y
+    testcases:
+      - smmu_api.wrapper_validation
+      - smmu_api.generic_dispatch
+  drivers.iommu.api.x5h:
+    platform_allow:
+      - rcar_ironhide_x5h/r8a78000/r52
+    integration_platforms:
+      - rcar_ironhide_x5h/r8a78000/r52
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=../dma_m2m/boards/rcar_ironhide_x5h_r8a78000_r52_lab.overlay
+    harness: ztest
+    harness_config:
+      fixture: ironhide_x5h_smmu_rt_lab
+    extra_configs:
+      - CONFIG_X5H_SMMU_API_BENCH=y

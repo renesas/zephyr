@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Copyright 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+common:
+  tags:
+    - drivers
+    - iommu
+    - dma
+
+tests:
+  drivers.iommu.dma_m2m.x5h:
+    platform_allow:
+      - rcar_ironhide_x5h/r8a78000/r52
+    integration_platforms:
+      - rcar_ironhide_x5h/r8a78000/r52
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=boards/rcar_ironhide_x5h_r8a78000_r52_lab.overlay
+    testcases:
+      - smmu_dma_m2m.read_guard
+      - smmu_dma_m2m.ro_to_rw
+      - smmu_dma_m2m.transfer_after_detach
+      - smmu_dma_m2m.unattached_sid
+      - smmu_dma_m2m.write_after_remap
+      - smmu_dma_m2m.write_after_unmap
+      - smmu_dma_m2m.write_guard
+      - smmu_dma_m2m.write_read_only
+    harness: ztest
+    harness_config:
+      fixture: ironhide_x5h_smmu_rt_lab

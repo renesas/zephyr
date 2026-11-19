@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "X5H SMMU DMA memory-to-memory test"
+
+source "Kconfig.zephyr"
+
+config X5H_SMMU_M2M_DIRECT
+	bool "Build the Ironhide SMMU-RT direct M2M lab profile"
+	default y
+	depends on BOARD_RCAR_IRONHIDE_X5H_R8A78000_R52
+	depends on ARM_SMMU_V3 && ARM_MPU
+	depends on HAS_RENESAS_RCARSOC_DRV && CLOCK_CONTROL
+	depends on !DMA && !SMP
+	select USE_RCARSOC_DRV_DMAC
+	help
+	  Use RT-DMAC0 channel 1 via the existing Renesas HAL in direct mode.
+	  Run only on a qualified lab boot that hands over the controller
+	  and the entire Non-secure bank. No Zephyr DMA device is used.
