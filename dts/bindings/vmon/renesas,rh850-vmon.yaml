@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: Renesas RH850 Voltage Monitor (VMON)
+
+compatible: "renesas,rh850-vmon"
+
+include: [base.yaml]
+
+properties:
+  reg:
+    required: true
+
+  factor-names:
+    type: string-array
+    required: true
+    description: |
+      Human-readable name of each monitored voltage factor (rail), listed in
+      the same order as the factors reported in struct vmon_renesas_rh850_factor.
+      Index i of this list names the rail reported at factor[i]. The set of
+      factors is device specific; this property lets applications correlate a
+      factor index with its physical rail without depending on the HAL.
