@@ -269,6 +269,13 @@
 			};
 		};
 
+		vmon0: vmon@ff983000 {
+			compatible = "renesas,rh850-vmon";
+			reg = <0xff983000 0xf04>;
+			factor-names = "awovdd", "isovdd", "vcc", "e0vcc";
+			status = "disabled";
+		};
+
 		rtc0: rtc@ff997000 {
 			compatible = "renesas,rh850-rtc";
 			reg = <0xff997000 0x4b>;
