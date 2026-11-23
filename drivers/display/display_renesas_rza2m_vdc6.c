@@ -279,6 +279,21 @@ static size_t vdc6_row_bytes(uint32_t pixels, pixel_format_t format)
 	return DIV_ROUND_UP((size_t)pixels * DISPLAY_BITS_PER_PIXEL(format), 8U);
 }
 
+static void vdc6_copy_buffer(uint8_t *dst, const uint8_t *src, size_t size)
+{
+	/* Keep libc copies aligned and handle their tails in byte accesses. */
+	if (IS_ALIGNED((uintptr_t)dst, sizeof(uint32_t)) &&
+	    IS_ALIGNED((uintptr_t)src, sizeof(uint32_t))) {
+		size_t aligned_size = ROUND_DOWN(size, sizeof(uint32_t));
+
+		memcpy(dst, src, aligned_size);
+		dst += aligned_size;
+		src += aligned_size;
+		size -= aligned_size;
+	}
+	bytecpy(dst, src, size);
+}
+
 /*
  * Copy one span of 4-bit indexed pixels.
  * Each byte stores the left pixel's palette index in the high nibble.
@@ -290,7 +305,7 @@ static void vdc6_copy_nibbles(uint8_t *dst, uint16_t dst_x, const uint8_t *src, 
 	if (IS_ALIGNED(dst_x, 2U) && IS_ALIGNED(src_x, 2U)) {
 		size_t bytes = width / 2U;
 
-		memcpy(dst + dst_x / 2U, src + src_x / 2U, bytes);
+		vdc6_copy_buffer(dst + dst_x / 2U, src + src_x / 2U, bytes);
 		dst_x += bytes * 2U;
 		src_x += bytes * 2U;
 		width %= 2U;
@@ -318,7 +333,7 @@ static void vdc6_copy_bits(uint8_t *dst, uint16_t dst_x, const uint8_t *src, uin
 	if (IS_ALIGNED(dst_x, 8U) && IS_ALIGNED(src_x, 8U)) {
 		size_t bytes = width / 8U;
 
-		memcpy(dst + dst_x / 8U, src + src_x / 8U, bytes);
+		vdc6_copy_buffer(dst + dst_x / 8U, src + src_x / 8U, bytes);
 		dst_x += bytes * 8U;
 		src_x += bytes * 8U;
 		width %= 8U;
@@ -423,7 +438,7 @@ static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t
 		} else {
 			size_t pixel_size = DISPLAY_BITS_PER_PIXEL(cfg->pixel_format) / 8U;
 
-			memcpy(dst + x * pixel_size, src, desc->width * pixel_size);
+			vdc6_copy_buffer(dst + x * pixel_size, src, desc->width * pixel_size);
 		}
 	}
 	if (!desc->frame_incomplete) {
@@ -471,7 +486,7 @@ static int vdc6_read(const struct device *dev, const uint16_t x, const uint16_t 
 		} else {
 			size_t pixel_size = DISPLAY_BITS_PER_PIXEL(cfg->pixel_format) / 8U;
 
-			memcpy(dst, src + x * pixel_size, desc->width * pixel_size);
+			vdc6_copy_buffer(dst, src + x * pixel_size, desc->width * pixel_size);
 		}
 	}
 	k_mutex_unlock(&data->lock);
