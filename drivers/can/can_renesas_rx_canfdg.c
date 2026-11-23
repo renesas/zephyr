@@ -64,18 +64,18 @@ LOG_MODULE_REGISTER(can_renesas_rx_canfdg, CONFIG_CAN_LOG_LEVEL);
  * Common FIFO configuration: refer to '45.2.27 Common FIFO n Configuration Register (CFCRn)' -
  * RX74M MCU group HWM
  */
-#define CANFDG_CFG_COMMONFIFO                                                                       \
-	{CANFDG_CFG_COMMONFIFO0, CANFDG_CFG_COMMONFIFO1, CANFDG_CFG_COMMONFIFO2,                      \
+#define CANFDG_CFG_COMMONFIFO                                                                      \
+	{CANFDG_CFG_COMMONFIFO0, CANFDG_CFG_COMMONFIFO1, CANFDG_CFG_COMMONFIFO2,                   \
 	 CANFDG_CFG_COMMONFIFO3, CANFDG_CFG_COMMONFIFO4, CANFDG_CFG_COMMONFIFO5}
 
-#define CANFDG_CFG_RX_FIFO0                                                                         \
-	((1U << R_CANFDG_RFCR_RFE_Pos) |  /* RX FIFO Enable */                                      \
-	 (1U << R_CANFDG_RFCR_RFIE_Pos) | /* RX FIFO Interrupt Enable */                            \
-	 (7U << R_CANFDG_RFCR_PLS_Pos) |  /* RX FIFO Payload Data Size: 64 */                       \
-	 (3U << R_CANFDG_RFCR_FDS_Pos) |  /* RX FIFO Depth: 16 messages */                          \
-	 (1U << R_CANFDG_RFCR_RFIM_Pos))  /* Interrupt generated at the end of                      \
-					  *  every received message storage                        \
-					  */
+#define CANFDG_CFG_RX_FIFO0                                                                        \
+	((1U << R_CANFDG_RFCR_RFE_Pos) |  /* RX FIFO Enable */                                     \
+	 (1U << R_CANFDG_RFCR_RFIE_Pos) | /* RX FIFO Interrupt Enable */                           \
+	 (7U << R_CANFDG_RFCR_PLS_Pos) |  /* RX FIFO Payload Data Size: 64 */                      \
+	 (3U << R_CANFDG_RFCR_FDS_Pos) |  /* RX FIFO Depth: 16 messages */                         \
+	 (1U << R_CANFDG_RFCR_RFIM_Pos))  /* Interrupt generated at the end of                     \
+					   *  every received message storage                       \
+					   */
 
 #define CANFDG_CFG_RX_FIFO1 (0U << R_CANFDG_RFCR_RFE_Pos) /* RX FIFO1 Disable */
 #define CANFDG_CFG_RX_FIFO2 (0U << R_CANFDG_RFCR_RFE_Pos) /* RX FIFO2 Disable */
@@ -89,17 +89,17 @@ LOG_MODULE_REGISTER(can_renesas_rx_canfdg, CONFIG_CAN_LOG_LEVEL);
  * RX FIFO configuration: refer to '45.2.24 Receive FIFO n Configuration Register (RFCRn)' -
  * RX74M MCU group HWM
  */
-#define CANFDG_CFG_RXFIFO                                                                           \
-	{CANFDG_CFG_RX_FIFO0, CANFDG_CFG_RX_FIFO1, CANFDG_CFG_RX_FIFO2, CANFDG_CFG_RX_FIFO3,           \
+#define CANFDG_CFG_RXFIFO                                                                          \
+	{CANFDG_CFG_RX_FIFO0, CANFDG_CFG_RX_FIFO1, CANFDG_CFG_RX_FIFO2, CANFDG_CFG_RX_FIFO3,       \
 	 CANFDG_CFG_RX_FIFO4, CANFDG_CFG_RX_FIFO5, CANFDG_CFG_RX_FIFO6, CANFDG_CFG_RX_FIFO7}
 
 /*
  * Global Configuration: refer to '45.2.10 Global Configuration Register (GCFG)' - RX74M MCU
  * group HWM
  */
-#define CANFDG_CFG_GLOBAL                                                                           \
-	((0U << R_CANFDG_GCFG_TPRI_Pos) | /* Transmission Priority: ID priority */                  \
-	 (0U << R_CANFDG_GCFG_DCE_Pos) |  /* DLC check disabled */                                  \
+#define CANFDG_CFG_GLOBAL                                                                          \
+	((0U << R_CANFDG_GCFG_TPRI_Pos) | /* Transmission Priority: ID priority */                 \
+	 (0U << R_CANFDG_GCFG_DCE_Pos) |  /* DLC check disabled */                                 \
 	 (0U << R_CANFDG_GCFG_DLLCS_Pos)) /* DLL Clock Select: CANFDCLK */
 
 /*
@@ -118,25 +118,25 @@ LOG_MODULE_REGISTER(can_renesas_rx_canfdg, CONFIG_CAN_LOG_LEVEL);
  * Channel Error IRQ configurations: refer to '45.2.2 Channel Control Register (CHCR)' - RX74M MCU
  * group HWM
  */
-#define CANFDG_CFG_ERR_IRQ                                                                          \
-	(BIT(R_CANFDG_CFDC_CHCR_EWIE_Pos) |  /* Error Warning Interrupt Enable */                   \
-	 BIT(R_CANFDG_CFDC_CHCR_EPIE_Pos) |  /* Error Passive Interrupt Enable */                   \
-	 BIT(R_CANFDG_CFDC_CHCR_BOEIE_Pos) | /* Bus-Off Entry Interrupt Enable */                   \
-	 BIT(R_CANFDG_CFDC_CHCR_BORIE_Pos) | /* Bus-Off Recovery Interrupt Enable */                \
+#define CANFDG_CFG_ERR_IRQ                                                                         \
+	(BIT(R_CANFDG_CFDC_CHCR_EWIE_Pos) |  /* Error Warning Interrupt Enable */                  \
+	 BIT(R_CANFDG_CFDC_CHCR_EPIE_Pos) |  /* Error Passive Interrupt Enable */                  \
+	 BIT(R_CANFDG_CFDC_CHCR_BOEIE_Pos) | /* Bus-Off Entry Interrupt Enable */                  \
+	 BIT(R_CANFDG_CFDC_CHCR_BORIE_Pos) | /* Bus-Off Recovery Interrupt Enable */               \
 	 BIT(R_CANFDG_CFDC_CHCR_OLIE_Pos))   /* Overload Interrupt Enable */
 
 /*
  * Global Error IRQ configurations: refer to '45.2.11 Global Control Register (GCR)' - RX74M MCU
  * group HWM
  */
-#define CANFDG_CFG_GLERR_IRQ                                                                        \
-	((3UL << R_CANFDG_GCR_MDC_Pos) |   /* Global Mode Control: Keep current value */            \
-	 (0UL << R_CANFDG_GCR_DEIE_Pos) |  /* DLC check interrupt disabled */                       \
-	 (0UL << R_CANFDG_GCR_MLIE_Pos) |  /* Message lost error interrupt disabled */              \
-	 (0UL << R_CANFDG_GCR_THLIE_Pos) | /* TX history list entry lost interrupt disabled */      \
-	 (0UL << R_CANFDG_GCR_POIE_Pos))   /* CANFD message payload overflow flag interrupt         \
-					   * disabled                                              \
-					   */
+#define CANFDG_CFG_GLERR_IRQ                                                                       \
+	((3UL << R_CANFDG_GCR_MDC_Pos) |   /* Global Mode Control: Keep current value */           \
+	 (0UL << R_CANFDG_GCR_DEIE_Pos) |  /* DLC check interrupt disabled */                      \
+	 (0UL << R_CANFDG_GCR_MLIE_Pos) |  /* Message lost error interrupt disabled */             \
+	 (0UL << R_CANFDG_GCR_THLIE_Pos) | /* TX history list entry lost interrupt disabled */     \
+	 (0UL << R_CANFDG_GCR_POIE_Pos))   /* CANFD message payload overflow flag interrupt        \
+					    * disabled                                             \
+					    */
 /* Keycode to enable/disable accessing to AFL entry */
 #define AFIGER_KEY_CODE (0xC4UL)
 
@@ -381,11 +381,11 @@ static inline void can_renesas_rx_call_rx_cb(const struct device *dev, can_callb
 		.flags = (((p_args->frame.id_mode == CAN_ID_MODE_EXTENDED) ? CAN_FRAME_IDE : 0UL) |
 			  ((p_args->frame.type == CAN_FRAME_TYPE_REMOTE) ? CAN_FRAME_RTR : 0UL) |
 			  ((p_args->frame.options & CANFDG_FRAME_OPTION_FD) != 0 ? CAN_FRAME_FDF
-										: 0UL) |
+										 : 0UL) |
 			  ((p_args->frame.options & CANFDG_FRAME_OPTION_ERROR) != 0 ? CAN_FRAME_ESI
-										   : 0UL) |
+										    : 0UL) |
 			  ((p_args->frame.options & CANFDG_FRAME_OPTION_BRS) != 0 ? CAN_FRAME_BRS
-										 : 0UL)),
+										  : 0UL)),
 	};
 
 	memcpy(frame.data, p_args->frame.data, p_args->frame.data_length_code);
@@ -426,11 +426,7 @@ static void can_renesas_rx_call_state_change_cb(const struct device *dev, enum c
 		.tx_err_cnt = can_info.error_count_transmit,
 	};
 
-	if (data->common.state_change_cb == NULL) {
-		LOG_DBG("State change callback is not set");
-		return;
-	}
-	data->common.state_change_cb(dev, state, err_cnt, data->common.state_change_cb_user_data);
+	can_fire_state_change_callbacks(dev, state, err_cnt);
 }
 
 #ifdef CONFIG_CAN_MANUAL_RECOVERY_MODE
@@ -616,26 +612,29 @@ static inline void set_afl_rule(const struct device *dev, const struct can_filte
 	*afl = (canfdg_afl_entry_t){
 		.id_u = {.id = {.id = filter->id,
 #ifndef CONFIG_CAN_ACCEPT_RTR
-		       .frame_type = CAN_FRAME_TYPE_DATA,
+				.frame_type = CAN_FRAME_TYPE_DATA,
 #endif
-		       .id_mode = ((filter->flags & CAN_FILTER_IDE) != 0) ? CAN_ID_MODE_EXTENDED
-									  : CAN_ID_MODE_STANDARD}},
-		.mask_u = {.mask = {
-				.mask_id = filter->mask,
+				.id_mode = ((filter->flags & CAN_FILTER_IDE) != 0)
+						   ? CAN_ID_MODE_EXTENDED
+						   : CAN_ID_MODE_STANDARD}},
+		.mask_u = {.mask =
+				   {
+					   .mask_id = filter->mask,
 #ifdef CONFIG_CAN_ACCEPT_RTR
-				/* Accept all types of frames */
-				.mask_frame_type = 0,
+					   /* Accept all types of frames */
+					   .mask_frame_type = 0,
 #else
-				/* Only accept frames with the configured frametype */
-				.mask_frame_type = 1,
+					   /* Only accept frames with the configured frametype */
+					   .mask_frame_type = 1,
 #endif
-				.mask_id_mode = ((filter->flags & CAN_FILTER_IDE) != 0)
-							? CAN_ID_MODE_EXTENDED
-							: CAN_ID_MODE_STANDARD,
-		}},
-		.destination_u = {.destination = {
-				.fifo_select_flags = CANFDG_RX_FIFO_0,
-		}},
+					   .mask_id_mode = ((filter->flags & CAN_FILTER_IDE) != 0)
+								   ? CAN_ID_MODE_EXTENDED
+								   : CAN_ID_MODE_STANDARD,
+				   }},
+		.destination_u = {.destination =
+					  {
+						  .fifo_select_flags = CANFDG_RX_FIFO_0,
+					  }},
 	};
 
 	if (data->common.started) {
@@ -700,14 +699,16 @@ static inline void remove_afl_rule(const struct device *dev, uint32_t afl_offset
 
 	/* Set the AFL ID to reserved ID */
 	*afl = (canfdg_afl_entry_t){
-		.id_u = {.id = {
-				.id = CAN_RENESAS_RX_RESERVED_ID,
-				.id_mode = CAN_ID_MODE_EXTENDED,
-		}},
-		.mask_u = {.mask = {
-				.mask_id = CAN_RENESAS_RX_RESERVED_ID,
-				.mask_id_mode = CAN_ID_MODE_EXTENDED,
-		}},
+		.id_u = {.id =
+				 {
+					 .id = CAN_RENESAS_RX_RESERVED_ID,
+					 .id_mode = CAN_ID_MODE_EXTENDED,
+				 }},
+		.mask_u = {.mask =
+				   {
+					   .mask_id = CAN_RENESAS_RX_RESERVED_ID,
+					   .mask_id_mode = CAN_ID_MODE_EXTENDED,
+				   }},
 	};
 
 	if (data->common.started) {
@@ -821,16 +822,14 @@ static int can_renesas_rx_get_state(const struct device *dev, enum can_state *st
 /**
  * Set a callback for CAN controller state change events
  */
-static void can_renesas_rx_set_state_change_callback(const struct device *dev,
-						     can_state_change_callback_t callback,
-						     void *user_data)
+static int can_renesas_rx_state_change_callbacks_enabled(const struct device *dev, bool enabled)
 {
 	struct can_renesas_rx_data *data = dev->data;
 	canfdg_instance_ctrl_t *p_ctrl = data->fsp_can.p_ctrl;
 	int key = irq_lock();
 
 	k_mutex_lock(&data->inst_mutex, K_FOREVER);
-	if (callback != NULL) {
+	if (enabled) {
 		/* Enable state change interrupt */
 		p_ctrl->p_reg->CFDC->CHCR |= (uint32_t)CANFDG_CFG_ERR_IRQ;
 	} else {
@@ -843,12 +842,10 @@ static void can_renesas_rx_set_state_change_callback(const struct device *dev,
 			  BIT(R_CANFDG_CFDC_CHESR_EPDF_Pos) | BIT(R_CANFDG_CFDC_CHESR_BEDF_Pos));
 	}
 
-	data->common.state_change_cb = callback;
-	data->common.state_change_cb_user_data = user_data;
-
 	k_mutex_unlock(&data->inst_mutex);
 
 	irq_unlock(key);
+	return 0;
 }
 
 /**
@@ -1112,6 +1109,7 @@ static int can_renesas_rx_init(const struct device *dev)
 		return -ENODEV;
 	}
 
+	sys_slist_init(&data->common.state_change_callbacks);
 	k_mutex_init(&data->inst_mutex);
 	k_sem_init(&data->tx_sem, 1, 1);
 	data->common.started = false;
@@ -1206,7 +1204,7 @@ static int can_renesas_rx_global_init(const struct device *dev)
 	return 0;
 }
 
-static const struct can_driver_api can_renesas_rx_driver_api = {
+static DEVICE_API(can, can_renesas_rx_driver_api) = {
 	.get_capabilities = can_renesas_rx_get_capabilities,
 	.start = can_renesas_rx_start,
 	.stop = can_renesas_rx_stop,
@@ -1219,7 +1217,7 @@ static const struct can_driver_api can_renesas_rx_driver_api = {
 	.recover = can_renesas_rx_recover,
 #endif /* CONFIG_CAN_MANUAL_RECOVERY_MODE */
 	.get_state = can_renesas_rx_get_state,
-	.set_state_change_callback = can_renesas_rx_set_state_change_callback,
+	.state_change_callbacks_enabled = can_renesas_rx_state_change_callbacks_enabled,
 	.get_core_clock = can_renesas_rx_get_core_clock,
 	.get_max_filters = can_renesas_rx_get_max_filters,
 	.timing_min = CAN_RENESAS_RX_TIMING_MIN,
@@ -1233,15 +1231,15 @@ static const struct can_driver_api can_renesas_rx_driver_api = {
 
 #define CAN_RENESAS_RX_GLOBAL_INIT(id)                                                             \
 	static struct can_renesas_rx_global_data can_renesas_rx_global_data##id = {                \
-		.fsp_canfdg_global_cfg =                                                            \
+		.fsp_canfdg_global_cfg =                                                           \
 			{                                                                          \
-				.global_interrupts = CANFDG_CFG_GLERR_IRQ,                          \
-				.global_config = CANFDG_CFG_GLOBAL,                                 \
-				.rx_fifo_config = CANFDG_CFG_RXFIFO,                                \
-				.rx_mb_config = CANFDG_CFG_RXMB,                                    \
+				.global_interrupts = CANFDG_CFG_GLERR_IRQ,                         \
+				.global_config = CANFDG_CFG_GLOBAL,                                \
+				.rx_fifo_config = CANFDG_CFG_RXFIFO,                               \
+				.rx_mb_config = CANFDG_CFG_RXMB,                                   \
 				.global_err_ipl = DT_IRQ_BY_NAME(id, glei, priority),              \
 				.rx_fifo_ipl = DT_IRQ_BY_NAME(id, rfri, priority),                 \
-				.common_fifo_config = CANFDG_CFG_COMMONFIFO,                        \
+				.common_fifo_config = CANFDG_CFG_COMMONFIFO,                       \
 			},                                                                         \
 		.rfri_num = DT_IRQ_BY_NAME(id, rfri, irq),                                         \
 		.glei_num = DT_IRQ_BY_NAME(id, glei, irq),                                         \
@@ -1273,7 +1271,7 @@ DT_FOREACH_STATUS_OKAY(renesas_rx_canfdg_global, CAN_RENESAS_RX_GLOBAL_INIT)
 
 #define CAN_RENESAS_RX_INIT(index)                                                                 \
 	PINCTRL_DT_INST_DEFINE(index);                                                             \
-	static canfdg_afl_entry_t canfdg_afl##index[DT_INST_PROP(index, rx_max_filters)] = {0};      \
+	static canfdg_afl_entry_t canfdg_afl##index[DT_INST_PROP(index, rx_max_filters)] = {0};    \
 	struct can_renesas_rx_filter                                                               \
 		can_renesas_rx_rx_filter##index[DT_INST_PROP(index, rx_max_filters)];              \
 	static const struct can_renesas_rx_cfg can_renesas_rx_cfg##index = {                       \
@@ -1295,9 +1293,9 @@ DT_FOREACH_STATUS_OKAY(renesas_rx_canfdg_global, CAN_RENESAS_RX_GLOBAL_INIT)
 		.can_intc = DEVICE_DT_GET(DT_IRQ_INTC_BY_NAME(DT_DRV_INST(index), chei)),          \
 		.fsp_can =                                                                         \
 			{                                                                          \
-				.p_ctrl = &can_renesas_rx_data##index.fsp_canfdg_ctrl,              \
+				.p_ctrl = &can_renesas_rx_data##index.fsp_canfdg_ctrl,             \
 				.p_cfg = &can_renesas_rx_data##index.fsp_can_cfg,                  \
-				.p_api = &g_canfd_on_canfdg,                                        \
+				.p_api = &g_canfd_on_canfdg,                                       \
 			},                                                                         \
 		.fsp_can_cfg =                                                                     \
 			{                                                                          \
@@ -1305,20 +1303,20 @@ DT_FOREACH_STATUS_OKAY(renesas_rx_canfdg_global, CAN_RENESAS_RX_GLOBAL_INIT)
 				.p_bit_timing = &can_renesas_rx_data##index.bit_timing,            \
 				.p_callback = can_renesas_rx_fsp_cb,                               \
 				.p_context = (void *)DEVICE_DT_INST_GET(index),                    \
-				.p_extend = &can_renesas_rx_data##index.fsp_canfdg_extend,          \
+				.p_extend = &can_renesas_rx_data##index.fsp_canfdg_extend,         \
 				.ipl = 1,                                                          \
 				.error_irq =                                                       \
 					(IRQn_Type)(DT_INST_IRQ_BY_NAME(index, chei, irq) << 8 |   \
-						    CANFDG_GROUP_IRQ),                              \
+						    CANFDG_GROUP_IRQ),                             \
 				.rx_irq = (IRQn_Type)(DT_INST_IRQ_BY_NAME(index, chri, irq) << 8 | \
-						      CANFDG_GROUP_IRQ),                            \
+						      CANFDG_GROUP_IRQ),                           \
 				.tx_irq = (IRQn_Type)(DT_INST_IRQ_BY_NAME(index, chti, irq) << 8 | \
-						      CANFDG_GROUP_IRQ),                            \
+						      CANFDG_GROUP_IRQ),                           \
 			},                                                                         \
-		.fsp_canfdg_extend =                                                                \
+		.fsp_canfdg_extend =                                                               \
 			{                                                                          \
-				.p_afl = canfdg_afl##index,                                         \
-				.txmb_txi_enable = CANFDG_CFG_TXMB_TXI_ENABLE,                      \
+				.p_afl = canfdg_afl##index,                                        \
+				.txmb_txi_enable = CANFDG_CFG_TXMB_TXI_ENABLE,                     \
 				.error_interrupts = 0U,                                            \
 				.p_data_timing = &can_renesas_rx_data##index.data_timing,          \
 			},                                                                         \
