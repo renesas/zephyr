@@ -55,6 +55,7 @@ static inline uint8_t bytes_per_pixel(pixel_format_t pixel_format)
 	case PIXEL_FORMAT_RGB_565:
 	case PIXEL_FORMAT_RGB_565X:
 	case PIXEL_FORMAT_AL_88:
+	case PIXEL_FORMAT_YUYV:
 		return 2;
 	case PIXEL_FORMAT_L_8:
 	case PIXEL_FORMAT_MONO01:
@@ -427,6 +428,49 @@ ZTEST(display_read_write, test_indexed_byte_rows)
 			uint8_t expected = x >= 5U && x < 14U ? input[row * 13U + x - 5U] : 0U;
 
 			zassert_equal(neighbors[row * 24U + x], expected);
+		}
+	}
+}
+
+ZTEST(display_read_write, test_yuyv_padded_rows)
+{
+	if (cfg.current_pixel_format != PIXEL_FORMAT_YUYV ||
+	    (cfg.screen_info & SCREEN_INFO_X_ALIGNMENT_WIDTH) != 0U || display_width < 8U ||
+	    display_height < 3U) {
+		ztest_test_skip();
+		return;
+	}
+	const uint8_t input[12] = {76U,   85U,   76U, 255U, 0xeeU, 0xeeU,
+				   0xeeU, 0xeeU, 29U, 255U, 29U,   107U};
+	uint8_t output[16];
+	uint8_t neighbors[32];
+	struct display_buffer_descriptor desc = {
+		.width = 2U,
+		.height = 2U,
+		.pitch = 4U,
+		.buf_size = sizeof(input),
+	};
+	const struct display_buffer_descriptor surrounding = {
+		.width = 8U,
+		.height = 2U,
+		.pitch = 8U,
+		.buf_size = sizeof(neighbors),
+	};
+
+	memset(output, 0x6dU, sizeof(output));
+	zassert_ok(display_write(dev, 2U, 1U, &desc, input));
+	desc.buf_size = sizeof(output);
+	zassert_ok(display_read(dev, 2U, 1U, &desc, output));
+	zassert_ok(display_read(dev, 0U, 1U, &surrounding, neighbors));
+	for (size_t row = 0U; row < 2U; row++) {
+		zassert_mem_equal(output + row * 8U, input + row * 8U, 4U);
+		for (size_t x = 4U; x < 8U; x++) {
+			zassert_equal(output[row * 8U + x], 0x6dU);
+		}
+		for (size_t x = 0U; x < 16U; x++) {
+			uint8_t expected = x >= 4U && x < 8U ? input[row * 8U + x - 4U] : 0U;
+
+			zassert_equal(neighbors[row * 16U + x], expected);
 		}
 	}
 }
