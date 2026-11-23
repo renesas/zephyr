@@ -116,10 +116,14 @@ LOG_MODULE_REGISTER(display_renesas_rza2m_vdc6, CONFIG_DISPLAY_LOG_LEVEL);
 #define GR_RDSWA_MASK        GENMASK(12, 10)
 #define GR_RDSWA_SWAP_32_16  6U
 #define GR_RDSWA_SWAP_ALL    7U
+#define GR_YCC_SWAP_MASK     GENMASK(15, 13)
+#define GR_YCC_SWAP_YUYV     1U
 #define GR_FORMAT_MASK       GENMASK(31, 28)
 #define GR_FORMAT_CLUT8      5U
 #define GR_FORMAT_CLUT4      6U
 #define GR_FORMAT_CLUT1      7U
+#define GR_FORMAT_YCBCR422   8U
+#define GR_BASE_YCBCR_BLACK  0x00008080U
 #define GR_CLT_SEL           BIT(16)
 #define GR_CLT_SEL_ST        BIT(0)
 #define VDC6_CLUT4_ENTRIES   16U
@@ -141,11 +145,17 @@ LOG_MODULE_REGISTER(display_renesas_rza2m_vdc6, CONFIG_DISPLAY_LOG_LEVEL);
 /* Matrix offsets are 128-biased; a gain of 256 represents unity (UM 37.2.15 to 37.2.20). */
 #define ADJ0_VEN               BIT(0)
 #define ADJ_MTX_MODE_RGB       0U
+#define ADJ_MTX_MODE_YCBCR     2U
 #define ADJ_MTX_OFFSET_MASK    GENMASK(23, 16)
 #define ADJ_MTX_OFFSET_ZERO    128U
 #define ADJ_MTX_GAIN_LOW_MASK  GENMASK(10, 0)
 #define ADJ_MTX_GAIN_HIGH_MASK GENMASK(26, 16)
 #define ADJ_MTX_GAIN_UNITY     256U
+/* Full-range BT.709 conversion in signed 11-bit, 1/256 units (UM 37.1.5). */
+#define ADJ_MTX_GAIN_G_CB      2000U
+#define ADJ_MTX_GAIN_G_CR      1928U
+#define ADJ_MTX_GAIN_B_CB      475U
+#define ADJ_MTX_GAIN_R_CR      403U
 
 /* TCON pulse start/width registers share an 11-bit field layout (UM 39.2.33 to 39.2.48). */
 #define TCON_VEN              BIT(0)
@@ -347,6 +357,11 @@ static int vdc6_validate_buffer(uint16_t width, uint16_t height, uint16_t x, uin
 	if ((uint32_t)x + desc->width > width || (uint32_t)y + desc->height > height) {
 		LOG_ERR("Buffer rectangle outside display: x=%u y=%u width=%u height=%u", x, y,
 			desc->width, desc->height);
+		return -EINVAL;
+	}
+	/* YUYV shares chroma in pixel pairs, requiring even x, width and pitch. */
+	if (format == PIXEL_FORMAT_YUYV && ((x | desc->width | desc->pitch) & 1U) != 0U) {
+		LOG_ERR("YUYV requires even x, width and pitch");
 		return -EINVAL;
 	}
 	/*
@@ -581,10 +596,15 @@ static int vdc6_init(const struct device *dev)
 	uint64_t ht = hs + cfg->width + cfg->hfront;
 	uint64_t vt = vs + cfg->height + cfg->vfront;
 	int ret;
+	bool is_yuyv = cfg->pixel_format == PIXEL_FORMAT_YUYV;
 
-	if (cfg->pixel_format != PIXEL_FORMAT_RGB_565 && !vdc6_is_indexed(cfg->pixel_format) &&
-	    !vdc6_is_mono(cfg->pixel_format)) {
+	if (cfg->pixel_format != PIXEL_FORMAT_RGB_565 && !is_yuyv &&
+	    !vdc6_is_indexed(cfg->pixel_format) && !vdc6_is_mono(cfg->pixel_format)) {
 		LOG_ERR("Unsupported pixel format: %u", cfg->pixel_format);
+		return -EINVAL;
+	}
+	if (is_yuyv && (cfg->width & 1U) != 0U) {
+		LOG_ERR("YUYV requires an even display width");
 		return -EINVAL;
 	}
 	if (cfg->width < VDC6_WIDTH_MIN || cfg->height == 0U || cfg->hsync == 0U ||
@@ -677,6 +697,13 @@ static int vdc6_init(const struct device *dev)
 	k_mutex_init(&data->lock);
 	memset(cfg->buffers[0], 0, (size_t)cfg->stride * cfg->height);
 	memset(cfg->buffers[1], 0, (size_t)cfg->stride * cfg->height);
+	if (is_yuyv) {
+		/* Neutral chroma makes the initial YUYV framebuffer black. */
+		for (size_t i = 1U; i < (size_t)cfg->stride * cfg->height; i += 2U) {
+			cfg->buffers[0][i] = 128U;
+			cfg->buffers[1][i] = 128U;
+		}
+	}
 	mm_reg_t base = DEVICE_MMIO_GET(dev);
 
 	sys_write16(0U, base + PANEL_CLK);
@@ -709,6 +736,9 @@ static int vdc6_init(const struct device *dev)
 		       FIELD_PREP(GR_FLM_LNUM_MASK, cfg->height - 1U) | GR_FLM_LOOP_MASK);
 	uint32_t format = 0U;
 
+	if (is_yuyv) {
+		format = GR_FORMAT_YCBCR422;
+	}
 	if (vdc6_is_indexed(cfg->pixel_format)) {
 		format = cfg->pixel_format == PIXEL_FORMAT_I_8 ? GR_FORMAT_CLUT8 : GR_FORMAT_CLUT4;
 	}
@@ -728,21 +758,35 @@ static int vdc6_init(const struct device *dev)
 	vdc6_reg_write(dev, GR_FLM6,
 		       FIELD_PREP(GR_HW_MASK, cfg->width - 1U) |
 			       FIELD_PREP(GR_FORMAT_MASK, format) |
+			       FIELD_PREP(GR_YCC_SWAP_MASK, is_yuyv ? GR_YCC_SWAP_YUYV : 0U) |
 			       FIELD_PREP(GR_RDSWA_MASK, cfg->pixel_format == PIXEL_FORMAT_RGB_565
 								 ? GR_RDSWA_SWAP_32_16
 								 : GR_RDSWA_SWAP_ALL));
-	/* ADJ0 resets to YCbCr conversion; RGB input needs zero offsets and unity gain. */
-	vdc6_reg_write(dev, ADJ0_MTX_MODE, ADJ_MTX_MODE_RGB);
+	/* YUYV uses hold interpolation and full-range BT.709 color conversion. */
+	vdc6_reg_write(dev, ADJ0_MTX_MODE, is_yuyv ? ADJ_MTX_MODE_YCBCR : ADJ_MTX_MODE_RGB);
 	vdc6_reg_write(dev, ADJ0_MTX_YG0,
 		       FIELD_PREP(ADJ_MTX_OFFSET_MASK, ADJ_MTX_OFFSET_ZERO) |
 			       FIELD_PREP(ADJ_MTX_GAIN_LOW_MASK, ADJ_MTX_GAIN_UNITY));
-	vdc6_reg_write(dev, ADJ0_MTX_YG1, 0U);
-	vdc6_reg_write(dev, ADJ0_MTX_CBB0, FIELD_PREP(ADJ_MTX_OFFSET_MASK, ADJ_MTX_OFFSET_ZERO));
-	vdc6_reg_write(dev, ADJ0_MTX_CBB1, FIELD_PREP(ADJ_MTX_GAIN_HIGH_MASK, ADJ_MTX_GAIN_UNITY));
-	vdc6_reg_write(dev, ADJ0_MTX_CRR0, FIELD_PREP(ADJ_MTX_OFFSET_MASK, ADJ_MTX_OFFSET_ZERO));
-	vdc6_reg_write(dev, ADJ0_MTX_CRR1, FIELD_PREP(ADJ_MTX_GAIN_LOW_MASK, ADJ_MTX_GAIN_UNITY));
-	/* The reset background is YCbCr black, which is magenta on the RGB path. */
-	vdc6_reg_write(dev, GR_BASE, 0U);
+	vdc6_reg_write(dev, ADJ0_MTX_YG1,
+		       is_yuyv ? FIELD_PREP(ADJ_MTX_GAIN_HIGH_MASK, ADJ_MTX_GAIN_G_CB) |
+					 FIELD_PREP(ADJ_MTX_GAIN_LOW_MASK, ADJ_MTX_GAIN_G_CR)
+			       : 0U);
+	vdc6_reg_write(
+		dev, ADJ0_MTX_CBB0,
+		FIELD_PREP(ADJ_MTX_OFFSET_MASK, ADJ_MTX_OFFSET_ZERO) |
+			FIELD_PREP(ADJ_MTX_GAIN_LOW_MASK, is_yuyv ? ADJ_MTX_GAIN_UNITY : 0U));
+	vdc6_reg_write(dev, ADJ0_MTX_CBB1,
+		       FIELD_PREP(ADJ_MTX_GAIN_HIGH_MASK,
+				  is_yuyv ? ADJ_MTX_GAIN_B_CB : ADJ_MTX_GAIN_UNITY));
+	vdc6_reg_write(
+		dev, ADJ0_MTX_CRR0,
+		FIELD_PREP(ADJ_MTX_OFFSET_MASK, ADJ_MTX_OFFSET_ZERO) |
+			FIELD_PREP(ADJ_MTX_GAIN_LOW_MASK, is_yuyv ? ADJ_MTX_GAIN_UNITY : 0U));
+	vdc6_reg_write(dev, ADJ0_MTX_CRR1,
+		       FIELD_PREP(ADJ_MTX_GAIN_LOW_MASK,
+				  is_yuyv ? ADJ_MTX_GAIN_R_CR : ADJ_MTX_GAIN_UNITY));
+	/* The background passes through ADJ0 along with the framebuffer pixels. */
+	vdc6_reg_write(dev, GR_BASE, is_yuyv ? GR_BASE_YCBCR_BLACK : 0U);
 	vdc6_reg_write(dev, GR_AB1, FIELD_PREP(GR_DISP_SEL_MASK, GR_DISP_BACKGROUND));
 	vdc6_reg_write(dev, GR_AB2,
 		       FIELD_PREP(GR_GRC_VS_MASK, vs) | FIELD_PREP(GR_GRC_VW_MASK, cfg->height));

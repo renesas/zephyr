@@ -76,7 +76,8 @@ Libraries / Subsystems
   * RZ/A2M parallel RGB output supports packed one-bit black-and-white framebuffers
     through the VDC6 CLUT1 hardware and 16- or 256-color indexed framebuffers through
     CLUT4/CLUT8 with a fixed Devicetree palette, reducing scanout SRAM use while
-    retaining RGB565.
+    retaining RGB565. Packed full-range BT.709 YUYV framebuffers can also be converted
+    to parallel RGB output by the hardware without a software color conversion.
 
   * Display timings can be read and set at runtime with
     :c:func:`display_get_timing` and :c:func:`display_set_timing`.
