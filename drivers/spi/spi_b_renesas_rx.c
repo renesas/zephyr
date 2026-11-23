@@ -137,7 +137,7 @@ static void rx_spi_b_spri_isr(const struct device *dev)
 	struct rx_spi_b_data *data = dev->data;
 
 	config->spri_isr(dev);
-	if (spi_context_is_slave(&data->context) && data->spi.rx_count == data->spi.count) {
+	if (spi_context_is_peripheral(&data->context) && data->spi.rx_count == data->spi.count) {
 
 		if (data->context.rx_buf != NULL && data->context.tx_buf != NULL) {
 			data->context.recv_frames = MIN(spi_context_total_tx_len(&data->context),
@@ -318,7 +318,7 @@ static int rx_spi_b_transceive_data(struct rx_spi_b_data *data)
 {
 	uint16_t operation = data->context.config->operation;
 
-	if (SPI_OP_MODE_GET(operation) == SPI_OP_MODE_MASTER) {
+	if (SPI_OP_MODE_GET(operation) == SPI_OP_MODE_CONTROLLER) {
 		rx_spi_b_transceive_master(data);
 	} else {
 		rx_spi_b_transceive_slave(data);
@@ -365,7 +365,7 @@ static int rx_spi_b_configure(const struct device *dev, const struct spi_config 
 		return -ENOTSUP;
 	}
 
-	if (config->operation & SPI_OP_MODE_SLAVE) {
+	if (config->operation & SPI_OP_MODE_PERIPHERAL) {
 		data->fsp_config.operating_mode = SPI_MODE_SLAVE;
 	} else {
 		data->fsp_config.operating_mode = SPI_MODE_MASTER;
@@ -459,15 +459,15 @@ static int rx_spi_b_transceive_common(const struct device *dev, const struct spi
 		(spi_bit_width_t)(SPI_WORD_SIZE_GET(data->context.config->operation) - 1);
 
 	if (data->context.rx_len == 0) {
-		data->data_len = spi_context_is_slave(&data->context)
+		data->data_len = spi_context_is_peripheral(&data->context)
 					 ? spi_context_total_tx_len(&data->context)
 					 : data->context.tx_len;
 	} else if (data->context.tx_len == 0) {
-		data->data_len = spi_context_is_slave(&data->context)
+		data->data_len = spi_context_is_peripheral(&data->context)
 					 ? spi_context_total_rx_len(&data->context)
 					 : data->context.rx_len;
 	} else {
-		data->data_len = spi_context_is_slave(&data->context)
+		data->data_len = spi_context_is_peripheral(&data->context)
 					 ? MAX(spi_context_total_tx_len(&data->context),
 					       spi_context_total_rx_len(&data->context))
 					 : MIN(data->context.tx_len, data->context.rx_len);
@@ -506,11 +506,11 @@ static int rx_spi_b_transceive_common(const struct device *dev, const struct spi
 	/* Disable the SPI Transfer. */
 	p_spi_reg->SPCR_b.SPE = 0;
 #endif
-#ifdef CONFIG_SPI_SLAVE
-	if (spi_context_is_slave(&data->context) && !ret) {
+#ifdef CONFIG_SPI_PERIPHERAL
+	if (spi_context_is_peripheral(&data->context) && !ret) {
 		ret = data->context.recv_frames;
 	}
-#endif /* CONFIG_SPI_SLAVE */
+#endif /* CONFIG_SPI_PERIPHERAL */
 
 end_transceive:
 	spi_context_release(&data->context, ret);
