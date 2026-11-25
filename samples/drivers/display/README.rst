@@ -198,6 +198,21 @@ Building and Running
 
 As this is a generic sample it should work with any display supported by Zephyr.
 
+On :zephyr:board:`rza2m_evk`, use the XRGB8888 framebuffer with the RSK TFT
+application board connected from SUB CN15 to TFT CN32, with SW6-6 and SW6-7 on:
+
+.. zephyr-app-commands::
+   :zephyr-app: samples/drivers/display
+   :board: rza2m_evk
+   :gen-args: -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_xrgb8888.overlay
+   :goals: build
+   :compact:
+
+This selects the VDC6 RGB888 mode, storing four bytes per pixel in ``B G R X``
+order. X is unused. The two 800x480 framebuffers occupy 3000 KiB of internal SRAM.
+The expected colors are the same as the RGB variant above. This configuration
+does not enable packed three-byte RGB888 or LVGL XRGB8888 integration.
+
 Below is an example on how to build for a :zephyr:board:`nrf52840dk` board with a
 :ref:`adafruit_2_8_tft_touch_v2`.
 

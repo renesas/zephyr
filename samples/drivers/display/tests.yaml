@@ -7,6 +7,22 @@ common:
   extra_configs:
     - CONFIG_TEST=y
 tests:
+  sample.display.rza2m_xrgb8888:
+    platform_allow:
+      - rza2m_evk
+    integration_platforms:
+      - rza2m_evk
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_xrgb8888.overlay
+    harness: console
+    harness_config:
+      fixture: display
+      type: multi_line
+      ordered: true
+      regex:
+        - "Display sample for (.*)"
+        - "Display starts"
+        - "Display sample test mode done (.*)"
   sample.display.sdl:
     build_only: true
     platform_allow:
