@@ -16,11 +16,13 @@ LOG_MODULE_DECLARE(display_api, CONFIG_DISPLAY_LOG_LEVEL);
 static const struct device *dev = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
 static const uint32_t display_width = DT_PROP(DT_CHOSEN(zephyr_display), width);
 static const uint32_t display_height = DT_PROP(DT_CHOSEN(zephyr_display), height);
+/* Eight rows cover a vertical monochrome tile without a full-frame scratch buffer. */
+#define BUFFER_ROWS 8U
 #ifdef CONFIG_DISPLAY_BUFFER_USE_GENERIC_SECTION
 Z_GENERIC_SECTION(CONFIG_DISPLAY_BUFFER_SECTION)
 #endif
 static uint8_t disp_buffer[DT_PROP(DT_CHOSEN(zephyr_display), width) *
-			   DT_PROP(DT_CHOSEN(zephyr_display), height) * 4]
+			   MIN(DT_PROP(DT_CHOSEN(zephyr_display), height), BUFFER_ROWS) * 4]
 	__aligned(CONFIG_DISPLAY_BUFFER_ALIGNMENT);
 static struct display_capabilities cfg;
 static uint8_t bpp;
@@ -67,7 +69,8 @@ static inline uint8_t bytes_per_pixel(pixel_format_t pixel_format)
 	return 0;
 }
 
-static void verify_bytes_of_area(uint8_t *data, int cmp_x, int cmp_y, size_t width, size_t height)
+static void verify_bytes_of_area(const uint8_t *data, int cmp_x, int cmp_y, size_t width,
+				 size_t height)
 {
 	struct display_buffer_descriptor desc = {
 		.height = height,
@@ -76,14 +79,23 @@ static void verify_bytes_of_area(uint8_t *data, int cmp_x, int cmp_y, size_t wid
 		.buf_size = buffer_size(width, height),
 	};
 
+	zassert_true(desc.buf_size <= sizeof(disp_buffer), "Read area exceeds scratch buffer");
 	int err = display_read(dev, cmp_x, cmp_y, &desc, disp_buffer);
 
 	zassert_ok(err, "display_read failed");
 
-	zassert_mem_equal(data, disp_buffer, buffer_size(width, height));
+	if (cfg.current_pixel_format == PIXEL_FORMAT_XRGB_8888) {
+		for (size_t i = 0U; i < desc.buf_size; i++) {
+			if (i % 4U != 3U) {
+				zassert_equal(data[i], disp_buffer[i], "byte %zu", i);
+			}
+		}
+	} else {
+		zassert_mem_equal(data, disp_buffer, desc.buf_size);
+	}
 }
 
-static void verify_background_color(int x, int y, size_t width, size_t height, uint32_t color)
+static void verify_background_rows(int x, int y, size_t width, size_t height, uint32_t color)
 {
 	size_t buf_size = buffer_size(width, height);
 	struct display_buffer_descriptor desc = {
@@ -95,6 +107,8 @@ static void verify_background_color(int x, int y, size_t width, size_t height, u
 	uint32_t *buf32 = (void *)disp_buffer;
 	uint16_t *buf16 = (void *)disp_buffer;
 	uint8_t *buf8 = disp_buffer;
+	uint32_t color_mask =
+		cfg.current_pixel_format == PIXEL_FORMAT_XRGB_8888 ? GENMASK(23, 0) : UINT32_MAX;
 	int err;
 
 	err = display_read(dev, x, y, &desc, disp_buffer);
@@ -103,7 +117,7 @@ static void verify_background_color(int x, int y, size_t width, size_t height, u
 	for (size_t i = 0; i < width * height; i++) {
 		switch (bpp) {
 		case 4:
-			zassert_equal(buf32[i], color, "@%zu", i);
+			zassert_equal(buf32[i] & color_mask, color & color_mask, "@%zu", i);
 			break;
 		case 2:
 			zassert_equal(buf16[i], (uint16_t)color, "@%zu", i);
@@ -137,11 +151,21 @@ static void verify_background_color(int x, int y, size_t width, size_t height, u
 	}
 }
 
+static void verify_background_color(int x, int y, size_t width, size_t height, uint32_t color)
+{
+	for (size_t row = 0U; row < height; row += BUFFER_ROWS) {
+		size_t rows = MIN(height - row, BUFFER_ROWS);
+
+		verify_background_rows(x, y + row, width, rows, color);
+	}
+}
+
 /**
  * Fill the buffer with 0 before running tests.
  */
 static void display_before(void *text_fixture)
 {
+	zassert_true(device_is_ready(dev), "Display device is not ready");
 	display_get_capabilities(dev, &cfg);
 	bpp = bytes_per_pixel(cfg.current_pixel_format);
 	is_i4 = cfg.current_pixel_format == PIXEL_FORMAT_I_4;
@@ -152,14 +176,17 @@ static void display_before(void *text_fixture)
 	is_htiled = is_mono && !is_vtiled;
 
 	struct display_buffer_descriptor desc = {
-		.height = display_height,
 		.pitch = display_width,
 		.width = display_width,
-		.buf_size = buffer_size(display_width, display_height),
 	};
 
 	memset(disp_buffer, 0, sizeof(disp_buffer));
-	display_write(dev, 0, 0, &desc, disp_buffer);
+	for (uint32_t y = 0U; y < display_height; y += BUFFER_ROWS) {
+		desc.height = MIN(display_height - y, BUFFER_ROWS);
+		desc.buf_size = buffer_size(display_width, desc.height);
+		desc.frame_incomplete = y + desc.height < display_height;
+		zassert_ok(display_write(dev, 0U, y, &desc, disp_buffer));
+	}
 }
 
 /*
@@ -215,27 +242,11 @@ ZTEST(display_read_write, test_write_to_buffer_tail)
 		.width = width,
 		.buf_size = buf_size,
 	};
-	struct display_buffer_descriptor desc_whole = {
-		.height = display_height,
-		.pitch = display_width,
-		.width = display_width,
-		.buf_size = buffer_size(display_width, display_height),
-	};
-	int err;
-
 	/* write data to tail of buffer */
 	display_write(dev, display_width - width, display_height - height, &desc, data);
 
-	/* read entire displayed data */
-	err = display_read(dev, 0, 0, &desc_whole, disp_buffer);
-	zassert_ok(err, "display_read failed");
-
 	/* check write data and read data are same */
-	size_t total_bytes = buffer_size(display_width, display_height);
-	size_t area_bytes = buffer_size(width, height);
-	uint8_t *compare = disp_buffer + (total_bytes - area_bytes);
-
-	zassert_mem_equal(data, compare, area_bytes);
+	verify_bytes_of_area(data, display_width - width, display_height - height, width, height);
 
 	/* check remaining region still black */
 	verify_background_color(0, 0, display_width, display_height - height, 0);
@@ -257,14 +268,6 @@ ZTEST(display_read_write, test_read_does_not_clear_existing_buffer)
 		.width = width,
 		.buf_size = buf_size,
 	};
-	struct display_buffer_descriptor desc_whole = {
-		.height = display_height,
-		.pitch = display_width,
-		.width = display_width,
-		.buf_size = buffer_size(display_width, display_height),
-	};
-	int err;
-
 	/* write data to head of buffer */
 	display_write(dev, 0, 0, &desc, data);
 
@@ -278,16 +281,8 @@ ZTEST(display_read_write, test_read_does_not_clear_existing_buffer)
 	/* write data to tail of buffer */
 	display_write(dev, display_width - width, display_height - height, &desc, data);
 
-	/* read entire displayed data */
-	err = display_read(dev, 0, 0, &desc_whole, disp_buffer);
-	zassert_ok(err, "display_read failed");
-
 	/* checking correctly write to the tail of buffer */
-	size_t total_bytes = buffer_size(display_width, display_height);
-	size_t area_bytes = buffer_size(width, height);
-	uint8_t *compare = disp_buffer + (total_bytes - area_bytes);
-
-	zassert_mem_equal(data, compare, area_bytes);
+	verify_bytes_of_area(data, display_width - width, display_height - height, width, height);
 
 	/* checking if the content written before reading is kept */
 	verify_bytes_of_area(data, 0, 0, width, height);
@@ -473,6 +468,32 @@ ZTEST(display_read_write, test_yuyv_padded_rows)
 			zassert_equal(neighbors[row * 16U + x], expected);
 		}
 	}
+}
+
+ZTEST(display_read_write, test_xrgb8888_colors)
+{
+	if (cfg.current_pixel_format != PIXEL_FORMAT_XRGB_8888 ||
+	    (cfg.screen_info & SCREEN_INFO_X_ALIGNMENT_WIDTH) != 0U || display_width < 5U ||
+	    display_height < 3U) {
+		ztest_test_skip();
+		return;
+	}
+	/* B G R X: red, green, blue, white, black and an asymmetric color. */
+	const uint8_t input[] = {
+		0U,   0U,   255U, 0U,   0U, 255U, 0U, 85U, 255U, 0U,  0U,  170U,
+		255U, 255U, 255U, 255U, 0U, 0U,   0U, 0U,  51U,  34U, 17U, 0U,
+	};
+	const struct display_buffer_descriptor desc = {
+		.width = 3U,
+		.height = 2U,
+		.pitch = 3U,
+		.buf_size = sizeof(input),
+	};
+
+	zassert_ok(display_write(dev, 1U, 1U, &desc, input));
+	verify_bytes_of_area(input, 1, 1, 3U, 2U);
+	verify_background_color(0, 1, 1U, 2U, 0U);
+	verify_background_color(4, 1, display_width - 4U, 2U, 0U);
 }
 
 ZTEST_SUITE(display_read_write, NULL, NULL, display_before, NULL, NULL);
