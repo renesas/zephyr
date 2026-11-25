@@ -114,11 +114,13 @@ LOG_MODULE_REGISTER(display_renesas_rza2m_vdc6, CONFIG_DISPLAY_LOG_LEVEL);
 #define GR_FLM_LOOP_MASK     GENMASK(10, 0)
 #define GR_HW_MASK           GENMASK(26, 16)
 #define GR_RDSWA_MASK        GENMASK(12, 10)
+#define GR_RDSWA_SWAP_32     4U
 #define GR_RDSWA_SWAP_32_16  6U
 #define GR_RDSWA_SWAP_ALL    7U
 #define GR_YCC_SWAP_MASK     GENMASK(15, 13)
 #define GR_YCC_SWAP_YUYV     1U
 #define GR_FORMAT_MASK       GENMASK(31, 28)
+#define GR_FORMAT_RGB888     1U
 #define GR_FORMAT_CLUT8      5U
 #define GR_FORMAT_CLUT4      6U
 #define GR_FORMAT_CLUT1      7U
@@ -613,7 +615,8 @@ static int vdc6_init(const struct device *dev)
 	int ret;
 	bool is_yuyv = cfg->pixel_format == PIXEL_FORMAT_YUYV;
 
-	if (cfg->pixel_format != PIXEL_FORMAT_RGB_565 && !is_yuyv &&
+	if (cfg->pixel_format != PIXEL_FORMAT_RGB_565 &&
+	    cfg->pixel_format != PIXEL_FORMAT_XRGB_8888 && !is_yuyv &&
 	    !vdc6_is_indexed(cfg->pixel_format) && !vdc6_is_mono(cfg->pixel_format)) {
 		LOG_ERR("Unsupported pixel format: %u", cfg->pixel_format);
 		return -EINVAL;
@@ -750,7 +753,14 @@ static int vdc6_init(const struct device *dev)
 	vdc6_reg_write(dev, GR_FLM5,
 		       FIELD_PREP(GR_FLM_LNUM_MASK, cfg->height - 1U) | GR_FLM_LOOP_MASK);
 	uint32_t format = 0U;
+	uint32_t swap = GR_RDSWA_SWAP_ALL;
 
+	if (cfg->pixel_format == PIXEL_FORMAT_XRGB_8888) {
+		format = GR_FORMAT_RGB888;
+		swap = GR_RDSWA_SWAP_32;
+	} else if (cfg->pixel_format == PIXEL_FORMAT_RGB_565) {
+		swap = GR_RDSWA_SWAP_32_16;
+	}
 	if (is_yuyv) {
 		format = GR_FORMAT_YCBCR422;
 	}
@@ -774,9 +784,7 @@ static int vdc6_init(const struct device *dev)
 		       FIELD_PREP(GR_HW_MASK, cfg->width - 1U) |
 			       FIELD_PREP(GR_FORMAT_MASK, format) |
 			       FIELD_PREP(GR_YCC_SWAP_MASK, is_yuyv ? GR_YCC_SWAP_YUYV : 0U) |
-			       FIELD_PREP(GR_RDSWA_MASK, cfg->pixel_format == PIXEL_FORMAT_RGB_565
-								 ? GR_RDSWA_SWAP_32_16
-								 : GR_RDSWA_SWAP_ALL));
+			       FIELD_PREP(GR_RDSWA_MASK, swap));
 	/* YUYV uses hold interpolation and full-range BT.709 color conversion. */
 	vdc6_reg_write(dev, ADJ0_MTX_MODE, is_yuyv ? ADJ_MTX_MODE_YCBCR : ADJ_MTX_MODE_RGB);
 	vdc6_reg_write(dev, ADJ0_MTX_YG0,

@@ -3,7 +3,7 @@
 
 description: |
   Renesas RZ/A2M VDC6 parallel RGB display controller. The input format is
-  little-endian RGB565, horizontal MSB-first CLUT1 monochrome or CLUT4/CLUT8 indexed
+  little-endian RGB565 or XRGB8888, horizontal MSB-first CLUT1 monochrome or CLUT4/CLUT8 indexed
   color, or packed YUYV 4:2:2. The output bus
   is RGB888. TCON0, TCON3 and TCON4
   carry VS, HS and DE respectively when selected by pinctrl. Panel timing
@@ -42,11 +42,14 @@ properties:
   pixel-format:
     type: int
     default: 16
-    enum: [2, 4, 16, 8192, 32768, 131072]
+    enum: [2, 4, 16, 256, 8192, 32768, 131072]
     description: |
       Framebuffer format using PANEL_PIXEL_FORMAT_* values from
       zephyr/dt-bindings/display/panel.h. RGB_565 (16) is the default to
-      preserve existing framebuffer allocations. MONO01 (2) and MONO10 (4)
+      preserve existing framebuffer allocations. XRGB_8888 (256) uses the
+      hardware RGB888 mode with four bytes per pixel in B G R X memory
+      order; X is unused. Packed three-byte RGB_888 is not supported.
+      MONO01 (2) and MONO10 (4)
       use CLUT1 with opaque black and white, horizontal MSB-first pixels
       and byte-aligned rows. I_4 (8192) uses CLUT4 with two pixels per byte,
       high nibble first. I_8 (131072) uses CLUT8 with one index per byte.
