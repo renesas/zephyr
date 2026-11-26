@@ -321,3 +321,16 @@
 		status = "disabled";
 	};
 };
+
+/* P10_13 (PSI50TX) is shared with IIC2, so disable &iic2 when enabling psi50. */
+&psi50 {
+	pinctrl-0 = <&psi50_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};
+
+&psi51 {
+	pinctrl-0 = <&psi51_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};

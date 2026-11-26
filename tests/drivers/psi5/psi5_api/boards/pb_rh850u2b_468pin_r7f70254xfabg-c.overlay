@@ -11,18 +11,7 @@
 };
 
 /* PSI50: P01_12 = TX, P01_11 = RX on U2B10 468-pin. */
-&pinctrl {
-	psi50_default: psi50_default {
-		group1 {
-			psels = <RH850_PSEL(PORT_01, 12, ALT_OUT2)>,
-				<RH850_PSEL(PORT_01, 11, ALT_IN2)>;
-		};
-	};
-};
-
 &psi50 {
-	pinctrl-0 = <&psi50_default>;
-	pinctrl-names = "default";
 	status = "okay";
 };
 

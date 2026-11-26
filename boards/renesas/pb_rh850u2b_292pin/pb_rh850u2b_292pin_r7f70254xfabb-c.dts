@@ -190,3 +190,31 @@
 		status = "disabled";
 	};
 };
+
+&psi50 {
+	pinctrl-0 = <&psi50_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};
+
+/*
+ * P00_1/P00_2 (PSI51TX/RX) are shared with IIC0 and PWM (pwm_default),
+ * so disable &iic0 and &pwm0_ch0 when enabling psi51.
+ */
+&psi51 {
+	pinctrl-0 = <&psi51_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};
+
+&psi52 {
+	pinctrl-0 = <&psi52_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};
+
+&psi53 {
+	pinctrl-0 = <&psi53_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};

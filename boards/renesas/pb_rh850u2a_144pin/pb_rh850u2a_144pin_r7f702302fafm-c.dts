@@ -143,3 +143,22 @@
 	rx-max-filters = <128>;
 	status = "okay";
 };
+
+&psi50 {
+	pinctrl-0 = <&psi50_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};
+
+/* P05_2 (PSI52RX) is shared with MSPI1, so disable &mspi1 when enabling psi52. */
+&psi52 {
+	pinctrl-0 = <&psi52_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};
+
+&psi53 {
+	pinctrl-0 = <&psi53_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};

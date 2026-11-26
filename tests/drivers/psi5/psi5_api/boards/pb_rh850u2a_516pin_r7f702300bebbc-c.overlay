@@ -11,18 +11,7 @@
 };
 
 /* PSI50: P04_15 = TX, P04_14 = RX on U2A 516-pin. */
-&pinctrl {
-	psi50_default: psi50_default {
-		group1 {
-			psels = <RH850_PSEL(PORT_04, 15, ALT_OUT6)>,
-				<RH850_PSEL(PORT_04, 14, ALT_IN7)>;
-		};
-	};
-};
-
 &psi50 {
-	pinctrl-0 = <&psi50_default>;
-	pinctrl-names = "default";
 	status = "okay";
 };
 

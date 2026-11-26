@@ -281,4 +281,32 @@
 			renesas,dnf-signals = <RH850_DNF_ADCK2TRG4>;
 		};
 	};
+
+	psi50_default: psi50_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_02, 1, ALT_OUT2)>,
+				<RH850_PSEL(PORT_02, 0, ALT_IN2)>;
+		};
+	};
+
+	psi51_default: psi51_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_00, 1, ALT_OUT2)>,
+				<RH850_PSEL(PORT_00, 2, ALT_IN2)>;
+		};
+	};
+
+	psi52_default: psi52_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_02, 7, ALT_OUT2)>,
+				<RH850_PSEL(PORT_02, 9, ALT_IN2)>;
+		};
+	};
+
+	psi53_default: psi53_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_34, 2, ALT_OUT2)>,
+				<RH850_PSEL(PORT_34, 0, ALT_IN1)>;
+		};
+	};
 };

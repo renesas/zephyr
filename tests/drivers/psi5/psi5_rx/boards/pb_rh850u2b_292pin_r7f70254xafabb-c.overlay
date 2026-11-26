@@ -21,22 +21,11 @@
 };
 
 /* PSI50: P02_1 = TX, P02_0 = RX. */
-&pinctrl {
-	psi50_default: psi50_default {
-		group1 {
-			psels = <RH850_PSEL(PORT_02, 1, ALT_OUT2)>,
-				<RH850_PSEL(PORT_02, 0, ALT_IN2)>;
-		};
-	};
-};
-
 &ioport22 {
 	status = "okay";
 };
 
 &psi50 {
-	pinctrl-0 = <&psi50_default>;
-	pinctrl-names = "default";
 	status = "okay";
 };
 

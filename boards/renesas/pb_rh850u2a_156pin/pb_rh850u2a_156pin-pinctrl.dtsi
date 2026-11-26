@@ -102,4 +102,32 @@
 			psels = <RH850_PSEL(PORT_03, 5, ALT_IN3)>;
 		};
 	};
+
+	psi50_default: psi50_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_04, 15, ALT_OUT6)>,
+				<RH850_PSEL(PORT_04, 14, ALT_IN7)>;
+		};
+	};
+
+	psi51_default: psi51_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_04, 13, ALT_OUT6)>,
+				<RH850_PSEL(PORT_04, 12, ALT_IN6)>;
+		};
+	};
+
+	psi52_default: psi52_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_05, 3, ALT_OUT5)>,
+				<RH850_PSEL(PORT_05, 2, ALT_IN5)>;
+		};
+	};
+
+	psi53_default: psi53_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_05, 6, ALT_OUT5)>,
+				<RH850_PSEL(PORT_05, 4, ALT_IN5)>;
+		};
+	};
 };

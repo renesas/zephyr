@@ -362,4 +362,18 @@
 			renesas,dnf-edge = "rising";
 		};
 	};
+
+	psi50_default: psi50_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_10, 13, ALT_OUT6)>,
+				<RH850_PSEL(PORT_10, 14, ALT_IN6)>;
+		};
+	};
+
+	psi51_default: psi51_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_08, 1, ALT_OUT6)>,
+				<RH850_PSEL(PORT_08, 0, ALT_IN6)>;
+		};
+	};
 };
