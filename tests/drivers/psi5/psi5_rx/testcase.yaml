@@ -39,3 +39,18 @@ tests:
   drivers.psi5.rx.async.data_frame:
     extra_args:
       - EXTRA_DTC_OVERLAY_FILE="async.overlay"
+  drivers.psi5.rx.multichannel_u2a:
+    platform_allow:
+      - pb_rh850u2a_516pin/r7f702300bebbc-c
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE="async.overlay;multichannel_u2a.overlay"
+  drivers.psi5.rx.multichannel_u2b10:
+    platform_allow:
+      - pb_rh850u2b_468pin/r7f70254xafabg-c
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE="async.overlay;multichannel_u2b10.overlay"
+  drivers.psi5.rx.multichannel_u2c8:
+    platform_allow:
+      - pb_rh850u2c_292pin/r7f702600afabb-c
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE="async.overlay;multichannel_u2c8.overlay"

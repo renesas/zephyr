@@ -40,6 +40,8 @@
 #define PSI5_TEST_SMC      DT_PROP_OR(PSI5_SMC_SLOT_NODE, has_smc, 0)
 #define PSI5_CH_NODE       DT_NODELABEL(psi50_ch0)
 #define PSI5_TEST_ASYNC    DT_PROP_OR(PSI5_CH_NODE, async_mode, 0)
+#define PSI5_NODE1         DT_ALIAS(psi5_1)
+#define PSI5_TEST_MULTI    DT_NODE_HAS_STATUS_OKAY(PSI5_NODE1)
 
 int psi5_emu_init(void);
 int psi5_emu_send_frame(uint32_t data, uint8_t data_len, bool has_parity);
@@ -143,6 +145,62 @@ static struct psi5_rx_callback_configs callback_configs = {
 	.data_frame = &data_cb_cfg,
 };
 
+#if PSI5_TEST_MULTI
+static const struct device *const psi5_dev1 = DEVICE_DT_GET(PSI5_NODE1);
+static struct k_sem rx1_sem;
+static struct psi5_frame data_frame1[PSI5_MAX_RX_BUFFER];
+static struct psi5_frame serial_frame1[PSI5_MAX_RX_BUFFER];
+static volatile struct rx_result_data rx1_result;
+static const struct device *volatile rx1_dev;
+
+static void reset_rx1_result(void)
+{
+	rx1_result = (struct rx_result_data){0};
+	data_frame1[0] = (struct psi5_frame){0};
+	rx1_dev = NULL;
+	k_sem_reset(&rx1_sem);
+}
+
+static void rx1_data_frame_cb(const struct device *dev, uint8_t channel_id,
+			      uint32_t num_frame, void *user_data)
+{
+	ARG_UNUSED(user_data);
+
+	rx1_dev = dev;
+	rx1_result.callback_count++;
+	rx1_result.error_count += (num_frame == 0U);
+	rx1_result.num_frames = num_frame;
+	rx1_result.channel = channel_id;
+	k_sem_give(&rx1_sem);
+}
+
+static void rx1_serial_frame_cb(const struct device *dev, uint8_t channel_id,
+				uint32_t num_frame, void *user_data)
+{
+	ARG_UNUSED(dev);
+	ARG_UNUSED(channel_id);
+	ARG_UNUSED(num_frame);
+	ARG_UNUSED(user_data);
+}
+
+static struct psi5_rx_callback_config serial_cb_cfg1 = {
+	.callback = rx1_serial_frame_cb,
+	.frame = serial_frame1,
+	.max_num_frame = ARRAY_SIZE(serial_frame1),
+};
+
+static struct psi5_rx_callback_config data_cb_cfg1 = {
+	.callback = rx1_data_frame_cb,
+	.frame = data_frame1,
+	.max_num_frame = ARRAY_SIZE(data_frame1),
+};
+
+static struct psi5_rx_callback_configs callback_configs1 = {
+	.serial_frame = &serial_cb_cfg1,
+	.data_frame = &data_cb_cfg1,
+};
+#endif /* PSI5_TEST_MULTI */
+
 static int send_frame(uint32_t data, uint8_t data_len, bool has_parity)
 {
 	if (PSI5_TEST_ASYNC) {
@@ -183,6 +241,13 @@ static void *psi5_rx_setup(void)
 	zassert_ok(psi5_emu_init(), "Failed to initialize PSI5 emulator");
 	zassert_ok(psi5_register_callback(psi5_dev, PSI5_CHANNEL, callback_configs),
 		   "Failed to register callbacks");
+
+#if PSI5_TEST_MULTI
+	zassert_true(device_is_ready(psi5_dev1), "PSI5 device 1 is not ready");
+	k_sem_init(&rx1_sem, 0, 1);
+	zassert_ok(psi5_register_callback(psi5_dev1, PSI5_CHANNEL, callback_configs1),
+		   "Failed to register callbacks on psi5-1");
+#endif
 
 	ret = psi5_start_sync(psi5_dev, PSI5_CHANNEL);
 	if (PSI5_TEST_ASYNC) {
@@ -382,6 +447,34 @@ ZTEST(psi5_rx, test_tx_rx_concurrent)
 			     tx_cb, (void *)1U), "Second request failed");
 	zassert_ok(k_sem_take(&tx_sem, PSI5_TX_TIMEOUT), "Second request timeout");
 	zassert_equal(tx_status[1], 0, "Unexpected second TX status");
+}
+
+ZTEST(psi5_rx, test_multichannel_same_frame)
+{
+#if PSI5_TEST_MULTI
+	if (!PSI5_TEST_ASYNC) {
+		ztest_test_skip();
+	}
+
+	reset_rx_result();
+	reset_rx1_result();
+
+	zassert_ok(send_frame(PSI5_EMU_DATA, PSI5_EMU_DATA_LEN, true), "Send failed");
+
+	zassert_ok(k_sem_take(&rx_sem, PSI5_RX_TIMEOUT), "psi5-0 RX timeout");
+	zassert_ok(k_sem_take(&rx1_sem, PSI5_RX_TIMEOUT), "psi5-1 RX timeout");
+
+	zassert_equal(rx_result.num_frames, 1U, "psi5-0: expected one frame");
+	zassert_equal(data_frame[0].type, PSI5_DATA_FRAME, "psi5-0: wrong frame type");
+	zassert_equal(data_frame[0].data, PSI5_EMU_DATA, "psi5-0: unexpected data");
+
+	zassert_equal(rx1_result.num_frames, 1U, "psi5-1: expected one frame");
+	zassert_equal(data_frame1[0].type, PSI5_DATA_FRAME, "psi5-1: wrong frame type");
+	zassert_equal(data_frame1[0].data, PSI5_EMU_DATA, "psi5-1: unexpected data");
+	zassert_equal_ptr(rx1_dev, psi5_dev1, "psi5-1: callback from wrong device");
+#else
+	ztest_test_skip();
+#endif
 }
 
 ZTEST_SUITE(psi5_rx, NULL, psi5_rx_setup, NULL, NULL, psi5_rx_teardown);

@@ -1,0 +1,38 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	aliases {
+		psi5-1 = &psi52;
+	};
+};
+
+/*
+ * Multichannel test wiring (in addition to the default PSI50 setup):
+ * the emulator output (P22_0) must be connected to BOTH
+ * PSI50RX: P01_11
+ * PSI52RX: P02_9
+ * Without the second connection, psi5-1 receives nothing and the test times out.
+ */
+&psi52 {
+	status = "okay";
+};
+
+&psi52_ch0 {
+	period-sync-pulse-us = <500>;
+	pulse-width-0-us = <15>;
+	pulse-width-1-us = <30>;
+	rx-bitrate-kbps = <125>;
+	async-mode;
+	status = "okay";
+};
+
+&psi52_ch0_rx_slot0 {
+	start-offset-us = <0>;
+	data-length = <10>;
+	has-parity;
+	status = "okay";
+};
