@@ -20,23 +20,46 @@ extern char _vector_start[];
 
 void soc_reset_hook(void)
 {
+	/*
+	 * Follow ARM Cortex-A Series (Armv7-A) Programmer’s Guide v4.0: Boot Code
+	 */
+
+	/* Disable MMU */
+	MMU_Disable();
+
+	/* Disable L1 Caches */
+	L1C_DisableCaches();
+	L1C_DisableBTAC();
+
+	/* Invalidate L1 Caches */
+	L1C_InvalidateICacheAll();
+	L1C_InvalidateDCacheAll();
+
+	/* Branch Prediction Enable */
+	L1C_InvalidateBTAC();
+	L1C_EnableBTAC();
+
+	/* Enable D-side Prefetch */
+	__set_ACTLR(__get_ACTLR() | ACTLR_L1PE_Msk);
 
 	/* Signals if the Cortex-A9 processor is taking part in coherency or not.
 	 * In uniprocessor configurations, if this bit is set, then Inner Cacheable Shared
 	 * is treated as Cacheable. The reset value is zero.
 	 */
 	__set_ACTLR(__get_ACTLR() | ACTLR_SMP_Msk);
+
+	/* DSB causes completion of all cache maintenance operations appearing in program
+	 * order before the DSB instruction
+	 * An ISB instruction causes the effect of all branch predictor maintenance
+	 * operations before the ISB instruction to be visible to all instructions
+	 * after the ISB instruction.
+	 */
 	barrier_dsync_fence_full();
 	barrier_isync_fence_full();
 
-	/*
-	 * Follow ARM Cortex-A Series (Armv7-A) Programmer’s Guide:
-	 * Branch Prediction Enable -> Enable D-side Prefetch
+	/* L1 caches will be enabled with MMU in arch/arm/core/mmu/arm_mmu.c: z_arm_mmu_init,
+	 * so leave them disabled until that time.
 	 */
-	L1C_InvalidateBTAC();
-	L1C_EnableBTAC();
-	__set_ACTLR(__get_ACTLR() | ACTLR_L1PE_Msk);
-	barrier_isync_fence_full();
 
 #ifdef CONFIG_ARM_PL310
 	/* Enable the L2 cache before the L1 caches */
