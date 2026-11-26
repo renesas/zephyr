@@ -6,10 +6,28 @@
 
 #include <zephyr/init.h>
 #include <zephyr/arch/cpu.h>
+#include <zephyr/cache.h>
 #include <zephyr/kernel.h>
 #include <zephyr/devicetree.h>
+#include <zephyr/platform/hooks.h>
+#include <zephyr/sys/barrier.h>
 
 extern char _vector_start[];
+
+void soc_reset_hook(void)
+{
+	/* Enable i-cache and d-cache */
+	sys_cache_instr_enable();
+	sys_cache_data_enable();
+
+	/* Signals if the Cortex-A9 processor is taking part in coherency or not.
+	 * In uniprocessor configurations, if this bit is set, then Inner Cacheable Shared
+	 * is treated as Cacheable. The reset value is zero.
+	 */
+	__set_ACTLR(__get_ACTLR() | ACTLR_SMP_Msk);
+	barrier_dsync_fence_full();
+	barrier_isync_fence_full();
+}
 
 void relocate_vector_table(void)
 {
