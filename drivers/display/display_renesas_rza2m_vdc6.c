@@ -9,11 +9,11 @@
 
 #include <errno.h>
 #include <string.h>
+#include <zephyr/cache.h>
 #include <zephyr/drivers/clock_control.h>
 #include <zephyr/drivers/display.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/pinctrl.h>
-#include <zephyr/linker/section_tags.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/barrier.h>
 #include <zephyr/sys/device_mmio.h>
@@ -211,6 +211,15 @@ LOG_MODULE_REGISTER(display_renesas_rza2m_vdc6, CONFIG_DISPLAY_LOG_LEVEL);
 #define VDC6_FB_ALIGNMENT       32U
 #define UPDATE_TIMEOUT_MS       100U
 #define UPDATE_POLL_INTERVAL_US 100U
+
+/*
+ * Framebuffers are cacheable. Their alignment and line-multiple stride keep
+ * every cache line exclusive to a framebuffer, so cleaning a range never
+ * writes back unrelated data. VDC6 only reads them; no invalidation is needed.
+ */
+#if defined(CONFIG_DCACHE)
+BUILD_ASSERT(VDC6_FB_ALIGNMENT % CONFIG_DCACHE_LINE_SIZE == 0U);
+#endif
 
 struct vdc6_config {
 	DEVICE_MMIO_ROM;
@@ -443,15 +452,19 @@ static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t
 			vdc6_copy_buffer(dst + x * pixel_size, src, desc->width * pixel_size);
 		}
 	}
+	sys_cache_data_flush_range(cfg->buffers[back] + (size_t)y * cfg->stride,
+				   (size_t)desc->height * cfg->stride);
 	if (!desc->frame_incomplete) {
 		barrier_dmem_fence_full();
 		vdc6_reg_write(dev, GR_FLM2, (uint32_t)(uintptr_t)cfg->buffers[back]);
 		vdc6_reg_write(dev, GR_UPDATE, GR_LATCH);
 		ret = vdc6_reg_wait_clear(dev, GR_UPDATE, GR_LATCH);
 		if (ret == 0) {
+			size_t fb_size = (size_t)cfg->stride * cfg->height;
+
 			data->front = back;
-			memcpy(cfg->buffers[back ^ 1U], cfg->buffers[back],
-			       (size_t)cfg->stride * cfg->height);
+			memcpy(cfg->buffers[back ^ 1U], cfg->buffers[back], fb_size);
+			sys_cache_data_flush_range(cfg->buffers[back ^ 1U], fb_size);
 		}
 	}
 out:
@@ -722,6 +735,9 @@ static int vdc6_init(const struct device *dev)
 			cfg->buffers[1][i] = 128U;
 		}
 	}
+	sys_cache_data_flush_range(cfg->buffers[0], (size_t)cfg->stride * cfg->height);
+	sys_cache_data_flush_range(cfg->buffers[1], (size_t)cfg->stride * cfg->height);
+
 	mm_reg_t base = DEVICE_MMIO_GET(dev);
 
 	sys_write16(0U, base + PANEL_CLK);
@@ -891,8 +907,7 @@ static DEVICE_API(display, vdc6_api) = {
 	PINCTRL_DT_INST_DEFINE(n);                                                                 \
 	static const uint32_t palette##n[] =                                                       \
 		DT_PROP_OR(DT_INST_CHILD(n, color_palette), colors, {0});                          \
-	static uint8_t fb##n[2][STRIDE(n) * DT_INST_PROP(n, height)] __nocache                     \
-		__aligned(VDC6_FB_ALIGNMENT);                                                      \
+	static uint8_t fb##n[2][STRIDE(n) * DT_INST_PROP(n, height)] __aligned(VDC6_FB_ALIGNMENT); \
 	static struct vdc6_data data##n;                                                           \
 	static const struct vdc6_config config##n = {                                              \
 		DEVICE_MMIO_ROM_INIT(DT_DRV_INST(n)),                                              \
