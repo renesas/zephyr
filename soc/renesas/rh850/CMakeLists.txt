@@ -5,4 +5,4 @@ zephyr_include_directories(common)
 add_subdirectory_ifdef(CONFIG_RENESAS_PIC common/pic)
 
 
-add_subdirectory(${SOC_SERIES})
+add_subdirectory(${CONFIG_SOC_SERIES})
