@@ -130,6 +130,7 @@ static void udc_event_xfer_next(const struct device *dev, const uint8_t ep)
 		err = R_USBD_XferStart(&data->udc, ep, buf->data,
 				       USB_EP_DIR_IS_IN(ep) ? buf->len : buf->size);
 		if (err != FSP_SUCCESS) {
+			buf = udc_buf_get(ep_cfg);
 			LOG_ERR("ep 0x%02x error", ep);
 			udc_submit_ep_event(dev, buf, -ECONNREFUSED);
 		} else {
@@ -235,6 +236,7 @@ static void udc_event_xfer_complete(const struct device *dev, struct udc_renesas
 			goto error;
 		}
 
+		udc_ep_set_busy(ep_cfg, true);
 		LOG_DBG("ep 0x%02x xfer started, size %d", ep, 0);
 
 		return;
@@ -249,6 +251,11 @@ static void udc_event_xfer_complete(const struct device *dev, struct udc_renesas
 			net_buf_add(buf, len);
 		}
 		udc_submit_ep_event(dev, buf, 0);
+
+		/* Trigger next transfer */
+		if (ep != USB_CONTROL_EP_OUT) {
+			udc_event_xfer_next(dev, ep);
+		}
 	}
 
 	return;
@@ -813,7 +820,7 @@ static const struct udc_api udc_renesas_rx_api = {
 
 #define UDC_RENESAS_RX_DEVICE_DEFINE(n)                                                            \
 	PINCTRL_DT_DEFINE(DT_INST_PARENT(n));                                                      \
-	K_THREAD_STACK_DEFINE(udc_renesas_rx_stack_##n, CONFIG_UDC_RENESAS_RX_STACK_SIZE);         \
+	K_KERNEL_STACK_DEFINE(udc_renesas_rx_stack_##n, CONFIG_UDC_RENESAS_RX_STACK_SIZE);         \
                                                                                                    \
 	static const struct device *udc_renesas_rx_clock_dev_##n[] = {                             \
 		USB_RENESAS_RX_CLOCKS_DEV(n)};                                                     \
@@ -828,7 +835,7 @@ static const struct udc_api udc_renesas_rx_api = {
 		struct udc_renesas_rx_data *priv = udc_get_private(dev);                           \
                                                                                                    \
 		k_thread_create(&priv->thread_data, udc_renesas_rx_stack_##n,                      \
-				K_THREAD_STACK_SIZEOF(udc_renesas_rx_stack_##n),                   \
+				K_KERNEL_STACK_SIZEOF(udc_renesas_rx_stack_##n),                   \
 				udc_renesas_rx_thread_##n, (void *)dev, NULL, NULL,                \
 				K_PRIO_COOP(CONFIG_UDC_RENESAS_RX_THREAD_PRIORITY), K_ESSENTIAL,   \
 				K_NO_WAIT);                                                        \
