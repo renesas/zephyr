@@ -3,7 +3,7 @@
 Power
 #####
 
-Power management, charging, regulators, reset, and wake-up controllers.
+Power management, charging, regulators, voltage monitors, reset, and wake-up controllers.
 
 .. toctree::
    :maxdepth: 1
@@ -15,4 +15,5 @@ Power management, charging, regulators, reset, and wake-up controllers.
    reset.rst
    tcpc.rst
    usbc_vbus.rst
+   vmon.rst
    wuc.rst
