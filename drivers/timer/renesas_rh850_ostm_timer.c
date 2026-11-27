@@ -116,11 +116,9 @@ static void ostm_period_set(uint32_t period_counts)
 
 void sys_clock_set_timeout(uint32_t ticks, bool idle)
 {
-	if (!IS_ENABLED(CONFIG_TICKLESS_KERNEL)) {
-		return;
-	}
+	ARG_UNUSED(idle);
 
-	if (ticks == K_TICKS_FOREVER) {
+	if (!IS_ENABLED(CONFIG_TICKLESS_KERNEL)) {
 		return;
 	}
 
@@ -129,7 +127,7 @@ void sys_clock_set_timeout(uint32_t ticks, bool idle)
 	k_spinlock_key_t key = k_spin_lock(&data->lock);
 
 	/* Clamp the ticks value to a valid range */
-	ticks = CLAMP(ticks - 1, 0, (int32_t)MAX_TICKS);
+	ticks = CLAMP(ticks, 1U, (uint32_t)MAX_TICKS) - 1U;
 
 	/* Calculate the timer delay in cycles */
 	uint32_t now = sys_clock_cycle_get_32();
@@ -249,7 +247,7 @@ static int sys_clock_driver_init(void)
 		.period_counts = 0,                                                                \
 		.channel = DT_PROP(TIMER_NODE, channel),                                           \
 		.p_callback = ostm_irq_handler,                                                    \
-		.p_context = DEVICE_DT_INST_GET(0),                                                \
+		.p_context = (void *) DEVICE_DT_INST_GET(0),                                       \
 		.p_extend = &g_timer0_extend,                                                      \
 		.cycle_end_ipl = DT_IRQ(TIMER_NODE, priority),                                     \
 		.cycle_end_irq = DT_IRQN(TIMER_NODE),                                              \
