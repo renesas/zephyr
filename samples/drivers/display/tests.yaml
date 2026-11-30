@@ -13,6 +13,7 @@ tests:
     integration_platforms:
       - rza2m_evk
     extra_args:
+      - SHIELD=renesas_rsk_tft
       - EXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_xrgb8888.overlay
     harness: console
     harness_config:
@@ -92,6 +93,7 @@ tests:
       - nucleo_g071rb/stm32g071xx
       - m5stack_atoms3/esp32s3/procpu
       - mimxrt595_evk/mimxrt595s/cm33
+      - rza2m_evk
       - rza3m_ek
       - mimxrt2660_evk/mimxrt2663/cm85
       - stm32h757i_eval/stm32h757xx/m7
@@ -122,5 +124,6 @@ tests:
       - platform:stm32h747i_disco/stm32h747xx/m7:SHIELD=st_b_lcd40_dsi1_mb1166_a09
       - platform:mimxrt1040_evk/mimxrt1042:SHIELD=rk043fn02h_ct
       - platform:nucleo_u575zi_q/stm32u575xx:SHIELD=x_nucleo_gfx02z1_az2
+      - platform:rza2m_evk:SHIELD=renesas_rsk_tft
       - platform:rza3m_ek:SHIELD=rtkapplcdms02001be
       - platform:mimxrt2660_evk/mimxrt2663/cm85:SHIELD=lcd_par_s035_8080

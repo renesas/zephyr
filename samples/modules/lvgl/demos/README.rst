@@ -102,6 +102,15 @@ your board name to build for a real board.
 Alternatively, if building from a 64-bit host machine, the previous target
 board argument may also be replaced by ``native_sim/native/64``.
 
+On :zephyr:board:`rza2m_evk`, build the benchmark with the :ref:`renesas_rsk_tft` shield:
+
+.. zephyr-app-commands::
+   :zephyr-app: samples/modules/lvgl/demos
+   :board: rza2m_evk
+   :shield: renesas_rsk_tft
+   :gen-args: -DCONFIG_LV_Z_DEMO_BENCHMARK=y
+   :goals: build
+
 References
 **********
 

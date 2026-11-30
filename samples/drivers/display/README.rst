@@ -198,12 +198,13 @@ Building and Running
 
 As this is a generic sample it should work with any display supported by Zephyr.
 
-On :zephyr:board:`rza2m_evk`, use the XRGB8888 framebuffer with the RSK TFT
-application board connected from SUB CN15 to TFT CN32, with SW6-6 and SW6-7 on:
+On :zephyr:board:`rza2m_evk`, use the XRGB8888 framebuffer with the
+:ref:`renesas_rsk_tft` shield:
 
 .. zephyr-app-commands::
    :zephyr-app: samples/drivers/display
    :board: rza2m_evk
+   :shield: renesas_rsk_tft
    :gen-args: -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_xrgb8888.overlay
    :goals: build
    :compact:

@@ -64,25 +64,23 @@ Here is an example for building and flashing the :zephyr:code-sample:`hello_worl
 Display
 *******
 
-The VDC6 driver supports parallel RGB output with RGB565 framebuffers and an RGB888
-output bus. Native LVDS output is not supported.
+The VDC6 driver uses an RGB888 parallel output bus. It supports RGB565, XRGB8888,
+YUYV, and CLUT1, CLUT4, and CLUT8 framebuffers.
 
-The display sample and read/write test board overlays target an ER-TFT070-2 panel on
-the RSK TFT application board. Connect CN15 on the RZ/A2M SUB board to CN32 on the
-RSK TFT board and set SW6-6 and SW6-7 on the SUB board to ON. Follow the TFT board
-application note for power and connector orientation.
+The display sample and read/write tests use the :ref:`renesas_rsk_tft` shield.
+See the shield documentation for wiring and switch settings.
 
 The panel uses DE mode with HS and VS held high, an 800 x 480 active area and a
 33 MHz pixel clock. P7_6 controls the active-high backlight enable. The board pinctrl
-file defines the RGB, clock and DE pin state; each application overlay enables the
-controller and provides the panel timing and backlight configuration. Applications
-without these overlays leave VDC6 disabled.
+file defines the RGB, clock and DE pin state. The shield enables the controller
+and supplies the panel timing and backlight configuration.
 
 Build the common display sample:
 
 .. zephyr-app-commands::
    :zephyr-app: samples/drivers/display
    :board: rza2m_evk
+   :shield: renesas_rsk_tft
    :gen-args: -DCONFIG_TEST=y
    :goals: build
 
@@ -94,17 +92,18 @@ Build the common display read/write tests:
 .. zephyr-app-commands::
    :zephyr-app: tests/drivers/display/display_read_write
    :board: rza2m_evk
+   :shield: renesas_rsk_tft
    :goals: build
 
 After loading and resetting the board, check the console for four passing tests,
-three skipped format-specific tests and ``PROJECT EXECUTION SUCCESSFUL``.
-Readback checks the active SRAM framebuffer;
-it does not verify panel colors or electrical timing.
+five skipped format-specific tests, and ``PROJECT EXECUTION SUCCESSFUL``.
+Readback checks the active SRAM framebuffer. Verify colors on the panel and
+measure electrical timing separately.
 
 The driver reserves two non-cacheable framebuffers of 750 KiB each at 800 x 480.
-The read/write test adds a 1500 KiB comparison buffer. Check the linker memory report
-against the 3968 KiB internal SRAM budget; these allocations exclude application
-stacks, heaps and other data. External DDR/SDRAM is not required.
+The read/write test adds a 25 KiB scratch buffer for eight rows. Check the linker
+memory report against the 3968 KiB internal SRAM budget. These allocations exclude
+application stacks, heaps, and other data.
 
 CLUT1 black-and-white output
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -121,16 +120,21 @@ Build the common display sample with the extra CLUT1 overlay:
 
 .. code-block:: console
 
-   west build -p always -b rza2m_evk samples/drivers/display -d build-rza2m-clut1 -- \
+   west build -p always -b rza2m_evk samples/drivers/display \
+     -d build-rza2m-clut1 --shield renesas_rsk_tft -- \
      -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut1.overlay
 
-Use the same extra-overlay argument with
-``tests/drivers/display/display_read_write`` to build the CLUT1 read/write tests.
-The normal board overlay still supplies panel timing and wiring. Expect five
-passing tests, two skipped indexed-only tests and
-``PROJECT EXECUTION SUCCESSFUL`` on the board, then inspect the
-sample on the panel for correct black/white polarity, left-to-right bit order and
-partial updates. Readback alone does not verify physical scanout.
+Build the CLUT1 read/write tests from their Twister scenario. The ``-T`` option
+uses the shield, overlay, and Kconfig settings from the test definition.
+
+.. code-block:: console
+
+   west build -p always -b rza2m_evk tests/drivers/display/display_read_write \
+     -d build-rza2m-clut1-rw -T drivers.display.read_write.renesas_rza2m_vdc6.clut1
+
+Expect five passing tests, four skipped format-specific tests, and
+``PROJECT EXECUTION SUCCESSFUL`` on the board. Inspect the sample on the panel
+for correct black/white polarity, left-to-right bit order, and partial updates.
 
 Buffers use horizontal, most-significant-bit-first pixels, with each caller row
 rounded up to a whole byte from the descriptor pitch. Partial writes preserve
@@ -149,12 +153,12 @@ Enable ``CONFIG_DISPLAY_COLOR_PALETTE`` and set
 ``CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE`` to at least 16. The driver exposes these
 colors through display capabilities. Format and palette are fixed at build time.
 
-Build the existing color palette sample; its board overlay reuses the RGB panel setup:
+Build the color palette sample with the shield. The sample's board overlay selects I_4:
 
 .. code-block:: console
 
    west build -p always -b rza2m_evk samples/subsys/display/color_palette \
-     -d build-rza2m-clut4
+     -d build-rza2m-clut4 --shield renesas_rsk_tft
 
 The panel should show 16 vertical bands, from the configured black entry through
 red, green, blue and the remaining palette colors to white. Check color order
@@ -166,11 +170,9 @@ Build the shared read/write tests with CLUT4:
 .. code-block:: console
 
    west build -p always -b rza2m_evk tests/drivers/display/display_read_write \
-     -d build-rza2m-clut4-rw -- \
-     -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut4.overlay \
-     -DCONFIG_DISPLAY_COLOR_PALETTE=y -DCONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE=16
+     -d build-rza2m-clut4-rw -T drivers.display.read_write.renesas_rza2m_vdc6.clut4
 
-Expect five passing tests, two skipped format-specific tests and
+Expect five passing tests, four skipped format-specific tests, and
 ``PROJECT EXECUTION SUCCESSFUL``. Readback verifies packed indices and neighboring
 pixels; it does not verify palette lookup or physical scanout.
 
@@ -194,7 +196,7 @@ Build the palette sample with the CLUT8 extra overlay and palette capacity:
 .. code-block:: console
 
    west build -p always -b rza2m_evk samples/subsys/display/color_palette \
-     -d build-rza2m-clut8 -- \
+     -d build-rza2m-clut8 --shield renesas_rsk_tft -- \
      -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut8.overlay \
      -DCONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE=256
 
@@ -208,11 +210,9 @@ Build the shared CLUT8 read/write tests:
 .. code-block:: console
 
    west build -p always -b rza2m_evk tests/drivers/display/display_read_write \
-     -d build-rza2m-clut8-rw -- \
-     -DEXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut8.overlay \
-     -DCONFIG_DISPLAY_COLOR_PALETTE=y -DCONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE=256
+     -d build-rza2m-clut8-rw -T drivers.display.read_write.renesas_rza2m_vdc6.clut8
 
-Expect five passing tests, two skipped format-specific tests and
+Expect five passing tests, four skipped format-specific tests, and
 ``PROJECT EXECUTION SUCCESSFUL``. The indexed-byte test checks indices through 255,
 odd coordinates and pitch, neighboring pixels and destination padding.
 
@@ -222,8 +222,6 @@ palette field occupies 1024 bytes, so the sample keeps it outside the main stack
 These figures exclude other data, stacks and heaps; inspect the linker memory report
 against the 3968 KiB internal SRAM budget. CLUT8 reuses the mapped CLUT RAM and
 bank initialization/completion mechanism of CLUT4.
-
-See the `RSK TFT application board application note`_ for the panel board details.
 
 References
 **********
@@ -235,6 +233,3 @@ References
 
 .. _RZ/A2M-EVK Website:
    https://www.renesas.com/en/products/microcontrollers-microprocessors/rz-mpus/rza2m-evkit-rza2m-evaluation-kit
-
-.. _RSK TFT application board application note:
-   https://www.renesas.com/us/en/document/apn/rskrza1h-rsk-tft-application-board-application-note

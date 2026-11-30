@@ -137,3 +137,10 @@ tests:
       - CONFIG_LV_DEMO_MUSIC_LANDSCAPE=y
     tags:
       - shield
+  sample.modules.lvgl.demos.renesas_rsk_tft:
+    platform_allow: rza2m_evk
+    extra_args: SHIELD=renesas_rsk_tft
+    extra_configs:
+      - CONFIG_LV_Z_DEMO_BENCHMARK=y
+    tags:
+      - shield

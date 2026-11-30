@@ -53,13 +53,21 @@ Boards with integrated displays that support color palettes include:
 For simulation, the sample can also run on :zephyr:board:`native_sim <native_sim>`
 with the SDL display driver configured for I_4 pixel format.
 
-The :zephyr:board:`rza2m_evk` can use the external RSK TFT application board
-through VDC6 CLUT4 and parallel RGB. Its board overlay selects I_4 and supplies
-an opaque 16-color palette. An extra overlay selects I_8 and a 256-color palette.
-See the board documentation for LCD wiring, switches and CLUT8 build commands.
+On :zephyr:board:`rza2m_evk`, select the :ref:`renesas_rsk_tft` shield for parallel
+RGB output. The sample's board overlay selects I_4 and supplies an opaque
+16-color palette. An extra overlay selects I_8 and a 256-color palette.
+See the board documentation for CLUT8 build commands.
 
 Building and Running
 ********************
+
+Example building for :zephyr:board:`rza2m_evk`:
+
+.. zephyr-app-commands::
+   :zephyr-app: samples/subsys/display/color_palette
+   :board: rza2m_evk
+   :shield: renesas_rsk_tft
+   :goals: build
 
 Example building for :zephyr:board:`native_sim <native_sim>`:
 

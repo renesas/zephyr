@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
 /* RZ/A2M SUB CN15 to RSK TFT CN32; SW6-6 and SW6-7 ON. */
 / {
 	chosen {
@@ -28,13 +30,13 @@
 };
 
 &vdc6 {
-	status = "okay";
 	pinctrl-0 = <&vdc6_rgb>;
 	pinctrl-names = "default";
 	output-mode = "parallel-rgb";
 	width = <800>;
 	height = <480>;
 	backlight-gpios = <&gpio7 6 GPIO_ACTIVE_HIGH>;
+	status = "okay";
 
 	display-timings {
 		compatible = "zephyr,panel-timing";

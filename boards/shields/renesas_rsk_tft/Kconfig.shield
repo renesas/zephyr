@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+config SHIELD_RENESAS_RSK_TFT
+	def_bool $(shields_list_contains,renesas_rsk_tft)

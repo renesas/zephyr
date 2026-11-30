@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+shield:
+  name: renesas_rsk_tft
+  full_name: RSK TFT Application Board for RZ/A2M EVK
+  vendor: renesas
+  supported_features:
+    - display

@@ -17,12 +17,15 @@ tests:
       - reterminal_e1002/esp32s3/procpu
       - inkplate_6color/esp32/procpu
       - rza2m_evk
+    extra_args:
+      - platform:rza2m_evk:SHIELD=renesas_rsk_tft
   sample.display.color_palette.renesas_rza2m_vdc6.clut8:
     platform_allow:
       - rza2m_evk
     integration_platforms:
       - rza2m_evk
     extra_args:
+      - SHIELD=renesas_rsk_tft
       - EXTRA_DTC_OVERLAY_FILE=boards/rza2m_evk_clut8.overlay
     extra_configs:
       - CONFIG_DISPLAY_COLOR_PALETTE_MAX_SIZE=256

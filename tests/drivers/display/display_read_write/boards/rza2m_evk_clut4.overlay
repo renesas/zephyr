@@ -1,6 +1,0 @@
-/*
- * SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
- * SPDX-License-Identifier: Apache-2.0
- */
-
-#include "../../../../../samples/subsys/display/color_palette/boards/rza2m_evk.overlay"

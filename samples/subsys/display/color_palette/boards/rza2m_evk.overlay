@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#include "../../../../drivers/display/boards/rza2m_evk.overlay"
 #include <zephyr/dt-bindings/display/panel.h>
 
 &vdc6 {
