@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+config ERROR_CONTROLLER_RENESAS_RCAR
+	bool "Renesas R-Car ECM error controller"
+	default y
+	depends on DT_HAS_RENESAS_RCAR_ECM_ENABLED
+	select USE_RCARSOC_DRV_ECM
+	help
+	  Enable the Renesas R-Car ECM error controller driver.

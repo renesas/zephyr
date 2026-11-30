@@ -19,4 +19,6 @@ config ERROR_CONTROLLER_INIT_PRIORITY
 	help
 	  Error controller driver device initialization priority.
 
+source "drivers/error_controller/Kconfig.renesas_rcar"
+
 endif # ERROR_CONTROLLER
