@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+tests:
+  drivers.watchdog.multistage:
+    tags:
+      - drivers
+      - watchdog
+    depends_on: watchdog
+    filter: dt_alias_exists("watchdog0") and dt_compat_enabled("renesas,rcar-wwdt")
+    expect_reboot: true
