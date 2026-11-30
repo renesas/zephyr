@@ -523,6 +523,11 @@
 				 <&scmi_reset R8A78000_RESET_SWDT1>;
 		};
 
+		ecm: error-controller@189a0000 {
+			interrupts = <GIC_SPI 774 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_ZRD12_RT_MAIN>;
+		};
+
 		wwdt0: watchdog@1c100000 {
 			interrupts = <GIC_SPI 655 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
 			clocks = <&rclk>;

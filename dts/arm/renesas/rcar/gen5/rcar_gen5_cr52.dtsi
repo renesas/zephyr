@@ -1077,6 +1077,14 @@
 			status = "disabled";
 		};
 
+		ecm: error-controller@189a0000 {
+			compatible = "renesas,rcar-ecm";
+			reg = <0x189a0000 0xc00>;
+			interrupt-parent = <&gic>;
+			#errctl-cells = <2>;
+			status = "disabled";
+		};
+
 		wwdt0: watchdog@1c100000 {
 			compatible = "renesas,rcar-wwdt";
 			reg = <0x1c100000 0x18>;
