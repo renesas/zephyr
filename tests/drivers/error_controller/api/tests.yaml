@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+tests:
+  drivers.error_controller.api:
+    tags:
+      - drivers
+      - error_controller
+      - userspace
+    filter: dt_node_has_prop("/zephyr,user", "errctls")
+    harness: ztest
+    integration_platforms:
+      - rcar_ironhide_x5h/r8a78000/r52
