@@ -6,17 +6,22 @@
 
 if(CONFIG_MBEDTLS)
 
-  # Create an interface library named "mbedTLS":
+  # Create an interface library named "mbedtls_iface":
   # - This is the library other modules/subsystems link against.
   # - It contains some Mbed TLS configuration flags (ex: MBEDTLS_CONFIG_FILE
   #   and TF_PSA_CRYPTO_CONFIG_FILE) which are used in Mbed TLS build, but
   #   which must also be defined when Zephyr code includes headers
   #   from Mbed TLS.
   # - It contains public include directories which are provided by Mbed TLS.
-  zephyr_interface_library_named(mbedTLS)
+  zephyr_interface_library_named(mbedtls_iface)
 
-  # Explicitly link zephyr_interface to mbedTLS
-  zephyr_link_libraries(mbedTLS)
+  # Keep mbedTLS library as alias since downstream versions of Zephyr or
+  # modules might still refer to it.
+  add_library(mbedTLS ALIAS mbedtls_iface)
+  set_property(GLOBAL APPEND PROPERTY ZEPHYR_INTERFACE_LIBS mbedTLS)
+
+  # Explicitly link zephyr_interface to mbedtls_iface
+  zephyr_link_libraries(mbedtls_iface)
 
   if(CONFIG_MBEDTLS_BUILTIN)
 
