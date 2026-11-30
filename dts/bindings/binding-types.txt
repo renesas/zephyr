@@ -50,6 +50,7 @@ dma	DMA (Direct Memory Access)
 dsa	DSA (Distributed Switch Architecture)
 dsp	DSP (Digital Signal Processor)
 edac	EDAC (Error Detection and Correction)
+error_controller	Error Controller
 espi	ESPI (Enhanced Serial Peripheral Interface)
 ethernet	Ethernet
 firmware	Firmware

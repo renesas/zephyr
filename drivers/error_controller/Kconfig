@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig ERROR_CONTROLLER
+	bool "Error controller drivers"
+	select EXPERIMENTAL
+	help
+	  Enable support for error controller drivers.
+
+if ERROR_CONTROLLER
+
+module = ERROR_CONTROLLER
+module-str = error_controller
+source "subsys/logging/Kconfig.template.log_config"
+
+config ERROR_CONTROLLER_INIT_PRIORITY
+	int "Error controller init priority"
+	default KERNEL_INIT_PRIORITY_DEVICE
+	help
+	  Error controller driver device initialization priority.
+
+endif # ERROR_CONTROLLER

@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Common fields for error controllers.
+
+  A controller binding names its specifier cells in errctl-cells. The "id" cell
+  is required and holds the error source. The optional "action" cell holds the
+  reactions as a mask of ERROR_CONTROLLER_ACTION_* values from
+  <zephyr/dt-bindings/error_controller/error_controller.h>.
+
+  The consumer binding defines how its driver uses the action cell: as the
+  reactions to configure, or as the reactions the driver may select from at
+  run time.
+
+properties:
+  "#errctl-cells":
+    type: int
+    required: true
+    description: Number of cells in an errctls specifier.
