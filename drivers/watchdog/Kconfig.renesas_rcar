@@ -5,8 +5,9 @@ config WDT_RENESAS_RCAR
 	bool "Window Watchdog Timer Driver for Renesas R-Car"
 	default y
 	depends on DT_HAS_RENESAS_RCAR_WWDT_ENABLED
+	select ERROR_CONTROLLER
+	select HAS_WDT_MULTISTAGE
 	select USE_RCARSOC_DRV_WATCHDOG
-	select USE_RCARSOC_DRV_ECM
 	help
 	  Enable Window Watchdog Timer driver for Renesas R-Car
 

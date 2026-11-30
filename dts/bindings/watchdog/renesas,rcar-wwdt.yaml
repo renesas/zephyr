@@ -22,10 +22,6 @@ properties:
     required: true
     description: The two module reset domains of the WWDT instance
 
-  warning-irq-enabled:
-    type: boolean
-    description: Enable early warning interrupt threshold in 75 percent
-
   error-mode:
     type: string
     enum:
@@ -37,3 +33,12 @@ properties:
        - nmi: generates an NMI request for ECM.
        - reset: generates a reset request for ECM.
       Defaults to "reset" (hardware reset value for handling error mode).
+
+  errctls:
+    type: phandle-array
+    required: true
+    description: |
+      ECM error sources: the reset mode output first, then the NMI mode output.
+      The action cell lists the ECM reactions allowed for a WWDT error:
+      - ERROR_CONTROLLER_ACTION_RESET for WDT_FLAG_RESET_SOC
+      - ERROR_CONTROLLER_ACTION_INTERRUPT for WDT_FLAG_RESET_NONE with a timeout callback.

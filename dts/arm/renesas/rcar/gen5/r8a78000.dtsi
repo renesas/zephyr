@@ -9,6 +9,8 @@
 #include <renesas/r8a78000_power_domains.dtsi>
 #include <zephyr/dt-bindings/clock/r8a78000_cpg_mssr.h>
 #include <zephyr/dt-bindings/clock/renesas_rcar_adg.h>
+#include <zephyr/dt-bindings/error_controller/error_controller.h>
+#include <zephyr/dt-bindings/error_controller/renesas_rcar_ecm.h>
 #include <zephyr/dt-bindings/reset/r8a78000_reset.h>
 #include <zephyr/dt-bindings/pwm/pwm.h>
 
@@ -534,7 +536,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT00>,
 				 <&scmi_reset R8A78000_RESET_WWDT01>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 25) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(6, 8) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt1: watchdog@1c110000 {
@@ -542,7 +545,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT10>,
 				 <&scmi_reset R8A78000_RESET_WWDT11>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 24) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(6, 9) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt2: watchdog@1c120000 {
@@ -550,7 +554,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT20>,
 				 <&scmi_reset R8A78000_RESET_WWDT21>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 23) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(7, 4) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt3: watchdog@1c130000 {
@@ -558,7 +563,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT30>,
 				 <&scmi_reset R8A78000_RESET_WWDT31>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 22) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(7, 5) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt4: watchdog@1c140000 {
@@ -566,7 +572,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT40>,
 				 <&scmi_reset R8A78000_RESET_WWDT41>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 21) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(7, 6) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt5: watchdog@1c150000 {
@@ -574,7 +581,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT50>,
 				 <&scmi_reset R8A78000_RESET_WWDT51>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 20) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(7, 7) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt6: watchdog@1c160000 {
@@ -582,7 +590,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT60>,
 				 <&scmi_reset R8A78000_RESET_WWDT61>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 19) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(7, 8) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt7: watchdog@1c170000 {
@@ -590,7 +599,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT70>,
 				 <&scmi_reset R8A78000_RESET_WWDT71>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 18) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(7, 9) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt8: watchdog@1c180000 {
@@ -598,7 +608,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT80>,
 				 <&scmi_reset R8A78000_RESET_WWDT81>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 17) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(7, 10) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt9: watchdog@1c190000 {
@@ -606,7 +617,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT90>,
 				 <&scmi_reset R8A78000_RESET_WWDT91>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 16) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(7, 11) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt10: watchdog@1c1a0000 {
@@ -614,7 +626,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT100>,
 				 <&scmi_reset R8A78000_RESET_WWDT101>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 12) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(6, 10) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt11: watchdog@1c1b0000 {
@@ -622,7 +635,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT110>,
 				 <&scmi_reset R8A78000_RESET_WWDT111>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 13) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(6, 11) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt12: watchdog@1c1c0000 {
@@ -630,7 +644,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT120>,
 				 <&scmi_reset R8A78000_RESET_WWDT121>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 14) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(7, 2) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt13: watchdog@1c1d0000 {
@@ -638,7 +653,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT130>,
 				 <&scmi_reset R8A78000_RESET_WWDT131>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(1, 15) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(7, 3) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt14: watchdog@1c1e0000 {
@@ -646,7 +662,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT140>,
 				 <&scmi_reset R8A78000_RESET_WWDT141>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(22, 23) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(22, 16) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt15: watchdog@1c1f0000 {
@@ -654,7 +671,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT150>,
 				 <&scmi_reset R8A78000_RESET_WWDT151>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(22, 24) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(22, 17) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt16: watchdog@1c200000 {
@@ -662,7 +680,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT160>,
 				 <&scmi_reset R8A78000_RESET_WWDT161>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(22, 25) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(22, 18) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt17: watchdog@1c210000 {
@@ -670,7 +689,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT170>,
 				 <&scmi_reset R8A78000_RESET_WWDT171>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(22, 26) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(22, 19) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt18: watchdog@1c220000 {
@@ -678,7 +698,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT180>,
 				 <&scmi_reset R8A78000_RESET_WWDT181>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(22, 27) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(22, 20) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		wwdt19: watchdog@1c230000 {
@@ -686,7 +707,8 @@
 			clocks = <&rclk>;
 			resets = <&scmi_reset R8A78000_RESET_WWDT190>,
 				 <&scmi_reset R8A78000_RESET_WWDT191>;
-			warning-irq-enabled;
+			errctls = <&ecm RCAR_ECM_SOURCE(22, 28) ERROR_CONTROLLER_ACTION_NONE>,
+				  <&ecm RCAR_ECM_SOURCE(22, 21) ERROR_CONTROLLER_ACTION_NONE>;
 		};
 
 		ostm0: timer@1c060000 {

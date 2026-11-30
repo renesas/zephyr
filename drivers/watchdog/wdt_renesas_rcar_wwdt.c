@@ -16,44 +16,18 @@
 #include <zephyr/sys/util.h>
 #include <r_wwdt_api.h>
 #include <r_wwdt_reg.h>
-#include <r_ecm.h>
-#include <r_error_domain_id.h>
-#include <r_ecm_reg.h>
+#include <zephyr/drivers/error_controller.h>
 
 #define WDTA0WS_MASK                3
 #define RCAR_WWDT_RT_CHANNEL_COUNT  20
 #define R_WWDT_CHANNEL_ADDR_STRIDE  0x00010000UL
-#define R_WWDT_ECM_DETECTION_ENABLE 1
 #define WWDT_TIMEOUT_MIN_CYCLES     BIT(9)  /* 512 */
 #define WWDT_TIMEOUT_MAX_CYCLES     BIT(16) /* 65536 */
 
+/* WDTA0MD takes its reset value 3 BUSCLK cycles after reset release; 1 us covers BUSCLK >= 3 MHz */
+#define WWDT_RESET_RELEASE_DELAY_US 1U
+
 #define WDT_RENESAS_RCAR_SUPPORTED_FLAGS (WDT_FLAG_RESET_NONE | WDT_FLAG_RESET_SOC)
-
-static const e_ecm_error_id_t wwdt_reset_ecm_id_map[RCAR_WWDT_RT_CHANNEL_COUNT] = {
-	[0] = WWDT0_DETECTS_ERROR_RES_IS_OUTPUT,   [1] = WWDT1_DETECTS_ERROR_RES_IS_OUTPUT,
-	[2] = WWDT2_DETECTS_ERROR_RES_IS_OUTPUT,   [3] = WWDT3_DETECTS_ERROR_RES_IS_OUTPUT,
-	[4] = WWDT4_DETECTS_ERROR_RES_IS_OUTPUT,   [5] = WWDT5_DETECTS_ERROR_RES_IS_OUTPUT,
-	[6] = WWDT6_DETECTS_ERROR_RES_IS_OUTPUT,   [7] = WWDT7_DETECTS_ERROR_RES_IS_OUTPUT,
-	[8] = WWDT8_DETECTS_ERROR_RES_IS_OUTPUT,   [9] = WWDT9_DETECTS_ERROR_RES_IS_OUTPUT,
-	[10] = WWDT10_DETECTS_ERROR_RES_IS_OUTPUT, [11] = WWDT11_DETECTS_ERROR_RES_IS_OUTPUT,
-	[12] = WWDT12_DETECTS_ERROR_RES_IS_OUTPUT, [13] = WWDT13_DETECTS_ERROR_RES_IS_OUTPUT,
-	[14] = WWDT14_DETECTS_ERROR_RES_IS_OUTPUT, [15] = WWDT15_DETECTS_ERROR_RES_IS_OUTPUT,
-	[16] = WWDT16_DETECTS_ERROR_RES_IS_OUTPUT, [17] = WWDT17_DETECTS_ERROR_RES_IS_OUTPUT,
-	[18] = WWDT18_DETECTS_ERROR_RES_IS_OUTPUT, [19] = WWDT19_DETECTS_ERROR_RES_IS_OUTPUT,
-};
-
-static const e_ecm_error_id_t wwdt_nmi_ecm_id_map[RCAR_WWDT_RT_CHANNEL_COUNT] = {
-	[0] = WWDT0_DETECTS_ERROR_NMI_IS_OUTPUT,   [1] = WWDT1_DETECTS_ERROR_NMI_IS_OUTPUT,
-	[2] = WWDT2_DETECTS_ERROR_NMI_IS_OUTPUT,   [3] = WWDT3_DETECTS_ERROR_NMI_IS_OUTPUT,
-	[4] = WWDT4_DETECTS_ERROR_NMI_IS_OUTPUT,   [5] = WWDT5_DETECTS_ERROR_NMI_IS_OUTPUT,
-	[6] = WWDT6_DETECTS_ERROR_NMI_IS_OUTPUT,   [7] = WWDT7_DETECTS_ERROR_NMI_IS_OUTPUT,
-	[8] = WWDT8_DETECTS_ERROR_NMI_IS_OUTPUT,   [9] = WWDT9_DETECTS_ERROR_NMI_IS_OUTPUT,
-	[10] = WWDT10_DETECTS_ERROR_NMI_IS_OUTPUT, [11] = WWDT11_DETECTS_ERROR_NMI_IS_OUTPUT,
-	[12] = WWDT12_DETECTS_ERROR_NMI_IS_OUTPUT, [13] = WWDT13_DETECTS_ERROR_NMI_IS_OUTPUT,
-	[14] = WWDT14_DETECTS_ERROR_NMI_IS_OUTPUT, [15] = WWDT15_DETECTS_ERROR_NMI_IS_OUTPUT,
-	[16] = WWDT16_DETECTS_ERROR_NMI_IS_OUTPUT, [17] = WWDT17_DETECTS_ERROR_NMI_IS_OUTPUT,
-	[18] = WWDT18_DETECTS_ERROR_NMI_IS_OUTPUT, [19] = WWDT19_DETECTS_ERROR_NMI_IS_OUTPUT,
-};
 
 /* WDT time-out periods. */
 enum e_wwdt_timeout {
@@ -75,18 +49,30 @@ struct wwdt_rcar_config {
 	struct reset_dt_spec ms_reset_id1;
 	uint32_t rclk_freq_hz;
 	uint8_t channel_id;
-	bool irq_75p_enabled;
 	wwdt_erm_t error_mode;
 	void (*irq_config_func)(const struct device *dev);
+	/* ECM source of the WWDT error output selected by error-mode */
+	struct error_controller_dt_spec ecm;
 };
 
 struct wwdt_rcar_data {
 	DEVICE_MMIO_RAM; /* Must be first */
-	struct wdt_timeout_cfg timeout_cfg;
+	const struct device *dev;
+	/* Runs on the 75% warning interrupt */
+	wdt_callback_t warning_cb;
+	/* Runs on the ECM interrupt for a WWDT error */
+	wdt_callback_t timeout_cb;
+	/* Reset flags of the last timeout stage */
+	uint8_t reset_flags;
 	uint8_t overflow_code;
 	uint8_t window_code;
 	bool timeout_installed;
+	/* WDTA0MD is write-once until the next module reset */
+	bool mode_written;
 	bool started;
+	/* The ECM reported a WWDT error: the counter is stopped until a reset */
+	bool expired;
+	struct error_controller_callback ecm_cb;
 };
 
 /*
@@ -106,33 +92,39 @@ static void rcar_wwdt_write8(const struct device *dev, uint32_t offset, uint8_t 
 }
 
 /*
- * Configure ECM handling for WWDT error signals.
+ * WWDT error reported by the ECM. The counter is stopped and can only be
+ * restarted by a reset.
+ */
+static void wwdt_rcar_ecm_handler(const struct device *ecm_dev,
+				  struct error_controller_callback *cb)
+{
+	struct wwdt_rcar_data *data = CONTAINER_OF(cb, struct wwdt_rcar_data, ecm_cb);
+
+	ARG_UNUSED(ecm_dev);
+
+	data->expired = true;
+
+	if (data->timeout_cb != NULL) {
+		data->timeout_cb(data->dev, 0U);
+	}
+}
+
+/*
+ * Configure the ECM reaction to a WWDT error.
  *
- * On R-Car, WWDT error outputs from RT-core WWDT channels 0 to 19
- * are not routed directly to the reset controller or to the CPU as NMI.
- * Instead, each WWDT error signal is first captured by the ECM.
- *
- * Depending on the WWDT error mode, this function selects the corresponding
- * ECM error ID for either:
- *   - WWDT reset-output error signal, or
- *   - WWDT NMI-output error signal.
- *
- * After selecting the ECM error ID, error detection is enabled in ECM.
- *
- * If the Zephyr watchdog timeout configuration requests a SoC reset
- * through WDT_FLAG_RESET_SOC, ECM reset generation is enabled for the
- * selected WWDT error. In this case, when WWDT detects an error such as
- * overflow, ECM forwards an internal reset request to the reset controller.
- *
- * Otherwise, ECM interrupt notification is enabled for the selected WWDT
- * error so that the error is reported as an ECM notification instead of
- * generating a SoC reset.
+ * The reaction follows the last timeout stage:
+ * - WDT_FLAG_RESET_SOC: the ECM requests a SoC reset.
+ * - WDT_FLAG_RESET_NONE with a callback: the ECM interrupt runs the callback.
+ * - WDT_FLAG_RESET_NONE without a callback: the error is not reported.
  */
 static int rcar_wwdt_error_detection_config(const struct device *dev)
 {
 	const struct wwdt_rcar_config *config = dev->config;
 	struct wwdt_rcar_data *data = dev->data;
-	e_ecm_error_id_t wwdt_ecm_id;
+	const struct error_controller_dt_spec *ecm = &config->ecm;
+	struct error_controller_source_cfg ecm_cfg = {
+		.actions = ERROR_CONTROLLER_ACTION_NONE,
+	};
 	int ret;
 
 	if (config->channel_id >= RCAR_WWDT_RT_CHANNEL_COUNT) {
@@ -140,135 +132,197 @@ static int rcar_wwdt_error_detection_config(const struct device *dev)
 		return -EINVAL;
 	}
 
-	if (config->error_mode == ERM_RESET_MODE) {
-		wwdt_ecm_id = wwdt_reset_ecm_id_map[config->channel_id];
+	if (data->reset_flags == WDT_FLAG_RESET_SOC) {
+		ecm_cfg.actions = ERROR_CONTROLLER_ACTION_RESET;
+	} else if (data->timeout_cb != NULL) {
+		ecm_cfg.actions = ERROR_CONTROLLER_ACTION_INTERRUPT;
+
+		/* The callback must be registered before the interrupt reaction is enabled */
+		error_controller_init_callback(&data->ecm_cb, wwdt_rcar_ecm_handler,
+					       ecm->source);
+
+		ret = error_controller_manage_callback(ecm->dev, &data->ecm_cb, true);
+		if (ret != 0) {
+			return ret;
+		}
 	} else {
-		wwdt_ecm_id = wwdt_nmi_ecm_id_map[config->channel_id];
+		/* No reaction: detection is disabled below */
 	}
 
-	ret = R_ECM_SetDetection(wwdt_ecm_id, R_WWDT_ECM_DETECTION_ENABLE);
+	/* The ECM error status survives a reset other than power-on: drop a stale error */
+	ret = error_controller_status_clear(ecm->dev, ecm->source);
 	if (ret != 0) {
-		return -EIO;
+		return ret;
 	}
 
-	if ((data->timeout_cfg.flags & (WDT_FLAG_RESET_SOC)) != 0U) {
-		/* Enable Generating internal reset when WWDT overflow by ECM */
-		ret = R_ECM_SetReset(wwdt_ecm_id, R_WWDT_ECM_DETECTION_ENABLE);
-		if (ret != 0) {
-			return -EIO;
-		}
-	} else {
-		/* Notification interrupt ECM  */
-		ret = R_ECM_SetInterruptNotification(wwdt_ecm_id, 1);
-		if (ret != 0) {
-			return -EIO;
-		}
+	ret = error_controller_configure(ecm->dev, ecm->source, &ecm_cfg);
+	if (ret != 0) {
+		return ret;
 	}
 
-	return 0;
+	return error_controller_source_enable(ecm->dev, ecm->source,
+					      ecm_cfg.actions != ERROR_CONTROLLER_ACTION_NONE);
 }
 
-/*
- * WWDT only supports a 75% warning interrupt. WWDT overflow/error
- * handling is performed by ECM, which can generate a reset or NMI/ECM
- * notification.
- *
- * Therefore, the Zephyr watchdog timeout callback is mapped to the WWDT 75%
- * warning interrupt, not to a WWDT overflow interrupt. The callback gives
- * software an early warning before the WWDT reaches its overflow condition.
- */
+/* Raised at 75% of the overflow period, while the counter can still be refreshed */
 static void wwdt_rcar_75percent_isr(const void *arg)
 {
 	const struct device *dev = arg;
 	const struct wwdt_rcar_config *config = dev->config;
 	struct wwdt_rcar_data *data = dev->data;
 
-	/*
-	 * Wait for one RCLK pulse with for the 75% interrupt signal to deassert
-	 * and prevent the handler from being triggered repeatedly.
-	 */
+	/* The interrupt signal stays asserted for one RCLK cycle: avoid re-entering the ISR */
 	k_busy_wait(DIV_ROUND_UP(USEC_PER_SEC, config->rclk_freq_hz));
 
-	if (data->timeout_cfg.callback != NULL) {
-		data->timeout_cfg.callback(dev, 0U);
+	if (data->warning_cb != NULL) {
+		data->warning_cb(dev, 0U);
 	}
+}
+
+/* Check the WWDT error stage: the only stage, or the second one of a multistage timeout */
+static int wwdt_rcar_check_error_stage(const struct wwdt_rcar_config *config,
+				       const struct wdt_timeout_cfg *error)
+{
+	bool reset_soc = (error->flags & WDT_FLAG_RESET_MASK) == WDT_FLAG_RESET_SOC;
+
+	if ((error->flags & ~WDT_RENESAS_RCAR_SUPPORTED_FLAGS) != 0) {
+		return -ENOTSUP;
+	}
+
+	if (error->window.max == 0U || error->window.min > error->window.max) {
+		return -EINVAL;
+	}
+
+	/* The ECM resets the SoC as it raises its interrupt: a timeout callback would not run */
+	if (reset_soc && error->callback != NULL) {
+		LOG_ERR("Timeout callback is not supported with SoC reset");
+		return -ENOTSUP;
+	}
+
+	/* The errctls action cell lists the allowed ECM reactions */
+	if (reset_soc && (config->ecm.actions & ERROR_CONTROLLER_ACTION_RESET) == 0U) {
+		LOG_ERR("SoC reset requires ERROR_CONTROLLER_ACTION_RESET in errctls");
+		return -ENOTSUP;
+	}
+
+	if (error->callback != NULL &&
+	    (config->ecm.actions & ERROR_CONTROLLER_ACTION_INTERRUPT) == 0U) {
+		LOG_ERR("Timeout callback requires ERROR_CONTROLLER_ACTION_INTERRUPT in errctls");
+		return -ENOTSUP;
+	}
+
+	if (!reset_soc && error->callback == NULL) {
+		LOG_WRN("No callback or SoC reset; a WWDT error will not be reported");
+	}
+
+	return 0;
+}
+
+/* Check the 75% warning stage: the first stage of a multistage timeout */
+static int wwdt_rcar_check_warning_stage(const struct wwdt_rcar_config *config,
+					 const struct wdt_timeout_cfg *warning,
+					 const struct wdt_timeout_cfg *error)
+{
+	if (warning->flags != WDT_FLAG_RESET_NONE) {
+		LOG_ERR("The warning stage takes WDT_FLAG_RESET_NONE");
+		return -ENOTSUP;
+	}
+
+	if (warning->callback == NULL) {
+		LOG_ERR("The warning stage takes a callback");
+		return -EINVAL;
+	}
+
+	if (config->irq_config_func == NULL) {
+		LOG_ERR("The warning stage requires the 75 percent warning interrupt "
+			"in the 'interrupts' of this WWDT node");
+		return -ENOTSUP;
+	}
+
+	/* The refresh window comes from the second stage and must open before the warning */
+	if (warning->window.min != 0U || warning->window.max <= error->window.min ||
+	    warning->window.max >= error->window.max) {
+		LOG_ERR("The warning stage takes window.min 0 and a window.max within the "
+			"second stage window");
+		return -EINVAL;
+	}
+
+	return 0;
 }
 
 /*
  * Install one WWDT timeout configuration.
  *
- * Convert Zephyr window.max to a supported WWDT overflow period and map the
- * Zephyr refresh window to one of the supported WWDT window sizes: 25%, 50%,
- * 75%, or 100%.
+ * window.max of the last stage is rounded up to a supported overflow period.
+ * The window size (25%, 50%, 75% or 100%) applies to that period, so window.min
+ * is rounded up as well.
  *
- * WWDT only supports a local 75% warning interrupt. It does not generate
- * a direct CPU interrupt on overflow; overflow/error is captured by ECM and
- * may be routed to reset or notification/NMI.
- *
- * Therefore, cfg->callback is supported only through the 75% warning
- * interrupt. If the 75% interrupt is disabled, timeout callback on overflow
- * is not supported.
+ * With CONFIG_WDT_MULTISTAGE, the first stage is the warning interrupt at 75% of
+ * the overflow period and the second stage is the WWDT error. Only the second
+ * stage window restricts the refresh.
  */
 static int wdt_renesas_rcar_install_timeout(const struct device *dev,
 					    const struct wdt_timeout_cfg *cfg)
 {
 	struct wwdt_rcar_data *data = dev->data;
 	const struct wwdt_rcar_config *config = dev->config;
+	const struct wdt_timeout_cfg *warning = NULL;
+	const struct wdt_timeout_cfg *timeout = cfg;
+	wdt_callback_t warning_cb = NULL;
+	wdt_callback_t timeout_cb;
 	uint64_t requested_cycles;
 	uint32_t supported_cycles;
 	uint8_t percentage;
-
-	if (cfg->window.min > cfg->window.max || cfg->window.max == 0) {
-		return -EINVAL;
-	}
-
-	if ((cfg->flags & ~WDT_RENESAS_RCAR_SUPPORTED_FLAGS) != 0) {
-		return -ENOTSUP;
-	}
-
-	/* The timeout callback can only be serviced by the 75% warning interrupt. */
-	if (cfg->callback != NULL && !config->irq_75p_enabled) {
-		LOG_ERR("Timeout callback requires the 75 percent warning interrupt; "
-			"set 'warning-irq-enabled' on this WWDT node");
-		return -ENOTSUP;
-	}
-
-	/*
-	 * Neither a callback nor a SoC reset was requested: no Zephyr code
-	 * responds to the timeout. The WWDT overflow is only reported to the ECM,
-	 * which must handle it out-of-band (e.g. NMI).
-	 */
-	if (cfg->callback == NULL && (cfg->flags & WDT_FLAG_RESET_MASK) == WDT_FLAG_RESET_NONE) {
-		LOG_WRN("No Zephyr timeout response configured; WWDT overflow will "
-			"only be reported to the ECM");
-	}
+	int ret;
 
 	if (data->started) {
 		LOG_ERR("Cannot change timeout settings after wdt setup");
 		return -EBUSY;
 	}
 
-	/* Only one timeout configuration is supported when starting the watchdog trigger. */
-	if (data->timeout_installed == true) {
+	/* Only one timeout is supported */
+	if (data->timeout_installed) {
 		return -ENOMEM;
 	}
 
-	/*
-	 * Convert the requested timeout from milliseconds to CNTCLK cycles.
-	 * Round up to ensure that the selected WWDT overflow period is not
-	 * shorter than the timeout requested by the caller.
-	 */
-	requested_cycles = DIV_ROUND_UP((uint64_t)cfg->window.max * config->rclk_freq_hz, 1000U);
+#ifdef CONFIG_WDT_MULTISTAGE
+	if (cfg->next != NULL) {
+		warning = cfg;
+		timeout = cfg->next;
+
+		if (timeout->next != NULL) {
+			LOG_ERR("Only two timeout stages are supported");
+			return -ENOTSUP;
+		}
+	}
+#endif
+
+	ret = wwdt_rcar_check_error_stage(config, timeout);
+	if (ret != 0) {
+		return ret;
+	}
+
+	timeout_cb = timeout->callback;
+
+	if (warning != NULL) {
+		ret = wwdt_rcar_check_warning_stage(config, warning, timeout);
+		if (ret != 0) {
+			return ret;
+		}
+
+		warning_cb = warning->callback;
+	}
+
+	/* Round up so that the overflow period is not shorter than requested */
+	requested_cycles =
+		DIV_ROUND_UP((uint64_t)timeout->window.max * config->rclk_freq_hz, 1000U);
 
 	if (requested_cycles > WWDT_TIMEOUT_MAX_CYCLES) {
 		LOG_ERR("Settings window.max exceeds maximum allowed value");
 		return -EINVAL;
 	}
 
-	/*
-	 * WWDT overflow periods are powers of two from 2^9 to 2^16 CNTCLK cycles.
-	 * Select the first supported period greater than or equal to the request.
-	 */
+	/* Overflow periods are powers of two from 2^9 to 2^16 CNTCLK cycles */
 	supported_cycles = WWDT_TIMEOUT_MIN_CYCLES;
 	data->overflow_code = WWDT_TIMEOUT_512;
 
@@ -277,7 +331,18 @@ static int wdt_renesas_rcar_install_timeout(const struct device *dev,
 		data->overflow_code++;
 	}
 
-	percentage = ((uint64_t)(cfg->window.max - cfg->window.min) * 100U) / cfg->window.max;
+#ifdef CONFIG_WDT_MULTISTAGE
+	/* The warning interrupt must not be raised before the first stage window.max */
+	if (timeout != cfg &&
+	    DIV_ROUND_UP((uint64_t)cfg->window.max * config->rclk_freq_hz, 1000U) >
+		    (supported_cycles / 4U) * 3U) {
+		LOG_ERR("The warning stage window.max exceeds 75%% of the overflow period");
+		return -EINVAL;
+	}
+#endif
+
+	percentage = ((uint64_t)(timeout->window.max - timeout->window.min) * 100U) /
+		     timeout->window.max;
 
 	switch (percentage) {
 	case 25:
@@ -301,20 +366,15 @@ static int wdt_renesas_rcar_install_timeout(const struct device *dev,
 		return -ENOTSUP;
 	}
 
-	data->timeout_cfg = *cfg;
+	data->warning_cb = warning_cb;
+	data->timeout_cb = timeout_cb;
+	data->reset_flags = timeout->flags & WDT_FLAG_RESET_MASK;
 	data->timeout_installed = true;
 
 	return 0;
 }
 
-/*
- * Configure and start the WWDT.
- *
- * The timeout must be installed before setup. This function configures the
- * overflow period, refresh window, ECM error handling, optional NMI mode,
- * and optional 75% warning interrupt, then starts the asynchronous WWDT
- * counter. Once started, the WWDT configuration cannot be changed.
- */
+/* Configure and start the WWDT. The configuration cannot be changed afterwards. */
 static int wdt_renesas_rcar_setup(const struct device *dev, uint8_t options)
 {
 	const struct wwdt_rcar_config *config = dev->config;
@@ -327,7 +387,7 @@ static int wdt_renesas_rcar_setup(const struct device *dev, uint8_t options)
 		return -EFAULT;
 	}
 
-	if (data->started) {
+	if (data->started || data->mode_written) {
 		return -EBUSY;
 	}
 
@@ -339,7 +399,8 @@ static int wdt_renesas_rcar_setup(const struct device *dev, uint8_t options)
 		return -ENOTSUP;
 	}
 
-	mode = rcar_wwdt_read8(dev, WDTA0MD);
+	/* Start from the WDTA0MD reset value: reset mode, 75% interrupt disabled */
+	mode = WDTA0ERM;
 
 	mode |= WSIZE(data->window_code & WDTA0WS_MASK);
 
@@ -355,11 +416,20 @@ static int wdt_renesas_rcar_setup(const struct device *dev, uint8_t options)
 		mode &= ~WDTA0ERM;
 	}
 
-	if (config->irq_75p_enabled == true) {
+	if (data->warning_cb != NULL) {
 		mode |= WDTA0WIE;
 	}
 
+	data->mode_written = true;
 	rcar_wwdt_write8(dev, WDTA0MD, mode);
+
+	/* Keep the first trigger at least 3 CNTCLK cycles after the WDTA0MD update */
+	k_busy_wait(DIV_ROUND_UP(3U * USEC_PER_SEC, config->rclk_freq_hz));
+
+	if (rcar_wwdt_read8(dev, WDTA0MD) != mode) {
+		LOG_ERR("WDTA0MD readback failed; a WWDT module reset is required");
+		return -EIO;
+	}
 
 	/*
 	 * H'AC starts the asynchronous WWDT counter.
@@ -380,6 +450,7 @@ static int wdt_renesas_rcar_setup(const struct device *dev, uint8_t options)
  * Writing the run trigger value restarts the counter,
  * provided that the watchdog is running and the refresh occurs
  * within the configured WWDT window.
+ * A feed fails with -EIO once the ECM has reported a WWDT error.
  */
 static int wdt_renesas_rcar_feed(const struct device *dev, int channel_id)
 {
@@ -387,6 +458,10 @@ static int wdt_renesas_rcar_feed(const struct device *dev, int channel_id)
 
 	if (!data->started || channel_id != 0) {
 		return -EINVAL;
+	}
+
+	if (data->expired) {
+		return -EIO;
 	}
 
 	rcar_wwdt_write8(dev, WDTA0WDTE, WDTA0RUN);
@@ -421,7 +496,15 @@ static int wdt_renesas_rcar_disable(const struct device *dev)
 static int wwdt_rcar_init(const struct device *dev)
 {
 	const struct wwdt_rcar_config *config = dev->config;
+	struct wwdt_rcar_data *data = dev->data;
 	int ret;
+
+	if (!device_is_ready(config->ecm.dev)) {
+		LOG_ERR("ECM device %s is not ready", config->ecm.dev->name);
+		return -ENODEV;
+	}
+
+	data->dev = dev;
 
 	ret = reset_line_assert_dt(&config->ms_reset_id0);
 	if (ret < 0) {
@@ -443,9 +526,11 @@ static int wwdt_rcar_init(const struct device *dev)
 		return ret;
 	}
 
+	k_busy_wait(WWDT_RESET_RELEASE_DELAY_US);
+
 	DEVICE_MMIO_MAP(dev, K_MEM_CACHE_NONE);
 
-	if (config->irq_75p_enabled == true) {
+	if (config->irq_config_func != NULL) {
 		config->irq_config_func(dev);
 	}
 
@@ -472,6 +557,9 @@ static DEVICE_API(wdt, wdt_renesas_rcar_api) = {
 		(ERM_NMI_MODE),				\
 		(ERM_RESET_MODE))
 
+/* errctls holds the ECM source of the reset mode output, then of the NMI mode output */
+#define WWDT_RCAR_ECM_IDX(n) COND_CODE_1(DT_INST_ENUM_HAS_VALUE(n, error_mode, nmi), (1), (0))
+
 #define WWDT_RCAR_CONFIG_FUNC(n, compat)                                                           \
 	static void irq_config_func_##compat##n(const struct device *dev)                          \
 	{                                                                                          \
@@ -483,13 +571,18 @@ static DEVICE_API(wdt, wdt_renesas_rcar_api) = {
 	}
 
 #define WWDT_RCAR_IRQ_CONFIG_DEFINE(n, compat)                                                     \
-	IF_ENABLED(DT_INST_PROP(n, warning_irq_enabled), (WWDT_RCAR_CONFIG_FUNC(n, compat)))
+	IF_ENABLED(DT_INST_IRQ_HAS_IDX(n, 0), (WWDT_RCAR_CONFIG_FUNC(n, compat)))
 
 #define WWDT_RCAR_IRQ_CONFIG_GET(n, compat)                                                        \
-	COND_CODE_1(DT_INST_PROP(n, warning_irq_enabled), (irq_config_func_##compat##n), (NULL))
+	COND_CODE_1(DT_INST_IRQ_HAS_IDX(n, 0), (irq_config_func_##compat##n), (NULL))
 
 #define WWDT_RCAR_INIT(n, compat)                                                                  \
 	BUILD_ASSERT(DT_INST_PROP_LEN(n, resets) == 2, "WWDT requires exactly two reset domains"); \
+	BUILD_ASSERT(DT_INST_PROP_LEN(n, errctls) == 2,                                            \
+		     "WWDT requires the ECM sources of its reset and NMI outputs");                \
+	BUILD_ASSERT(DT_NODE_HAS_STATUS_OKAY(                                                      \
+			     DT_INST_PHANDLE_BY_IDX(n, errctls, WWDT_RCAR_ECM_IDX(n))),            \
+		     "WWDT requires an enabled ECM");                                              \
                                                                                                    \
 	WWDT_RCAR_IRQ_CONFIG_DEFINE(n, compat)                                                     \
                                                                                                    \
@@ -501,9 +594,10 @@ static DEVICE_API(wdt, wdt_renesas_rcar_api) = {
 		.ms_reset_id1 = RESET_DT_SPEC_INST_GET_BY_IDX(n, 1),                               \
 		.rclk_freq_hz = DT_INST_PROP_BY_PHANDLE(n, clocks, clock_frequency),               \
 		.channel_id = RCAR_WWDT_CHANNEL_FROM_BASE(DT_INST_REG_ADDR(n)),                    \
-		.irq_75p_enabled = DT_INST_PROP(n, warning_irq_enabled),                           \
 		.error_mode = WWDT_RCAR_ERROR_MODE(n),                                             \
 		.irq_config_func = WWDT_RCAR_IRQ_CONFIG_GET(n, compat),                            \
+		.ecm = ERROR_CONTROLLER_DT_SPEC_GET_BY_IDX(DT_DRV_INST(n), errctls,                \
+							   WWDT_RCAR_ECM_IDX(n)),                  \
 	};                                                                                         \
                                                                                                    \
 	DEVICE_DT_INST_DEFINE(n, wwdt_rcar_init, NULL, &wwdt_rcar_data_##compat##n,                \
