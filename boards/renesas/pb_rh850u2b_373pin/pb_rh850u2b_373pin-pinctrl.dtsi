@@ -59,8 +59,8 @@
 				<RH850_PSEL(PORT_00, 2, ALT_OUT4)>;
 			drive-strength = "low";
 			bias-pull-up;
-			renesas,bidirect-control;
 			drive-open-drain;
+			renesas,bidirect-control;
 		};
 	};
 
@@ -70,8 +70,8 @@
 				<RH850_PSEL(PORT_00, 7, ALT_OUT4)>;
 			drive-strength = "low";
 			bias-pull-up;
-			renesas,bidirect-control;
 			drive-open-drain;
+			renesas,bidirect-control;
 		};
 	};
 

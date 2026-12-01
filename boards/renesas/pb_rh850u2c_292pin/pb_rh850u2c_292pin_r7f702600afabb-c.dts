@@ -13,8 +13,8 @@
 #include "pb_rh850u2c_292pin-pinctrl.dtsi"
 
 / {
-	model = "Renesas RH850 U2C 292pin";
 	compatible = "renesas,pb-rh850u2c-292pin", "renesas,u2c";
+	model = "Renesas RH850 U2C 292pin";
 
 	chosen {
 		zephyr,console = &uart0;
@@ -224,29 +224,29 @@
 &canfd0 {
 	pinctrl-0 = <&canfd0_default>;
 	pinctrl-names = "default";
-	status = "okay";
 	rx-max-filters = <128>;
+	status = "okay";
 };
 
 &canfd1 {
 	pinctrl-0 = <&canfd1_default>;
 	pinctrl-names = "default";
-	status = "okay";
 	rx-max-filters = <128>;
+	status = "okay";
 };
 
 &canfd8 {
 	pinctrl-0 = <&canfd8_default>;
 	pinctrl-names = "default";
-	status = "okay";
 	rx-max-filters = <128>;
+	status = "okay";
 };
 
 &canfd9 {
 	pinctrl-0 = <&canfd9_default>;
 	pinctrl-names = "default";
-	status = "okay";
 	rx-max-filters = <128>;
+	status = "okay";
 };
 
 &iic0 {

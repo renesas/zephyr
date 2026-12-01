@@ -12,8 +12,8 @@
 #include "y_ask_rh850u2a-pinctrl.dtsi"
 
 / {
-	model = "Renesas RH850 U2A 292pin";
 	compatible = "renesas,y-ask-rh850u2a", "renesas,u2a";
+	model = "Renesas RH850 U2A 292pin";
 
 	chosen {
 		zephyr,console = &uart9;
@@ -69,15 +69,15 @@
 &canfd0 {
 	pinctrl-0 = <&canfd0_default>;
 	pinctrl-names = "default";
-	status = "okay";
 	rx-max-filters = <128>;
+	status = "okay";
 };
 
 &canfd1 {
 	pinctrl-0 = <&canfd1_default>;
 	pinctrl-names = "default";
-	status = "okay";
 	rx-max-filters = <128>;
+	status = "okay";
 };
 
 &iic0 {

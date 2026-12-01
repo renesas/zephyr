@@ -12,8 +12,8 @@
 #include "pb_rh850u2a_176pin-pinctrl.dtsi"
 
 / {
-	model = "Renesas RH850 U2A 176pin";
 	compatible = "renesas,pb-rh850u2a-176pin", "renesas,u2a";
+	model = "Renesas RH850 U2A 176pin";
 
 	chosen {
 		zephyr,console = &uart0;
@@ -140,6 +140,6 @@
 &canfd0 {
 	pinctrl-0 = <&canfd0_default>;
 	pinctrl-names = "default";
-	status = "okay";
 	rx-max-filters = <128>;
+	status = "okay";
 };

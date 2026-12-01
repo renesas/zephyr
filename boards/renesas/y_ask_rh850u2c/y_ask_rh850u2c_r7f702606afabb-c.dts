@@ -13,8 +13,8 @@
 #include "y_ask_rh850u2c-pinctrl.dtsi"
 
 / {
-	model = "Renesas RH850 U2C Starter Kit";
 	compatible = "renesas,u2c4", "renesas,u2c";
+	model = "Renesas RH850 U2C Starter Kit";
 
 	chosen {
 		zephyr,console = &uart11;
@@ -107,15 +107,15 @@
 &canfd2 {
 	pinctrl-0 = <&canfd2_default>;
 	pinctrl-names = "default";
-	status = "okay";
 	rx-max-filters = <128>;
+	status = "okay";
 };
 
 &canfd1 {
 	pinctrl-0 = <&canfd1_default>;
 	pinctrl-names = "default";
-	status = "okay";
 	rx-max-filters = <128>;
+	status = "okay";
 };
 
 &canfderi_ored0 {
