@@ -5,7 +5,7 @@
 
 menuconfig RENESAS_DRW
 	bool "Renesas DRW Driver"
-	depends on SOC_FAMILY_RENESAS_RA
+	depends on SOC_FAMILY_RENESAS_RA || SOC_SERIES_RZA2M
 	help
 	  Enable config options for Renesas DRW driver
 
@@ -18,5 +18,7 @@ config RENESAS_DRW_INIT_PRIORITY
 	  System initialization priority for Renesas DRW drivers.
 
 source "drivers/misc/renesas_drw/Kconfig.renesas_ra_drw"
+
+source "drivers/misc/renesas_drw/Kconfig.renesas_rza2m_drw"
 
 endif # RENESAS_DRW

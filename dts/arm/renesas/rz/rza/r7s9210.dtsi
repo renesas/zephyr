@@ -581,6 +581,14 @@
 			status = "disabled";
 		};
 
+		drw: graphics@e820a000 {
+			compatible = "renesas,rza2m-drw";
+			reg = <0xe820a000 0xec>;
+			interrupts = <GIC_SPI 54 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&cpg RZA2M_CLOCK(RZA2M_MODULE_DRW, RZA2M_CLK_I)>;
+			status = "disabled";
+		};
+
 		cpg: clock-controller@fcfe0010 {
 			compatible = "renesas,rza2m-cpg";
 			reg = <0xfcfe0010 0x455>;

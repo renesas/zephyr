@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+config RENESAS_RZA2M_DRW
+	bool "Renesas RZ/A2M DRW bring-up"
+	default y
+	depends on DT_HAS_RENESAS_RZA2M_DRW_ENABLED
+	help
+	  Enable the DRW module clock and check the engine identity and idle
+	  status. This bring-up driver does not submit drawing commands or
+	  link D/AVE2D. Rendering requires a compatible Cortex-A9 library and
+	  its memory, cache and interrupt port.
