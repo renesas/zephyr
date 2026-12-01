@@ -59,6 +59,17 @@
 }
 
 /**
+ * @brief Helper similar to DT_CLOCKS_CELL_BY_NAME.
+ *
+ * Automatically load the correct clock settings according to the target platform.
+ * The usage is identical to @ref DT_CLOCKS_CELL_BY_NAME.
+ */
+#define RCAR_DT_CLOCKS_CELL_BY_NAME(node_id, cell_name)                                            \
+{                                                                                          \
+	.subsys = (clock_control_subsys_t)DT_CLOCKS_CELL_BY_NAME(node_id, cell_name, name) \
+}
+
+/**
  * @brief Get access to a specific clock.
  *
  * The way to retrieve the clock data depends on the platform.
@@ -112,6 +123,18 @@ typedef struct rcar_generic_clk rcar_generic_clk_t;
 {										\
 	.module = DT_INST_CLOCKS_CELL_BY_NAME(inst, cell_name, module),	\
 	.domain = DT_INST_CLOCKS_CELL_BY_NAME(inst, cell_name, domain)	\
+}
+
+/**
+ * @brief Helper similar to DT_CLOCKS_CELL_BY_NAME.
+ *
+ * Automatically load the correct clock settings according to the target platform.
+ * The usage is identical to @ref DT_CLOCKS_CELL_BY_NAME.
+ */
+#define RCAR_DT_CLOCKS_CELL_BY_NAME(node_id, cell_name)                                            \
+{                                                                                          \
+	.module = DT_CLOCKS_CELL_BY_NAME(node_id, cell_name, module),                      \
+	.domain = DT_CLOCKS_CELL_BY_NAME(node_id, cell_name, domain),                      \
 }
 
 /**
