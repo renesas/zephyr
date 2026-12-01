@@ -15,6 +15,12 @@ elseif(CONFIG_SOC_R8A78000_A720)
   set(SOC_LINKER_SCRIPT ${ZEPHYR_BASE}/include/zephyr/arch/arm64/scripts/linker.ld CACHE INTERNAL "")
 endif()
 
+if(CONFIG_SOC_HAS_TIMING_FUNCTIONS AND NOT CONFIG_BOARD_HAS_TIMING_FUNCTIONS)
+  if(CONFIG_TIMING_FUNCTIONS)
+    zephyr_library_sources(timing.c)
+  endif()
+endif()
+
 set_property(GLOBAL APPEND PROPERTY extra_post_build_commands
   COMMAND
   ${CMAKE_OBJCOPY} -O srec --srec-forceS3

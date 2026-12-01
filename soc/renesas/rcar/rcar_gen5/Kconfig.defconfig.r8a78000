@@ -54,6 +54,9 @@ config PHY_INIT_PRIORITY
 
 endif # "Ethernet PHY Drivers"
 
+config SOC_HAS_TIMING_FUNCTIONS
+	default y if $(dt_alias_enabled,timing-timer)
+
 endif # SOC_R8A78000_R52
 
 if SOC_R8A78000_A720
