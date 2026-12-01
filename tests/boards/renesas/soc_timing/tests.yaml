@@ -1,0 +1,6 @@
+common:
+  filter: CONFIG_SOC_HAS_TIMING_FUNCTIONS
+tests:
+  rcar.r8a78000.timing:
+    platform_allow:
+      - rcar_ironhide_x5h/r8a78000/r52
