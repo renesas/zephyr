@@ -1,0 +1,32 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: Child node for Renesas R-Car Timer Unit
+
+compatible: "renesas,rcar-tmu-channel"
+
+include: base.yaml
+
+properties:
+  reg:
+    required: true
+
+  interrupts:
+    required: true
+
+  interrupt-names:
+    required: true
+
+  clocks:
+    required: true
+
+  clock-names:
+    required: true
+    description: |
+      "mod-clk" Module clock.
+      "bus-clk" Bus clock.
+
+  renesas,input-capture:
+    type: boolean
+    description: |
+      Channel support input capture function.
