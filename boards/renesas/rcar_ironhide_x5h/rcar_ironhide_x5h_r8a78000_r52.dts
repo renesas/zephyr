@@ -340,3 +340,7 @@
 		status = "okay";
 	};
 };
+
+&ecm {
+	status = "okay";
+};
