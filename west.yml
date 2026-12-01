@@ -330,7 +330,7 @@ manifest:
     - name: psa-crypto-driver
       remote: renesas
       repo-path: psa-crypto-driver
-      revision: fsp-rx.1.0.0+mbedtls-3.6.2+renesas.3
+      revision: fsp-rx.1.0.0+mbedtls-3.6.2+renesas.4
       path: modules/crypto/psa-crypto-driver
       groups:
         - crypto
