@@ -111,6 +111,9 @@ On :zephyr:board:`rza2m_evk`, build the benchmark with the :ref:`renesas_rsk_tft
    :gen-args: -DCONFIG_LV_Z_DEMO_BENCHMARK=y
    :goals: build
 
+Add ``-DEXTRA_CONF_FILE=rza2m_neon.conf`` to the CMake arguments to benchmark the NEON
+software renderer on the same board.
+
 References
 **********
 
