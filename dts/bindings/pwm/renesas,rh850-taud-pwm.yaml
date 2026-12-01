@@ -32,6 +32,24 @@ description: |
             };
     };
 
+  RH850/U2B TAUD3 interrupts only reach the interrupt controller through an INTSEL
+  node. When CONFIG_PWM_EVENT or a TAUD3 capture channel is used, enable the INTSEL
+  node of each TAUD3 channel whose interrupt is used:
+    &taud30i_sel {
+            status = "okay";
+    };
+    &taud33i_sel {
+            status = "okay";
+    };
+    &pwm3_ch0 {
+            status = "okay";
+            channel@3 {
+                    reg = <3>;
+                    channel-mode = "independent";
+                    interrupts-extended = <&taud33i_sel>;
+            };
+    };
+
 compatible: "renesas,rh850-taud-pwm"
 
 include: [base.yaml, pwm-controller.yaml, pinctrl-device.yaml]
@@ -54,8 +72,17 @@ properties:
     type: int
     required: true
     description: |
-      TAUD unit number. This driver currently supports only TAUD0 (unit 0);
-      other unit values fail a build-time assertion.
+      TAUD unit number (0-3 depending on SoC).
+
+      Supported units by SoC:
+      - RH850/U2A: 0-2 (3 units maximum)
+      - RH850/U2B: 0-3 (4 units maximum)
+      - RH850/U2C: 0-2 (3 units maximum)
+
+      Each unit has 16 channels. The prescaler (TAUDnTPS) and
+      noise filter settings are shared by all channels in a unit.
+      Multiple primary channels within the same unit must use
+      identical clock-divider and noise-filter-prescaler values.
 
   channel:
     type: int

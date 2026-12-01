@@ -554,6 +554,34 @@
 			status = "disabled";
 		};
 
+		pwm1_ch0: pwm@ffbf5000 {
+			compatible = "renesas,rh850-taud-pwm";
+			reg = <0xffbf5000 0x100>;
+			unit = <1>;
+			channel = <0>;
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(TAUD, 1, PCLK)>;
+			clock-source = <0>;
+			clock-divider = <5>;
+			interrupts = <384 1>;
+			#pwm-cells = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			pwm1_ch1: channel@1 {
+				reg = <1>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
+
+			pwm1_ch2: channel@2 {
+				reg = <2>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
+		};
+
 		pwm3p1: pwm3p1@ffbf5008 {
 			compatible = "renesas,rh850-taud3p-pwm3p";
 			reg = <0xffbf5008 0x270>;
@@ -567,6 +595,34 @@
 			interrupt-parent = <&intc2>;
 			pic = <&pic0>;
 			status = "disabled";
+		};
+
+		pwm2_ch0: pwm@ffbf6000 {
+			compatible = "renesas,rh850-taud-pwm";
+			reg = <0xffbf6000 0x100>;
+			unit = <2>;
+			channel = <0>;
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(TAUD, 2, PCLK)>;
+			clock-source = <0>;
+			clock-divider = <5>;
+			interrupts = <400 1>;
+			#pwm-cells = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			pwm2_ch1: channel@1 {
+				reg = <1>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
+
+			pwm2_ch2: channel@2 {
+				reg = <2>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
 		};
 
 		pic0: pic@ffbfaf00 {

@@ -109,6 +109,34 @@
 			};
 		};
 
+		pwm1_ch0: pwm@ff894000 {
+			compatible = "renesas,rh850-taud-pwm";
+			reg = <0xff894000 0x100>;
+			unit = <1>;
+			channel = <0>;
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(TAUD, 1, PCLK)>;
+			clock-source = <0>;
+			clock-divider = <5>;
+			interrupts = <328 1>;
+			#pwm-cells = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			pwm1_ch1: channel@1 {
+				reg = <1>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
+
+			pwm1_ch2: channel@2 {
+				reg = <2>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
+		};
+
 		pwm3p1: pwm3p1@ff894008 {
 			compatible = "renesas,rh850-taud3p-pwm3p";
 			reg = <0xff894008 0x270>;
@@ -122,6 +150,33 @@
 			interrupt-parent = <&intc2>;
 			pic = <&pic0>;
 			status = "disabled";
+		};
+
+		pwm3_ch0: pwm@ff896000 {
+			compatible = "renesas,rh850-taud-pwm";
+			reg = <0xff896000 0x100>;
+			unit = <3>;
+			channel = <0>;
+			clocks = <&cgc RH850_PCLK(TAUD, 3, PCLK)>;
+			clock-source = <0>;
+			clock-divider = <5>;
+			interrupts-extended = <&taud30i_sel>;
+			#pwm-cells = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			pwm3_ch1: channel@1 {
+				reg = <1>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
+
+			pwm3_ch2: channel@2 {
+				reg = <2>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
 		};
 
 		wdtb1: watchdog@ff899000 {
@@ -618,6 +673,34 @@
 			interrupt-parent = <&intc1_pe0>;
 			pic = <&pic0>;
 			status = "disabled";
+		};
+
+		pwm2_ch0: pwm@ffbf6000 {
+			compatible = "renesas,rh850-taud-pwm";
+			reg = <0xffbf6000 0x100>;
+			unit = <2>;
+			channel = <0>;
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(TAUD, 2, PCLK)>;
+			clock-source = <0>;
+			clock-divider = <5>;
+			interrupts = <344 1>;
+			#pwm-cells = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			pwm2_ch1: channel@1 {
+				reg = <1>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
+
+			pwm2_ch2: channel@2 {
+				reg = <2>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
 		};
 
 		pwm3p2: pwm3p2@ffbf6008 {
