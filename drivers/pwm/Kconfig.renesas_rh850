@@ -11,3 +11,17 @@ config PWM_RENESAS_RH850
 	help
 	  Enable the Renesas RH850 TAUD PWM driver.
 	  See the devicetree binding for the primary/synchronized channel model.
+
+config RH850_TAUD_MAX_UNITS
+	int "Maximum TAUD units to support"
+	default 3 if SOC_SERIES_RH850U2A
+	default 4 if SOC_SERIES_RH850U2B
+	default 3 if SOC_SERIES_RH850U2C
+	default 1
+	range 1 4
+	help
+	  Maximum number of TAUD units that can be used for PWM.
+	  RH850/U2A: Supports up to TAUD0-TAUD2 (3 units)
+	  RH850/U2B: Supports up to TAUD0-TAUD3 (4 units)
+	  RH850/U2C: Supports up to TAUD0-TAUD2 (3 units)
+	  Set to minimum needed for your application.

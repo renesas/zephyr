@@ -584,12 +584,45 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 #endif /* CONFIG_PWM_EVENT */
 };
 
+/* TAUD interrupts are either connected directly to INTC or routed through an INTSEL node, which
+ * then holds the INTC interrupt number and priority.
+ */
+#define PWM_RH850_IRQ_IS_INTSEL(node_id)                                                           \
+	DT_NODE_HAS_COMPAT(DT_IRQ_INTC(node_id), renesas_rh850_intif_intsel)
+
+#define PWM_RH850_IRQ_GET(node_id, cell)                                                           \
+	COND_CODE_1(PWM_RH850_IRQ_IS_INTSEL(node_id),                                              \
+		    (DT_IRQ(DT_IRQ_INTC(node_id), cell)), (DT_IRQ(node_id, cell)))
+
+#if BSP_FEATURE_DEVICE_HAS_INTSEL_IRQ
+/* FSP only defines the selections that are valid for the TAUD3 channel */
+#define PWM_RH850_INTSEL_SOURCE_(channel, irq) BSP_INTSEL_TAUD3I##channel##_SEL_##irq
+#define PWM_RH850_INTSEL_SOURCE(channel, irq)  PWM_RH850_INTSEL_SOURCE_(channel, irq)
+
+#define PWM_RH850_INTSEL_CFG(node_id, channel)                                                     \
+	.intsel_irq_cfg = COND_CODE_1(PWM_RH850_IRQ_IS_INTSEL(node_id),                            \
+		(PWM_RH850_INTSEL_SOURCE(channel, PWM_RH850_IRQ_GET(node_id, irq))),               \
+		(BSP_INTSEL_DISABLED)),
+#define PWM_RH850_INTSEL_CFG_DISABLED .intsel_irq_cfg = BSP_INTSEL_DISABLED,
+
+/* TAUD3 interrupts only reach INTC through INTSEL */
+#define PWM_RH850_INTSEL_ASSERT(node_id, taud_unit)                                                \
+	BUILD_ASSERT((taud_unit) != 3 || (PWM_RH850_IRQ_IS_INTSEL(node_id) &&                      \
+					  DT_NODE_HAS_STATUS_OKAY(DT_IRQ_INTC(node_id))),          \
+		     "TAUD3 interrupt must be routed through an enabled INTSEL node");
+#else
+#define PWM_RH850_INTSEL_CFG(node_id, channel)
+#define PWM_RH850_INTSEL_CFG_DISABLED
+#define PWM_RH850_INTSEL_ASSERT(node_id, taud_unit)
+#endif /* BSP_FEATURE_DEVICE_HAS_INTSEL_IRQ */
+
 #ifdef CONFIG_PWM_EVENT
 #define PWM_RH850_IRQ_CONFIG(n)                                                                    \
 	do {                                                                                       \
-		IRQ_CONNECT(DT_INST_IRQN(n), DT_INST_IRQ(n, priority), pwm_rh850_channel_isr,      \
+		IRQ_CONNECT(PWM_RH850_IRQ_GET(DT_DRV_INST(n), irq),                                \
+			    PWM_RH850_IRQ_GET(DT_DRV_INST(n), priority), pwm_rh850_channel_isr,    \
 			    DEVICE_DT_INST_GET(n), 0);                                             \
-		irq_enable(DT_INST_IRQN(n));                                                       \
+		irq_enable(PWM_RH850_IRQ_GET(DT_DRV_INST(n), irq));                                \
 	} while (0)
 #else
 #define PWM_RH850_IRQ_CONFIG(n)
@@ -627,6 +660,7 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 		.simultaneous_rewrite = TAUD_SIMULTANEOUS_REWRITE_ENABLE,                          \
 		.taud_unit = DT_INST_PROP(n, unit),                                                \
 		.mode_config = TAUD_MODE_SPECIFIC_START_INT_GENERATED,                             \
+		PWM_RH850_INTSEL_CFG_DISABLED                                                      \
 	};                                                                                         \
 	static timer_cfg_t PWM_RH850_CHILD_SYM(pwm_rh850_sync_cfg_, child) = {                     \
 		.channel = DT_REG_ADDR(child),                                                     \
@@ -643,13 +677,14 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 #ifdef CONFIG_PWM_CAPTURE
 /* "independent" mode: own input trigger, PWM capture input (reg = TAUD channel) */
 #define PWM_RH850_INDEPENDENT_DEFINE(child, n)                                                     \
+	PWM_RH850_INTSEL_ASSERT(child, DT_INST_PROP(n, unit))                                      \
 	static struct pwm_rh850_capture_data PWM_RH850_CHILD_SYM(pwm_rh850_capture_, child) = {    \
 		.dev = DEVICE_DT_INST_GET(n),                                                      \
 		.cfg =                                                                             \
 			{                                                                          \
 				.channel = DT_REG_ADDR(child),                                     \
-				.cycle_end_ipl = DT_IRQ(child, priority),                          \
-				.cycle_end_irq = DT_IRQN(child),                                   \
+				.cycle_end_ipl = PWM_RH850_IRQ_GET(child, priority),               \
+				.cycle_end_irq = PWM_RH850_IRQ_GET(child, irq),                    \
 				.p_callback = pwm_rh850_capture_isr_cb,                            \
 				.p_context = &PWM_RH850_CHILD_SYM(pwm_rh850_capture_, child),      \
 				.p_extend =                                                        \
@@ -662,6 +697,7 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 				.output_enable = TAUD_OUTPUT_DISABLE,                              \
 				.overflow_timing = TAUD_OVERFLOW_AUTO_CLEAR,                       \
 				.mode_config = TAUD_MODE_SPECIFIC_START_INT_NOT_GENERATED,         \
+				PWM_RH850_INTSEL_CFG(child, DT_REG_ADDR_RAW(child))                \
 			},                                                                         \
 	};
 
@@ -671,7 +707,8 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 
 #define PWM_RH850_CAPTURE_IRQ_CONNECT(child)                                                       \
 	COND_CODE_1(PWM_RH850_IS_INDEPENDENT(child),                                               \
-		    (IRQ_CONNECT(DT_IRQN(child), DT_IRQ(child, priority), pwm_rh850_channel_isr,   \
+		    (IRQ_CONNECT(PWM_RH850_IRQ_GET(child, irq),                                    \
+				 PWM_RH850_IRQ_GET(child, priority), pwm_rh850_channel_isr,        \
 				 NULL, 0);),                                                       \
 		    ())
 
@@ -697,10 +734,17 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 #define PWM_RH850_EVENT_CB_CFG(n)                                                                  \
 	.p_callback = pwm_rh850_primary_isr_cb, .p_context = (void *)DEVICE_DT_INST_GET(n),
 #define PWM_RH850_PRIMARY_IRQ_CFG(n)                                                               \
-	.cycle_end_ipl = DT_INST_IRQ(n, priority), .cycle_end_irq = DT_INST_IRQN(n),
+	.cycle_end_ipl = PWM_RH850_IRQ_GET(DT_DRV_INST(n), priority),                              \
+	.cycle_end_irq = PWM_RH850_IRQ_GET(DT_DRV_INST(n), irq),
+#define PWM_RH850_PRIMARY_INTSEL_CFG(n)                                                            \
+	PWM_RH850_INTSEL_CFG(DT_DRV_INST(n), DT_INST_PROP(n, channel))
+#define PWM_RH850_PRIMARY_INTSEL_ASSERT(n)                                                         \
+	PWM_RH850_INTSEL_ASSERT(DT_DRV_INST(n), DT_INST_PROP(n, unit))
 #else
 #define PWM_RH850_EVENT_CB_CFG(n)
 #define PWM_RH850_PRIMARY_IRQ_CFG(n) .cycle_end_ipl = 0, .cycle_end_irq = -1,
+#define PWM_RH850_PRIMARY_INTSEL_CFG(n) PWM_RH850_INTSEL_CFG_DISABLED
+#define PWM_RH850_PRIMARY_INTSEL_ASSERT(n)
 #endif /* CONFIG_PWM_EVENT */
 
 #define PWM_RH850_CHILD_DEFINE(child, n)                                                           \
@@ -738,7 +782,8 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 		     "TAUD primary nodes in the same unit must use the same clock-divider");
 
 #define PWM_RH850_CHANNEL_INIT(n)                                                                  \
-	BUILD_ASSERT(DT_INST_PROP(n, unit) == 0, "TAUD unit 0 is the only supported unit");        \
+	BUILD_ASSERT(DT_INST_PROP(n, unit) < CONFIG_RH850_TAUD_MAX_UNITS,                          \
+		     "TAUD unit out of range");                                                    \
 	BUILD_ASSERT(DT_INST_PROP(n, channel) < TAUD_MAX_NUM_CHANNELS,                             \
 		     "TAUD primary channel out of range");                                         \
 	BUILD_ASSERT((DT_INST_PROP(n, channel) % 2) == 0, "TAUD primary channel must be even");    \
@@ -746,6 +791,7 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 		     "Too many TAUD child channels");                                              \
 	DT_FOREACH_STATUS_OKAY_VARGS(DT_DRV_COMPAT, PWM_RH850_SHARED_CONFIG_MATCH, n)              \
 	PWM_RH850_NF_DNFA_ASSERT(n)                                                                \
+	PWM_RH850_PRIMARY_INTSEL_ASSERT(n)                                                         \
 	PINCTRL_DT_INST_DEFINE(n);                                                                 \
 	DT_INST_FOREACH_CHILD_STATUS_OKAY_VARGS(n, PWM_RH850_CHILD_DEFINE, n)                      \
 	PWM_RH850_CAPTURE_TABLE_DEFINE(n)                                                          \
@@ -760,6 +806,7 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 		.simultaneous_rewrite = TAUD_SIMULTANEOUS_REWRITE_ENABLE,                          \
 		.taud_unit = DT_INST_PROP(n, unit),                                                \
 		.mode_config = TAUD_MODE_SPECIFIC_START_INT_GENERATED,                             \
+		PWM_RH850_PRIMARY_INTSEL_CFG(n)                                                    \
 		.p_slave_channel_instances = {DT_INST_FOREACH_CHILD_STATUS_OKAY(                   \
 			n, PWM_RH850_SYNCHRONIZED_ENTRY)},                                         \
 	};                                                                                         \
