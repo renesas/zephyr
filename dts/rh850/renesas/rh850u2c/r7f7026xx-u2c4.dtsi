@@ -12,13 +12,159 @@
 		compatible = "renesas,rh850-cgc-pclk";
 		clock-source = <&clkc_hsb>;
 		#clock-cells = <0>;
-		status = "okay";
 		div = <1>;
+		status = "okay";
 	};
 };
 
 / {
 	soc {
+		/* ETNF0 MAC node */
+		etnf0: ethernet@ff1d0000 {
+			compatible = "renesas,rh850-ethernet-etnf";
+			reg = <0xff1d0000 0x77c>;
+			interrupts = <536 0>;
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(ETNF, 0, CLKC_HBUS)>;
+			phy-connection-type = "internal";
+			status = "disabled";
+
+			ct25205: phy {
+				compatible = "renesas,ct25205-phy";
+				phy-lsi-addr = <31>;
+				status = "disabled";
+			};
+		};
+
+		wdtb1: watchdog@ff899000 {
+			compatible = "renesas,rh850-wdtb";
+			reg = <0xff899000 0x14>;
+			unit = <2>;
+			interrupts = <22 0>;
+			window-open-mode = "select-by-window-start";
+			error-mode = "nmi-mode";
+			clock-freq = <312500>;
+			interrupt-parent = <&intc2>;
+			status = "disabled";
+		};
+
+		rlin311: rlin311@ff89bb00 {
+			compatible = "renesas,rh850-rlin3";
+			reg = <0xff89bb00 0x35>;
+			interrupts = <493 1>, <494 1>, <495 1>, <496 1>;
+			interrupt-names = "rlin3i", "txi", "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RLIN3, 11, RLIN3)>;
+			status = "disabled";
+
+			uart11: uart {
+				compatible = "renesas,rh850-rlin3-uart";
+				channel = <11>;
+				status = "disabled";
+			};
+		};
+
+		rlin313: rlin313@ff89bd00 {
+			compatible = "renesas,rh850-rlin3";
+			reg = <0xff89bd00 0x3e0f00>;
+			interrupts = <501 1>, <502 1>, <503 1>, <504 1>;
+			interrupt-names = "rlin3i", "txi", "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RLIN3, 13, RLIN3)>;
+			status = "disabled";
+
+			uart13: uart {
+				compatible = "renesas,rh850-rlin3-uart";
+				channel = <13>;
+				status = "disabled";
+			};
+		};
+
+		etnd0: ethernet@ff940000 {
+			compatible = "renesas,rh850-ethernet-etnd";
+			reg = <0xff940000 0xc1c>;
+			interrupts = <520 0>;
+			interrupt-parent = <&intc2>;
+			interrupt-names = "data";
+			clocks = <&cgc RH850_PCLK(ETND, 0, CLKC_HBUS)>;
+			channel = <0>;
+			status = "disabled";
+		};
+
+		etnd0_mdio: mdio@ff943810 {
+			compatible = "renesas,rh850-etnd-mdio";
+			reg = <0xff943810 0x8>;
+			clocks = <&cgc RH850_PCLK(ETND, 0, CLKC_HBUS)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			channel = <0>;
+			status = "disabled";
+		};
+
+		rlin312: rlin312@ffc7cc00 {
+			compatible = "renesas,rh850-rlin3";
+			reg = <0xffc7cc00 0x35>;
+			interrupts = <497 1>, <498 1>, <499 1>, <500 1>;
+			interrupt-names = "rlin3i", "txi", "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RLIN3, 12, RLIN3)>;
+			status = "disabled";
+
+			uart12: uart {
+				compatible = "renesas,rh850-rlin3-uart";
+				channel = <12>;
+				status = "disabled";
+			};
+		};
+
+		rlin314: rlin314@ffc7ce00 {
+			compatible = "renesas,rh850-rlin3";
+			reg = <0xffc7ce00 0x35>;
+			interrupts = <505 1>, <506 1>, <507 1>, <508 1>;
+			interrupt-names = "rlin3i", "txi", "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RLIN3, 14, RLIN3)>;
+			status = "disabled";
+
+			uart14: uart {
+				compatible = "renesas,rh850-rlin3-uart";
+				channel = <14>;
+				status = "disabled";
+			};
+		};
+
+		mspi7: spi@ffd64000 {
+			compatible = "renesas,rh850-spi";
+			reg = <0xffd64000 0x680>;
+			interrupts-extended = <&mspitx_ored0>,
+					      <&mspirx_ored0>,
+					      <&mspite_ored0>,
+					      <&mspier_ored0>;
+			interrupt-names = "txi", "rxi", "tei", "eri";
+			clocks = <&cgc RH850_PCLK(MSPI, 7, PCLK)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			unit = <7>;
+			channel = <0>;
+			status = "disabled";
+		};
+
+		mspi6: spi@ffd84000 {
+			compatible = "renesas,rh850-spi";
+			reg = <0xffd84000 0x680>;
+			interrupts-extended = <&mspitx_ored0>,
+					      <&mspirx_ored0>,
+					      <&mspite_ored0>,
+					      <&mspier_ored0>;
+			interrupt-names = "txi", "rxi", "tei", "eri";
+			clocks = <&cgc RH850_PCLK(MSPI, 6, PCLK)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			unit = <6>;
+			channel = <0>;
+			status = "disabled";
+		};
+
 		ioport0: gpio@ffd90000 {
 			compatible = "renesas,rh850-gpio";
 			reg = <0xffd90000 0x40>;
@@ -85,70 +231,6 @@
 			status = "disabled";
 		};
 
-		rlin311: rlin311@ff89bb00 {
-			compatible = "renesas,rh850-rlin3";
-			interrupts = <493 1>, <494 1>, <495 1>, <496 1>;
-			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xff89bb00 0x35>;
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RLIN3, 11, RLIN3)>;
-			status = "disabled";
-
-			uart11: uart {
-				compatible = "renesas,rh850-rlin3-uart";
-				channel = <11>;
-				status = "disabled";
-			};
-		};
-
-		rlin312: rlin312@ffc7cc00 {
-			compatible = "renesas,rh850-rlin3";
-			interrupts = <497 1>, <498 1>, <499 1>, <500 1>;
-			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffc7cc00 0x35>;
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RLIN3, 12, RLIN3)>;
-			status = "disabled";
-
-			uart12: uart {
-				compatible = "renesas,rh850-rlin3-uart";
-				channel = <12>;
-				status = "disabled";
-			};
-		};
-
-		rlin313: rlin313@ff89bd00 {
-			compatible = "renesas,rh850-rlin3";
-			interrupts = <501 1>, <502 1>, <503 1>, <504 1>;
-			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xff89bd00 0x3e0f00>;
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RLIN3, 13, RLIN3)>;
-			status = "disabled";
-
-			uart13: uart {
-				compatible = "renesas,rh850-rlin3-uart";
-				channel = <13>;
-				status = "disabled";
-			};
-		};
-
-		rlin314: rlin314@ffc7ce00 {
-			compatible = "renesas,rh850-rlin3";
-			interrupts = <505 1>, <506 1>, <507 1>, <508 1>;
-			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffc7ce00 0x35>;
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RLIN3, 14, RLIN3)>;
-			status = "disabled";
-
-			uart14: uart {
-				compatible = "renesas,rh850-rlin3-uart";
-				channel = <14>;
-				status = "disabled";
-			};
-		};
-
 		adck1: adc@fff20000 {
 			compatible = "renesas,rh850-adck";
 			reg = <0xfff20000 0x1000>;
@@ -162,88 +244,6 @@
 			renesas,physical-channel-mask = <0xffffffff 0x00000003>;
 			status = "disabled";
 		};
-
-		wdtb1: watchdog@ff899000 {
-			unit = <2>;
-			compatible = "renesas,rh850-wdtb";
-			interrupts = <22 0>;
-			window-open-mode = "select-by-window-start";
-			error-mode = "nmi-mode";
-			clock-freq = <312500>;
-			reg = <0xff899000 0x14>;
-			interrupt-parent = <&intc2>;
-			status = "disabled";
-		};
-
-		/* ETNF0 MAC node */
-		etnf0: ethernet@ff1d0000 {
-			compatible = "renesas,rh850-ethernet-etnf";
-			reg = <0xff1d0000 0x77c>;
-			interrupts = <536 0>;
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(ETNF, 0, CLKC_HBUS)>;
-			phy-connection-type = "internal";
-			status = "disabled";
-
-			ct25205: phy {
-				compatible = "renesas,ct25205-phy";
-				phy-lsi-addr = <31>;
-				status = "disabled";
-			};
-		};
-
-		etnd0: ethernet@ff940000 {
-			compatible = "renesas,rh850-ethernet-etnd";
-			reg = <0xff940000 0xc1c>;
-			interrupts = <520 0>;
-			interrupt-parent = <&intc2>;
-			interrupt-names = "data";
-			clocks = <&cgc RH850_PCLK(ETND, 0, CLKC_HBUS)>;
-			channel = <0>;
-			status = "disabled";
-		};
-
-		etnd0_mdio: mdio@ff943810 {
-			compatible = "renesas,rh850-etnd-mdio";
-			reg = <0xff943810 0x8>;
-			clocks = <&cgc RH850_PCLK(ETND, 0, CLKC_HBUS)>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			channel = <0>;
-			status = "disabled";
-		};
-
-		mspi6: spi@ffd84000 {
-			compatible = "renesas,rh850-spi";
-			interrupts-extended = <&mspitx_ored0>,
-					      <&mspirx_ored0>,
-					      <&mspite_ored0>,
-					      <&mspier_ored0>;
-			interrupt-names = "txi", "rxi", "tei", "eri";
-			clocks = <&cgc RH850_PCLK(MSPI, 6, PCLK)>;
-			reg = <0xffd84000 0x680>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			unit = <6>;
-			channel = <0>;
-			status = "disabled";
-		};
-
-		mspi7: spi@ffd64000 {
-			compatible = "renesas,rh850-spi";
-			interrupts-extended = <&mspitx_ored0>,
-					      <&mspirx_ored0>,
-					      <&mspite_ored0>,
-					      <&mspier_ored0>;
-			interrupt-names = "txi", "rxi", "tei", "eri";
-			clocks = <&cgc RH850_PCLK(MSPI, 7, PCLK)>;
-			reg = <0xffd64000 0x680>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			unit = <7>;
-			channel = <0>;
-			status = "disabled";
-		};
 	};
 };
 
@@ -252,7 +252,7 @@
 		compatible = "renesas,rh850-cgc-pclk";
 		clock-source = <&clkc_hsb>;
 		#clock-cells = <0>;
-		status = "okay";
 		div = <1>;
+		status = "okay";
 	};
 };

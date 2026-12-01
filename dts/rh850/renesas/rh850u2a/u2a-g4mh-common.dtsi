@@ -16,106 +16,161 @@
 		#size-cells = <0>;
 
 		cpu0: cpu@0 {
-			device_type = "cpu";
 			compatible = "renesas,g4mh";
 			reg = <0>;
+			device_type = "cpu";
 			status = "okay";
 		};
 
 		cpu1: cpu@1 {
-			device_type = "cpu";
 			compatible = "renesas,g4mh";
 			reg = <1>;
+			device_type = "cpu";
 			status = "disabled";
 		};
 
 		cpu2: cpu@2 {
-			device_type = "cpu";
 			compatible = "renesas,g4mh";
 			reg = <2>;
+			device_type = "cpu";
 			status = "disabled";
 		};
 
 		cpu3: cpu@3 {
-			device_type = "cpu";
 			compatible = "renesas,g4mh";
 			reg = <3>;
+			device_type = "cpu";
 			status = "disabled";
 		};
 	};
 
 	intc: interrupt-controller {
-		#address-cells = <1>;
-		#size-cells = <1>;
 		compatible = "simple-bus";
 		ranges;
+		#address-cells = <1>;
+		#size-cells = <1>;
 
 		intc1: intc1 {
-			#address-cells = <1>;
-			#size-cells = <1>;
 			compatible = "simple-bus";
 			ranges;
+			#address-cells = <1>;
+			#size-cells = <1>;
 
 			intc1_pe0: interrupt-controller@fffc4000 {
-				#address-cells = <1>;
-				#interrupt-cells = <2>;
 				compatible = "renesas,rh850-intc";
-				interrupt-controller;
 				reg = <0xfffc4000 0x40>,
 				      <0xfffc4100 0x80>;
+				#address-cells = <1>;
+				#interrupt-cells = <2>;
+				interrupt-controller;
 				reg-names = "EIC", "EIBD";
 				num-lines = <32>;
 			};
 
 			intc1_pe1: interrupt-controller@fffc8000 {
-				#address-cells = <1>;
-				#interrupt-cells = <2>;
 				compatible = "renesas,rh850-intc";
-				interrupt-controller;
 				reg = <0xfffc8000 0x40>,
 				      <0xfffc8100 0x80>;
+				#address-cells = <1>;
+				#interrupt-cells = <2>;
+				interrupt-controller;
 				reg-names = "EIC", "EIBD";
 				num-lines = <32>;
 			};
 
 			intc1_pe2: interrupt-controller@fffcc000 {
-				#address-cells = <1>;
-				#interrupt-cells = <2>;
 				compatible = "renesas,rh850-intc";
-				interrupt-controller;
 				reg = <0xfffcc000 0x40>,
 				      <0xfffcc100 0x80>;
+				#address-cells = <1>;
+				#interrupt-cells = <2>;
+				interrupt-controller;
 				reg-names = "EIC", "EIBD";
 				num-lines = <32>;
 			};
 
 			intc1_pe3: interrupt-controller@fffd0000 {
-				#address-cells = <1>;
-				#interrupt-cells = <2>;
 				compatible = "renesas,rh850-intc";
-				interrupt-controller;
 				reg = <0xfffd0000 0x40>,
 				      <0xfffd0100 0x80>;
+				#address-cells = <1>;
+				#interrupt-cells = <2>;
+				interrupt-controller;
 				reg-names = "EIC", "EIBD";
 				num-lines = <32>;
 			};
 		};
 
+		feinc: feinc {
+			compatible = "simple-bus";
+			ranges;
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			feinc_pe0: interrupt-controller@ff9a3b00 {
+				compatible = "renesas,rh850-feinc";
+				reg = <0xff9a3b00 0x4>,
+				      <0xff9a3b04 0x4>,
+				      <0xff9a3b08 0x4>;
+				#address-cells = <1>;
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				reg-names = "FEINTF", "FEINTMSK", "FEINTC";
+				num-lines = <3>;
+			};
+
+			feinc_pe1: interrupt-controller@ff9a3c00 {
+				compatible = "renesas,rh850-feinc";
+				reg = <0xff9a3c00 0x4>,
+				      <0xff9a3c04 0x4>,
+				      <0xff9a3c08 0x4>;
+				#address-cells = <1>;
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				reg-names = "FEINTF", "FEINTMSK", "FEINTC";
+				num-lines = <3>;
+			};
+
+			feinc_pe2: interrupt-controller@ff9a3d00 {
+				compatible = "renesas,rh850-feinc";
+				reg = <0xff9a3d00 0x4>,
+				      <0xff9a3d04 0x4>,
+				      <0xff9a3d08 0x4>;
+				#address-cells = <1>;
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				reg-names = "FEINTF", "FEINTMSK", "FEINTC";
+				num-lines = <3>;
+			};
+
+			feinc_pe3: interrupt-controller@ff9a3e00 {
+				compatible = "renesas,rh850-feinc";
+				reg = <0xff9a3e00 0x4>,
+				      <0xff9a3e04 0x4>,
+				      <0xff9a3e08 0x4>;
+				#address-cells = <1>;
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				reg-names = "FEINTF", "FEINTMSK", "FEINTC";
+				num-lines = <3>;
+			};
+		};
+
 		intc2: interrupt-controller@fff80000 {
+			compatible = "renesas,rh850-intc";
+			reg = <0xfff80000 0x5c0>,
+			      <0xfff82000 0xb80>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			#interrupt-cells = <2>;
-			compatible = "renesas,rh850-intc";
 			interrupt-controller;
-			reg = <0xfff80000 0x5c0>,
-			      <0xfff82000 0xb80>;
 			reg-names = "EIC", "EIBD";
 			num-lines = <736>;
 
 			intp0: intp0@0 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x00>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <544 1>;
 				#interrupt-cells = <2>;
@@ -124,9 +179,9 @@
 			};
 
 			intp1: intp1@1 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x01>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <545 1>;
 				#interrupt-cells = <2>;
@@ -135,9 +190,9 @@
 			};
 
 			intp2: intp2@2 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x02>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <546 1>;
 				#interrupt-cells = <2>;
@@ -146,9 +201,9 @@
 			};
 
 			intp3: intp3@3 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x03>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <547 1>;
 				#interrupt-cells = <2>;
@@ -157,9 +212,9 @@
 			};
 
 			intp4: intp4@4 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x04>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <548 1>;
 				#interrupt-cells = <2>;
@@ -168,9 +223,9 @@
 			};
 
 			intp5: intp5@5 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x05>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <549 1>;
 				#interrupt-cells = <2>;
@@ -179,9 +234,9 @@
 			};
 
 			intp6: intp6@6 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x06>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <550 1>;
 				#interrupt-cells = <2>;
@@ -190,9 +245,9 @@
 			};
 
 			intp7: intp7@7 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x07>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <551 1>;
 				#interrupt-cells = <2>;
@@ -201,9 +256,9 @@
 			};
 
 			intp8: intp8@8 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x08>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <552 1>;
 				#interrupt-cells = <2>;
@@ -212,9 +267,9 @@
 			};
 
 			intp9: intp9@9 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x09>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <553 1>;
 				#interrupt-cells = <2>;
@@ -223,9 +278,9 @@
 			};
 
 			intp10: intp10@a {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x0a>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <554 1>;
 				#interrupt-cells = <2>;
@@ -234,9 +289,9 @@
 			};
 
 			intp11: intp11@b {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x0b>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <555 1>;
 				#interrupt-cells = <2>;
@@ -245,9 +300,9 @@
 			};
 
 			intp12: intp12@c {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x0c>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <556 1>;
 				#interrupt-cells = <2>;
@@ -256,9 +311,9 @@
 			};
 
 			intp13: intp13@d {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x0d>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <557 1>;
 				#interrupt-cells = <2>;
@@ -267,9 +322,9 @@
 			};
 
 			intp14: intp14@e {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x0e>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <558 1>;
 				#interrupt-cells = <2>;
@@ -278,9 +333,9 @@
 			};
 
 			intp15: intp15@f {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x0f>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <559 1>;
 				#interrupt-cells = <2>;
@@ -289,9 +344,9 @@
 			};
 
 			intp16: intp16@10 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x10>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <560 1>;
 				#interrupt-cells = <2>;
@@ -300,9 +355,9 @@
 			};
 
 			intp17: intp17@11 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x11>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <561 1>;
 				#interrupt-cells = <2>;
@@ -311,9 +366,9 @@
 			};
 
 			intp18: intp18@12 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x12>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <562 1>;
 				#interrupt-cells = <2>;
@@ -322,9 +377,9 @@
 			};
 
 			intp19: intp19@13 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x13>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <563 1>;
 				#interrupt-cells = <2>;
@@ -333,9 +388,9 @@
 			};
 
 			intp20: intp20@14 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x14>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <564 1>;
 				#interrupt-cells = <2>;
@@ -344,9 +399,9 @@
 			};
 
 			intp21: intp21@15 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x15>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <565 1>;
 				#interrupt-cells = <2>;
@@ -355,9 +410,9 @@
 			};
 
 			intp22: intp22@16 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x16>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <566 1>;
 				#interrupt-cells = <2>;
@@ -366,9 +421,9 @@
 			};
 
 			intp23: intp23@17 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x17>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <567 1>;
 				#interrupt-cells = <2>;
@@ -377,9 +432,9 @@
 			};
 
 			intp24: intp24@18 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x18>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <568 1>;
 				#interrupt-cells = <2>;
@@ -388,9 +443,9 @@
 			};
 
 			intp25: intp25@19 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x19>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <569 1>;
 				#interrupt-cells = <2>;
@@ -399,9 +454,9 @@
 			};
 
 			intp26: intp26@1a {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x1a>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <570 1>;
 				#interrupt-cells = <2>;
@@ -410,9 +465,9 @@
 			};
 
 			intp27: intp27@1b {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x1b>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <571 1>;
 				#interrupt-cells = <2>;
@@ -421,9 +476,9 @@
 			};
 
 			intp28: intp28@1c {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x1c>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <572 1>;
 				#interrupt-cells = <2>;
@@ -432,9 +487,9 @@
 			};
 
 			intp29: intp29@1d {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x1d>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <573 1>;
 				#interrupt-cells = <2>;
@@ -443,9 +498,9 @@
 			};
 
 			intp30: intp30@1e {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x1e>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <574 1>;
 				#interrupt-cells = <2>;
@@ -454,9 +509,9 @@
 			};
 
 			intp31: intp31@1f {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x1f>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <575 1>;
 				#interrupt-cells = <2>;
@@ -465,9 +520,9 @@
 			};
 
 			intp32: intp32@20 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x20>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <576 1>;
 				#interrupt-cells = <2>;
@@ -476,9 +531,9 @@
 			};
 
 			intp33: intp33@21 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x21>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <577 1>;
 				#interrupt-cells = <2>;
@@ -487,9 +542,9 @@
 			};
 
 			intp34: intp34@22 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x22>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <578 1>;
 				#interrupt-cells = <2>;
@@ -498,9 +553,9 @@
 			};
 
 			intp35: intp35@23 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x23>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <579 1>;
 				#interrupt-cells = <2>;
@@ -509,9 +564,9 @@
 			};
 
 			intp36: intp36@24 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x24>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <580 1>;
 				#interrupt-cells = <2>;
@@ -520,9 +575,9 @@
 			};
 
 			intp37: intp37@25 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x25>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <581 1>;
 				#interrupt-cells = <2>;
@@ -531,9 +586,9 @@
 			};
 
 			intp38: intp38@26 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x26>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <582 1>;
 				#interrupt-cells = <2>;
@@ -542,69 +597,14 @@
 			};
 
 			intp39: intp39@27 {
-				#address-cells = <1>;
 				compatible = "renesas,rh850-ext-irq";
 				reg = <0x27>;
+				#address-cells = <1>;
 				interrupt-controller;
 				interrupts = <583 1>;
 				#interrupt-cells = <2>;
 				#irq-cells = <1>;
 				status = "disabled";
-			};
-		};
-
-		feinc: feinc {
-			#address-cells = <1>;
-			#size-cells = <1>;
-			compatible = "simple-bus";
-			ranges;
-
-			feinc_pe0: interrupt-controller@ff9a3b00 {
-				#address-cells = <1>;
-				#interrupt-cells = <1>;
-				compatible = "renesas,rh850-feinc";
-				interrupt-controller;
-				reg = <0xff9a3b00 0x4>,
-				      <0xff9a3b04 0x4>,
-				      <0xff9a3b08 0x4>;
-				reg-names = "FEINTF", "FEINTMSK", "FEINTC";
-				num-lines = <3>;
-			};
-
-			feinc_pe1: interrupt-controller@ff9a3c00 {
-				#address-cells = <1>;
-				#interrupt-cells = <1>;
-				compatible = "renesas,rh850-feinc";
-				interrupt-controller;
-				reg = <0xff9a3c00 0x4>,
-				      <0xff9a3c04 0x4>,
-				      <0xff9a3c08 0x4>;
-				reg-names = "FEINTF", "FEINTMSK", "FEINTC";
-				num-lines = <3>;
-			};
-
-			feinc_pe2: interrupt-controller@ff9a3d00 {
-				#address-cells = <1>;
-				#interrupt-cells = <1>;
-				compatible = "renesas,rh850-feinc";
-				interrupt-controller;
-				reg = <0xff9a3d00 0x4>,
-				      <0xff9a3d04 0x4>,
-				      <0xff9a3d08 0x4>;
-				reg-names = "FEINTF", "FEINTMSK", "FEINTC";
-				num-lines = <3>;
-			};
-
-			feinc_pe3: interrupt-controller@ff9a3e00 {
-				#address-cells = <1>;
-				#interrupt-cells = <1>;
-				compatible = "renesas,rh850-feinc";
-				interrupt-controller;
-				reg = <0xff9a3e00 0x4>,
-				      <0xff9a3e04 0x4>,
-				      <0xff9a3e08 0x4>;
-				reg-names = "FEINTF", "FEINTMSK", "FEINTC";
-				num-lines = <3>;
 			};
 		};
 	};

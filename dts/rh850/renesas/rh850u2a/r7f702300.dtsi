@@ -27,6 +27,86 @@
 			reg = <0xfe000000 DT_SIZE_K(512)>;
 		};
 
+		ostm6: ostm6@ffbf0600 {
+			compatible = "renesas,rh850-ostm";
+			reg = <0xffbf0600 0x20>;
+			channel = <6>;
+			interrupts = <205 1>;
+			interrupt-names = "overflow";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(OSTM, 6, PCLK)>;
+			status = "disabled";
+
+			counter {
+				compatible = "renesas,rh850-ostm-counter";
+				status = "disabled";
+			};
+
+			timer {
+				compatible = "renesas,rh850-ostm-timer";
+				status = "disabled";
+			};
+		};
+
+		ostm7: ostm7@ffbf0700 {
+			compatible = "renesas,rh850-ostm";
+			reg = <0xffbf0700 0x20>;
+			channel = <7>;
+			interrupts = <206 1>;
+			interrupt-names = "overflow";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(OSTM, 7, PCLK)>;
+			status = "disabled";
+
+			counter {
+				compatible = "renesas,rh850-ostm-counter";
+				status = "disabled";
+			};
+
+			timer {
+				compatible = "renesas,rh850-ostm-timer";
+				status = "disabled";
+			};
+		};
+
+		wdtb2: watchdog@ffbf1200 {
+			compatible = "renesas,rh850-wdtb";
+			reg = <0xffbf1200 0x14>;
+			unit = <3>;
+			interrupts = <22 0>;
+			window-open-mode = "select-by-window-start";
+			error-mode = "nmi-mode";
+			clock-freq = <312500>;
+			interrupt-parent = <&intc1_pe2>;
+			status = "disabled";
+		};
+
+		wdtb3: watchdog@ffbf1300 {
+			compatible = "renesas,rh850-wdtb";
+			reg = <0xffbf1300 0x14>;
+			unit = <4>;
+			interrupts = <22 0>;
+			window-open-mode = "select-by-window-start";
+			error-mode = "nmi-mode";
+			clock-freq = <312500>;
+			interrupt-parent = <&intc1_pe3>;
+			status = "disabled";
+		};
+
+		mspi9: spi@ffccc000 {
+			compatible = "renesas,rh850-spi";
+			reg = <0xffccc000 0x680>;
+			interrupts = <292 1>, <293 1>, <294 1>, <295 1>;
+			interrupt-names = "txi", "rxi", "tei", "eri";
+			clocks = <&cgc RH850_PCLK(MSPI, 9, MSPI)>;
+			interrupt-parent = <&intc2>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			unit = <9>;
+			channel = <0>;
+			status = "disabled";
+		};
+
 		ioport1: gpio@ffd90040 {
 			compatible = "renesas,rh850-gpio";
 			reg = <0xffd90040 0x40>;
@@ -90,86 +170,6 @@
 			port-type = "port";
 			#gpio-cells = <2>;
 			gpio-controller;
-			status = "disabled";
-		};
-
-		ostm6: ostm6@ffbf0600 {
-			compatible = "renesas,rh850-ostm";
-			reg = <0xffbf0600 0x20>;
-			channel = <6>;
-			interrupts = <205 1>;
-			interrupt-names = "overflow";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(OSTM, 6, PCLK)>;
-			status = "disabled";
-
-			counter {
-				compatible = "renesas,rh850-ostm-counter";
-				status = "disabled";
-			};
-
-			timer {
-				compatible = "renesas,rh850-ostm-timer";
-				status = "disabled";
-			};
-		};
-
-		ostm7: ostm7@ffbf0700 {
-			compatible = "renesas,rh850-ostm";
-			reg = <0xffbf0700 0x20>;
-			channel = <7>;
-			interrupts = <206 1>;
-			interrupt-names = "overflow";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(OSTM, 7, PCLK)>;
-			status = "disabled";
-
-			counter {
-				compatible = "renesas,rh850-ostm-counter";
-				status = "disabled";
-			};
-
-			timer {
-				compatible = "renesas,rh850-ostm-timer";
-				status = "disabled";
-			};
-		};
-
-		wdtb2: watchdog@ffbf1200 {
-			unit = <3>;
-			compatible = "renesas,rh850-wdtb";
-			interrupts = <22 0>;
-			window-open-mode = "select-by-window-start";
-			error-mode = "nmi-mode";
-			clock-freq = <312500>;
-			reg = <0xffbf1200 0x14>;
-			interrupt-parent = <&intc1_pe2>;
-			status = "disabled";
-		};
-
-		wdtb3: watchdog@ffbf1300 {
-			unit = <4>;
-			compatible = "renesas,rh850-wdtb";
-			interrupts = <22 0>;
-			window-open-mode = "select-by-window-start";
-			error-mode = "nmi-mode";
-			clock-freq = <312500>;
-			reg = <0xffbf1300 0x14>;
-			interrupt-parent = <&intc1_pe3>;
-			status = "disabled";
-		};
-
-		mspi9: spi@ffccc000 {
-			compatible = "renesas,rh850-spi";
-			interrupts = <292 1>, <293 1>, <294 1>, <295 1>;
-			interrupt-names = "txi", "rxi", "tei", "eri";
-			clocks = <&cgc RH850_PCLK(MSPI, 9, MSPI)>;
-			reg = <0xffccc000 0x680>;
-			interrupt-parent = <&intc2>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			unit = <9>;
-			channel = <0>;
 			status = "disabled";
 		};
 	};

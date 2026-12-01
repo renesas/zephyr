@@ -14,142 +14,53 @@
 		mosc: main-osc {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
-			status = "okay";
 			clock-frequency = <DT_FREQ_M(20)>;
+			status = "okay";
 		};
 
 		hsiosc: hs-int-osc {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
-			status = "okay";
 			clock-frequency = <DT_FREQ_M(200)>;
+			status = "okay";
 		};
 
 		lsiosc: ls-int-osc {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
-			status = "okay";
 			clock-frequency = <DT_FREQ_K(240)>;
+			status = "okay";
 		};
 
 		pll: pll {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
-			status = "okay";
 			clock-frequency = <DT_FREQ_M(800)>;
 			clocks = <&mosc>;
+			status = "okay";
 		};
 
 		hviosc: hviosc {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
-			status = "okay";
 			clock-frequency = <DT_FREQ_M(16)>;
+			status = "okay";
 		};
 	};
 
 	soc {
-		#address-cells = <1>;
-		#size-cells = <1>;
 		compatible = "simple-bus";
 		ranges;
-
-		sram0: memory@fe000000 {
-			compatible = "mmio-sram";
-		};
+		#address-cells = <1>;
+		#size-cells = <1>;
 
 		flash0: flash@0 {
 			compatible = "renesas,rh850-code-flash";
 			renesas,programming-enable;
 		};
 
-		pinctrl: pin-controller@ffd90000 {
-			compatible = "renesas,rh850-pinctrl";
-			reg = <0xffd90000 0x40>;
-			status = "okay";
-		};
-
-		swint0: swint@ffc00000 {
-			compatible = "renesas,rh850-swint";
-			reg = <0xffc00000 0x01>;
-			interrupts-extended = <&intc1_pe0 14 14>,
-					      <&intc1_pe1 14 14>,
-					      <&intc1_pe2 14 14>,
-					      <&intc1_pe3 14 14>;
-			interrupt-names = "swint_pe0", "swint_pe1",
-					  "swint_pe2", "swint_pe3";
-			status = "okay";
-		};
-
-		pwm0_ch0: pwm@ffbf4000 {
-			compatible = "renesas,rh850-taud-pwm";
-			/* RH850/U2A User's Manual, TAUD chapter: DNFACTL0 and DNFAEN0. */
-			reg = <0xffbf4000 0x100>, <0xffed0a00 0x08>;
-			reg-names = "taud", "dnfa";
-			unit = <0>;
-			channel = <0>;
-			interrupt-parent = <&intc1_pe0>;
-			clocks = <&cgc RH850_PCLK(TAUD, 0, PCLK)>;
-			clock-source = <0>;
-			clock-divider = <5>;
-			interrupts = <10 1>;
-			#pwm-cells = <3>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			status = "disabled";
-
-			pwm0_ch1: channel@1 {
-				reg = <1>;
-				channel-mode = "synchronized";
-				status = "disabled";
-			};
-
-			pwm0_ch2: channel@2 {
-				reg = <2>;
-				channel-mode = "synchronized";
-				status = "disabled";
-			};
-
-			pwm0_ch6: channel@6 {
-				reg = <6>;
-				interrupts = <13 1>;
-				channel-mode = "independent";
-				status = "disabled";
-			};
-		};
-
-		pic0: pic@ffbfaf00 {
-			compatible = "renesas,rh850-pic";
-			reg = <0xffbfaf00 0xbf3>;
-			status = "disabled";
-		};
-
-		pwm3p0: pwm3p0@ffbf4008 {
-			compatible = "renesas,rh850-taud3p-pwm3p";
-			reg = <0xffbf4008 0x270>;
-			taud-three-phase-unit = <0>;
-			clocks = <&cgc RH850_PCLK(TAUD, 0, PCLK)>;
-			period-counts = <0xfa0>;
-			deadtime-counts = <240>;
-			operation-clk = <0>;
-			clk-div = <0>;
-			interrupts = <11 1>;
-			interrupt-parent = <&intc1_pe0>;
-			status = "disabled";
-		};
-
-		pwm3p1: pwm3p1@ffbf5008 {
-			compatible = "renesas,rh850-taud3p-pwm3p";
-			reg = <0xffbf5008 0x270>;
-			taud-three-phase-unit = <1>;
-			clocks = <&cgc RH850_PCLK(TAUD, 1, PCLK)>;
-			period-counts = <0xfa0>;
-			deadtime-counts = <240>;
-			operation-clk = <0>;
-			clk-div = <0>;
-			interrupts = <386 1>;
-			interrupt-parent = <&intc2>;
-			status = "disabled";
+		sram0: memory@fe000000 {
+			compatible = "mmio-sram";
 		};
 
 		cgc: clock-controller@ff980000 {
@@ -161,201 +72,241 @@
 			clk_sys: clk-sys {
 				compatible = "renesas,rh850-cgc-sysclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&pllo>;
-				renesas,cyclicrun-clock-source = <&iosc>;
 				div = <1>;
+				renesas,cyclicrun-clock-source = <&iosc>;
 				renesas,cyclicrun-div = <1>;
+				status = "okay";
 			};
 
 			pllo: pllo {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
-				renesas,pll0-divider = <0>;
 				clock-source = <&pll>;
 				div = <1>;
+				renesas,pll0-divider = <0>;
+				status = "okay";
 			};
 
 			clk_cpu: clk-cpu {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&clk_sys>;
 				div = <2>;
+				status = "okay";
 			};
 
 			clka_lps: clka-lps {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&hsiosc>;
 				div = <20>;
+				status = "okay";
 			};
 
 			clk_ecmcnt: clk-ecmcnt {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&hsiosc>;
 				div = <20>;
+				status = "okay";
 			};
 
 			clk_sbus: clk-sbus {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&clk_sys>;
 				div = <4>;
+				status = "okay";
 			};
 
 			clk_hbus: clk-hbus {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&clk_sys>;
 				div = <8>;
+				status = "okay";
 			};
 
 			clk_uhsb: clk-uhsb {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&clk_sys>;
 				div = <5>;
+				status = "okay";
 			};
 
 			clk_hsb: clk-hsb {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&clk_sys>;
 				div = <10>;
+				status = "okay";
 			};
 
 			clk_lsb: clk-lsb {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&clk_sys>;
 				div = <20>;
+				status = "okay";
 			};
 
 			iosc: int-osc {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&hsiosc>;
-				renesas,cyclicrun-clock-source = <&hsiosc>;
 				div = <1>;
+				renesas,cyclicrun-clock-source = <&hsiosc>;
 				renesas,cyclicrun-div = <1>;
+				status = "okay";
 			};
 
 			clk_mspi: clk-mspi {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&clk_hsb>;
-				renesas,cyclicrun-clock-source = <&clk_hsb>;
 				div = <1>;
+				renesas,cyclicrun-clock-source = <&clk_hsb>;
 				renesas,cyclicrun-div = <1>;
+				status = "okay";
 			};
 
 			clk_rlin3: clk-rlin3 {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&clk_hsb>;
-				renesas,cyclicrun-clock-source = <&clk_hsb>;
 				div = <1>;
+				renesas,cyclicrun-clock-source = <&clk_hsb>;
 				renesas,cyclicrun-div = <1>;
+				status = "okay";
 			};
 
 			clk_wdt: clk-wdt {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&hsiosc>;
 				div = <640>;
 				renesas,cyclicrun-clock-source = <&hsiosc>;
 				renesas,cyclicrun-div = <640>;
+				status = "okay";
 			};
 
 			clka_wdt: clka-wdt {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&lsiosc>;
-				renesas,cyclicrun-clock-source = <&lsiosc>;
 				div = <128>;
+				renesas,cyclicrun-clock-source = <&lsiosc>;
 				renesas,cyclicrun-div = <128>;
+				status = "okay";
 			};
 
 			clka_tauj: clka-tauj {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&hsiosc>;
-				renesas,cyclicrun-clock-source = <&hsiosc>;
 				div = <20>;
+				renesas,cyclicrun-clock-source = <&hsiosc>;
 				renesas,cyclicrun-div = <20>;
+				status = "okay";
 			};
 
 			clka_rtca: clka-rtca {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&lsiosc>;
-				renesas,cyclicrun-clock-source = <&lsiosc>;
 				div = <1>;
+				renesas,cyclicrun-clock-source = <&lsiosc>;
 				renesas,cyclicrun-div = <1>;
+				status = "okay";
 			};
 
 			clka_adc: clka-adc {
 				compatible = "renesas,rh850-cgc-pclk";
 				div = <20>;
 				#clock-cells = <0>;
-				status = "okay";
-				renesas,cyclicrun-div = <20>;
 				clock-source = <&hsiosc>;
+				renesas,cyclicrun-div = <20>;
 				renesas,cyclicrun-clock-source = <&hsiosc>;
+				status = "okay";
 			};
 
 			clk_adc: clk-adc {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&clk_lsb>;
 				div = <2>;
+				status = "okay";
 			};
 
 			clk_rcanosc: clk-rcanosc {
 				compatible = "renesas,rh850-cgc-pclk";
 				#clock-cells = <0>;
-				status = "okay";
 				clock-source = <&mosc>;
 				div = <1>;
+				status = "okay";
 			};
 
 			extclk0: extclk0 {
 				compatible = "renesas,rh850-cgc-pclk";
 				div = <0>;
 				#clock-cells = <0>;
-				status = "okay";
-				renesas,cyclicrun-div = <0>;
 				clock-source = <&clk_hsb>;
+				renesas,cyclicrun-div = <0>;
 				renesas,cyclicrun-clock-source = <&clk_hsb>;
+				status = "okay";
 			};
 
 			extclk1: extclk1 {
 				compatible = "renesas,rh850-cgc-pclk";
 				div = <0>;
 				#clock-cells = <0>;
-				status = "okay";
-				renesas,cyclicrun-div = <0>;
 				clock-source = <&clk_hsb>;
+				renesas,cyclicrun-div = <0>;
 				renesas,cyclicrun-clock-source = <&clk_hsb>;
+				status = "okay";
 			};
+		};
+
+		rtc0: rtc@ff997000 {
+			compatible = "renesas,rh850-rtc";
+			reg = <0xff997000 0x4b>;
+			clocks = <&cgc RH850_PCLK(RTCA, 0, CLKA_RTCA)>;
+			interrupt-parent = <&intc2>;
+			interrupts = <654 1>, <655 1>, <656 1>;
+			interrupt-names = "one_second", "alarm", "periodic";
+			clock-frequency = <DT_FREQ_K(240)>;
+			alarms-count = <1>;
+			status = "disabled";
+		};
+
+		adcj2: adc@ff9a2000 {
+			compatible = "renesas,rh850-adcj";
+			reg = <0xff9a2000 0x1000>;
+			interrupts = <239 1>, <240 1>, <241 1>, <242 1>, <243 1>, <238 1>;
+			interrupt-names = "sg0", "sg1", "sg2", "sg3", "sg4", "error";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(ADCJ_ISO, 2, ADC)>;
+			#io-channel-cells = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			renesas,unit = <2>;
+			renesas,physical-channel-mask = <0xffffffff 0x00000000>;
+			status = "disabled";
+		};
+
+		wdtba: watchdog@ff9a5000 {
+			compatible = "renesas,rh850-wdtb";
+			reg = <0xff9a5000 0x14>;
+			unit = <0>;
+			clocks = <&cgc RH850_PCLK(WDTB_AWO, 0, CLKA_WDT)>;
+			interrupts = <705 0>;
+			window-open-mode = "select-by-window-start";
+			error-mode = "nmi-mode";
+			clock-freq = <1875>;
+			interrupt-parent = <&intc2>;
+			status = "disabled";
 		};
 
 		ostm0: ostm0@ffbf0000 {
@@ -520,27 +471,160 @@
 			};
 		};
 
-		rlin30: rlin30@ffd28000 {
-			compatible = "renesas,rh850-rlin3";
-			interrupts = <416 1>, <417 1>, <418 1>, <419 1>;
-			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffd28000 0x35>;
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RLIN3, 0, RLIN3)>;
+		wdtb0: watchdog@ffbf1000 {
+			compatible = "renesas,rh850-wdtb";
+			reg = <0xffbf1000 0x14>;
+			unit = <1>;
+			interrupts = <22 0>;
+			window-open-mode = "select-by-window-start";
+			error-mode = "nmi-mode";
+			clock-freq = <312500>;
+			interrupt-parent = <&intc1_pe0>;
+			status = "disabled";
+		};
+
+		wdtb1: watchdog@ffbf1100 {
+			compatible = "renesas,rh850-wdtb";
+			reg = <0xffbf1100 0x14>;
+			unit = <2>;
+			interrupts = <22 0>;
+			window-open-mode = "select-by-window-start";
+			error-mode = "nmi-mode";
+			clock-freq = <312500>;
+			interrupt-parent = <&intc1_pe1>;
+			status = "disabled";
+		};
+
+		pwm0_ch0: pwm@ffbf4000 {
+			compatible = "renesas,rh850-taud-pwm";
+			/* RH850/U2A User's Manual, TAUD chapter: DNFACTL0 and DNFAEN0. */
+			reg = <0xffbf4000 0x100>, <0xffed0a00 0x08>;
+			reg-names = "taud", "dnfa";
+			unit = <0>;
+			channel = <0>;
+			interrupt-parent = <&intc1_pe0>;
+			clocks = <&cgc RH850_PCLK(TAUD, 0, PCLK)>;
+			clock-source = <0>;
+			clock-divider = <5>;
+			interrupts = <10 1>;
+			#pwm-cells = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
 			status = "disabled";
 
-			uart0: uart {
-				compatible = "renesas,rh850-rlin3-uart";
-				channel = <0>;
+			pwm0_ch1: channel@1 {
+				reg = <1>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
+
+			pwm0_ch2: channel@2 {
+				reg = <2>;
+				channel-mode = "synchronized";
+				status = "disabled";
+			};
+
+			pwm0_ch6: channel@6 {
+				reg = <6>;
+				interrupts = <13 1>;
+				channel-mode = "independent";
 				status = "disabled";
 			};
 		};
 
+		pwm3p0: pwm3p0@ffbf4008 {
+			compatible = "renesas,rh850-taud3p-pwm3p";
+			reg = <0xffbf4008 0x270>;
+			taud-three-phase-unit = <0>;
+			clocks = <&cgc RH850_PCLK(TAUD, 0, PCLK)>;
+			period-counts = <0xfa0>;
+			deadtime-counts = <240>;
+			operation-clk = <0>;
+			clk-div = <0>;
+			interrupts = <11 1>;
+			interrupt-parent = <&intc1_pe0>;
+			status = "disabled";
+		};
+
+		pwm3p1: pwm3p1@ffbf5008 {
+			compatible = "renesas,rh850-taud3p-pwm3p";
+			reg = <0xffbf5008 0x270>;
+			taud-three-phase-unit = <1>;
+			clocks = <&cgc RH850_PCLK(TAUD, 1, PCLK)>;
+			period-counts = <0xfa0>;
+			deadtime-counts = <240>;
+			operation-clk = <0>;
+			clk-div = <0>;
+			interrupts = <386 1>;
+			interrupt-parent = <&intc2>;
+			status = "disabled";
+		};
+
+		pic0: pic@ffbfaf00 {
+			compatible = "renesas,rh850-pic";
+			reg = <0xffbfaf00 0xbf3>;
+			status = "disabled";
+		};
+
+		crc1: crc0@ffbff400 {
+			compatible = "renesas,rh850-crc";
+			reg = <0xffbff400 0xb8>;
+			channel = <1>;
+			status = "disabled";
+		};
+
+		crc3: crc0@ffbff700 {
+			compatible = "renesas,rh850-crc";
+			reg = <0xffbff700 0xb8>;
+			channel = <3>;
+			status = "disabled";
+		};
+
+		crc5: crc0@ffbffa00 {
+			compatible = "renesas,rh850-crc";
+			reg = <0xffbffa00 0xb8>;
+			channel = <5>;
+			status = "disabled";
+		};
+
+		crc7: crc0@ffbffd00 {
+			compatible = "renesas,rh850-crc";
+			reg = <0xffbffd00 0xb8>;
+			channel = <7>;
+			status = "disabled";
+		};
+
+		swint0: swint@ffc00000 {
+			compatible = "renesas,rh850-swint";
+			reg = <0xffc00000 0x01>;
+			interrupts-extended = <&intc1_pe0 14 14>,
+					      <&intc1_pe1 14 14>,
+					      <&intc1_pe2 14 14>,
+					      <&intc1_pe3 14 14>;
+			interrupt-names = "swint_pe0", "swint_pe1",
+					  "swint_pe2", "swint_pe3";
+			status = "okay";
+		};
+
+		mspi0: spi@ffc76000 {
+			compatible = "renesas,rh850-spi";
+			reg = <0xffc76000 0x680>;
+			interrupts = <250 1>, <251 1>, <252 1>, <253 1>;
+			interrupt-names = "txi", "rxi", "tei", "eri";
+			clocks = <&cgc RH850_PCLK(MSPI, 0, MSPI)>;
+			interrupt-parent = <&intc2>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			unit = <0>;
+			channel = <0>;
+			status = "disabled";
+		};
+
 		rlin31: rlin31@ffc7c000 {
 			compatible = "renesas,rh850-rlin3";
+			reg = <0xffc7c000 0x35>;
 			interrupts = <420 1>, <421 1>, <422 1>, <423 1>;
 			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffc7c000 0x35>;
 			interrupt-parent = <&intc2>;
 			clocks = <&cgc RH850_PCLK(RLIN3, 1, RLIN3)>;
 			status = "disabled";
@@ -552,27 +636,11 @@
 			};
 		};
 
-		rlin32: rlin32@ffd28200 {
-			compatible = "renesas,rh850-rlin3";
-			interrupts = <424 1>, <425 1>, <426 1>, <427 1>;
-			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffd28200 0x35>;
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RLIN3, 2, RLIN3)>;
-			status = "disabled";
-
-			uart2: uart {
-				compatible = "renesas,rh850-rlin3-uart";
-				channel = <2>;
-				status = "disabled";
-			};
-		};
-
 		rlin33: rlin33@ffc7c080 {
 			compatible = "renesas,rh850-rlin3";
+			reg = <0xffc7c080 0x35>;
 			interrupts = <428 1>, <429 1>, <430 1>, <431 1>;
 			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffc7c080 0x35>;
 			interrupt-parent = <&intc2>;
 			clocks = <&cgc RH850_PCLK(RLIN3, 3, RLIN3)>;
 			status = "disabled";
@@ -584,27 +652,11 @@
 			};
 		};
 
-		rlin34: rlin34@ffd28400 {
-			compatible = "renesas,rh850-rlin3";
-			interrupts = <432 1>, <433 1>, <434 1>, <435 1>;
-			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffd28400 0x35>;
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RLIN3, 4, RLIN3)>;
-			status = "disabled";
-
-			uart4: uart {
-				compatible = "renesas,rh850-rlin3-uart";
-				channel = <4>;
-				status = "disabled";
-			};
-		};
-
 		rlin35: rlin35@ffc7c100 {
 			compatible = "renesas,rh850-rlin3";
+			reg = <0xffc7c100 0x35>;
 			interrupts = <436 1>, <437 1>, <438 1>, <439 1>;
 			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffc7c100 0x35>;
 			interrupt-parent = <&intc2>;
 			clocks = <&cgc RH850_PCLK(RLIN3, 5, RLIN3)>;
 			status = "disabled";
@@ -616,27 +668,11 @@
 			};
 		};
 
-		rlin36: rlin36@ffd28600 {
-			compatible = "renesas,rh850-rlin3";
-			interrupts = <440 1>, <441 1>, <442 1>, <443 1>;
-			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffd28600 0x35>;
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RLIN3, 6, RLIN3)>;
-			status = "disabled";
-
-			uart6: uart {
-				compatible = "renesas,rh850-rlin3-uart";
-				channel = <6>;
-				status = "disabled";
-			};
-		};
-
 		rlin37: rlin37@ffc7c180 {
 			compatible = "renesas,rh850-rlin3";
+			reg = <0xffc7c180 0x35>;
 			interrupts = <444 1>, <445 1>, <446 1>, <447 1>;
 			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffc7c180 0x35>;
 			interrupt-parent = <&intc2>;
 			clocks = <&cgc RH850_PCLK(RLIN3, 7, RLIN3)>;
 			status = "disabled";
@@ -648,27 +684,11 @@
 			};
 		};
 
-		rlin38: rlin38@ffd28800 {
-			compatible = "renesas,rh850-rlin3";
-			interrupts = <448 1>, <449 1>, <450 1>, <451 1>;
-			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffd28800 0x35>;
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RLIN3, 8, RLIN3)>;
-			status = "disabled";
-
-			uart8: uart {
-				compatible = "renesas,rh850-rlin3-uart";
-				channel = <8>;
-				status = "disabled";
-			};
-		};
-
 		rlin39: rlin39@ffc7c200 {
 			compatible = "renesas,rh850-rlin3";
+			reg = <0xffc7c200 0x35>;
 			interrupts = <452 1>, <453 1>, <454 1>, <455 1>;
 			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffc7c200 0x35>;
 			interrupt-parent = <&intc2>;
 			clocks = <&cgc RH850_PCLK(RLIN3, 9, RLIN3)>;
 			status = "disabled";
@@ -680,27 +700,11 @@
 			};
 		};
 
-		rlin310: rlin310@ffd28a00 {
-			compatible = "renesas,rh850-rlin3";
-			interrupts = <456 1>, <457 1>, <458 1>, <459 1>;
-			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffd28a00 0x35>;
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RLIN3, 10, RLIN3)>;
-			status = "disabled";
-
-			uart10: uart {
-				compatible = "renesas,rh850-rlin3-uart";
-				channel = <10>;
-				status = "disabled";
-			};
-		};
-
 		rlin311: rlin311@ffc7c280 {
 			compatible = "renesas,rh850-rlin3";
+			reg = <0xffc7c280 0x35>;
 			interrupts = <460 1>, <461 1>, <462 1>, <463 1>;
 			interrupt-names = "rlin3i", "txi", "rxi", "eri";
-			reg = <0xffc7c280 0x35>;
 			interrupt-parent = <&intc2>;
 			clocks = <&cgc RH850_PCLK(RLIN3, 11, RLIN3)>;
 			status = "disabled";
@@ -712,63 +716,12 @@
 			};
 		};
 
-		wdtba: watchdog@ff9a5000 {
-			unit = <0>;
-			compatible = "renesas,rh850-wdtb";
-			clocks = <&cgc RH850_PCLK(WDTB_AWO, 0, CLKA_WDT)>;
-			interrupts = <705 0>;
-			window-open-mode = "select-by-window-start";
-			error-mode = "nmi-mode";
-			clock-freq = <1875>;
-			reg = <0xff9a5000 0x14>;
-			interrupt-parent = <&intc2>;
-			status = "disabled";
-		};
-
-		wdtb0: watchdog@ffbf1000 {
-			unit = <1>;
-			compatible = "renesas,rh850-wdtb";
-			interrupts = <22 0>;
-			window-open-mode = "select-by-window-start";
-			error-mode = "nmi-mode";
-			clock-freq = <312500>;
-			reg = <0xffbf1000 0x14>;
-			interrupt-parent = <&intc1_pe0>;
-			status = "disabled";
-		};
-
-		wdtb1: watchdog@ffbf1100 {
-			unit = <2>;
-			compatible = "renesas,rh850-wdtb";
-			interrupts = <22 0>;
-			window-open-mode = "select-by-window-start";
-			error-mode = "nmi-mode";
-			clock-freq = <312500>;
-			reg = <0xffbf1100 0x14>;
-			interrupt-parent = <&intc1_pe1>;
-			status = "disabled";
-		};
-
-		mspi0: spi@ffc76000 {
-			compatible = "renesas,rh850-spi";
-			interrupts = <250 1>, <251 1>, <252 1>, <253 1>;
-			interrupt-names = "txi", "rxi", "tei", "eri";
-			clocks = <&cgc RH850_PCLK(MSPI, 0, MSPI)>;
-			reg = <0xffc76000 0x680>;
-			interrupt-parent = <&intc2>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			unit = <0>;
-			channel = <0>;
-			status = "disabled";
-		};
-
 		mspi1: spi@ffc7e000 {
 			compatible = "renesas,rh850-spi";
+			reg = <0xffc7e000 0x680>;
 			interrupts = <260 1>, <261 1>, <262 1>, <263 1>;
 			interrupt-names = "txi", "rxi", "tei", "eri";
 			clocks = <&cgc RH850_PCLK(MSPI, 1, MSPI)>;
-			reg = <0xffc7e000 0x680>;
 			interrupt-parent = <&intc2>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -777,26 +730,27 @@
 			status = "disabled";
 		};
 
-		mspi2: spi@ffd80000 {
-			compatible = "renesas,rh850-spi";
-			interrupts = <264 1>, <265 1>, <266 1>, <267 1>;
-			interrupt-names = "txi", "rxi", "tei", "eri";
-			clocks = <&cgc RH850_PCLK(MSPI, 2, MSPI)>;
-			reg = <0xffd80000 0x680>;
+		adcj0: adc@ffca0000 {
+			compatible = "renesas,rh850-adcj";
+			reg = <0xffca0000 0x1000>;
+			interrupts = <227 1>, <228 1>, <229 1>, <230 1>, <231 1>, <226 1>;
+			interrupt-names = "sg0", "sg1", "sg2", "sg3", "sg4", "error";
 			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(ADCJ_ISO, 0, ADC)>;
+			#io-channel-cells = <1>;
 			#address-cells = <1>;
 			#size-cells = <0>;
-			unit = <2>;
-			channel = <0>;
+			renesas,unit = <0>;
+			renesas,physical-channel-mask = <0xffffffff 0x00000000>;
 			status = "disabled";
 		};
 
 		mspi3: spi@ffcc0000 {
 			compatible = "renesas,rh850-spi";
+			reg = <0xffcc0000 0x680>;
 			interrupts = <268 1>, <269 1>, <270 1>, <271 1>;
 			interrupt-names = "txi", "rxi", "tei", "eri";
 			clocks = <&cgc RH850_PCLK(MSPI, 3, MSPI)>;
-			reg = <0xffcc0000 0x680>;
 			interrupt-parent = <&intc2>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -805,12 +759,523 @@
 			status = "disabled";
 		};
 
+		mspi5: spi@ffcc4000 {
+			compatible = "renesas,rh850-spi";
+			reg = <0xffcc4000 0x680>;
+			interrupts = <276 1>, <277 1>, <278 1>, <279 1>;
+			interrupt-names = "txi", "rxi", "tei", "eri";
+			clocks = <&cgc RH850_PCLK(MSPI, 5, MSPI)>;
+			interrupt-parent = <&intc2>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			unit = <5>;
+			channel = <0>;
+			status = "disabled";
+		};
+
+		canfd1_global: canfd1-global@ffd00000 {
+			compatible = "renesas,rh850-canfd-global";
+			reg = <0xffd00000 DT_SIZE_K(128)>;
+			unit = <1>;
+			interrupts = <322 1>, <323 1>;
+			interrupt-names = "g_err", "g_recc";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RSCFD, 1, HSB)>;
+			status = "disabled";
+
+			canfd8: canfd8 {
+				compatible = "renesas,rh850-canfd";
+				channel = <8>;
+				interrupts = <325 1>, <324 1>, <326 1>;
+				interrupt-names = "rxi", "eri", "txi";
+				interrupt-parent = <&intc2>;
+				status = "disabled";
+			};
+
+			canfd9: canfd9 {
+				compatible = "renesas,rh850-canfd";
+				channel = <9>;
+				interrupts = <328 1>, <327 1>, <329 1>;
+				interrupt-names = "rxi", "eri", "txi";
+				interrupt-parent = <&intc2>;
+				status = "disabled";
+			};
+		};
+
+		rlin30: rlin30@ffd28000 {
+			compatible = "renesas,rh850-rlin3";
+			reg = <0xffd28000 0x35>;
+			interrupts = <416 1>, <417 1>, <418 1>, <419 1>;
+			interrupt-names = "rlin3i", "txi", "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RLIN3, 0, RLIN3)>;
+			status = "disabled";
+
+			uart0: uart {
+				compatible = "renesas,rh850-rlin3-uart";
+				channel = <0>;
+				status = "disabled";
+			};
+		};
+
+		rlin32: rlin32@ffd28200 {
+			compatible = "renesas,rh850-rlin3";
+			reg = <0xffd28200 0x35>;
+			interrupts = <424 1>, <425 1>, <426 1>, <427 1>;
+			interrupt-names = "rlin3i", "txi", "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RLIN3, 2, RLIN3)>;
+			status = "disabled";
+
+			uart2: uart {
+				compatible = "renesas,rh850-rlin3-uart";
+				channel = <2>;
+				status = "disabled";
+			};
+		};
+
+		rlin34: rlin34@ffd28400 {
+			compatible = "renesas,rh850-rlin3";
+			reg = <0xffd28400 0x35>;
+			interrupts = <432 1>, <433 1>, <434 1>, <435 1>;
+			interrupt-names = "rlin3i", "txi", "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RLIN3, 4, RLIN3)>;
+			status = "disabled";
+
+			uart4: uart {
+				compatible = "renesas,rh850-rlin3-uart";
+				channel = <4>;
+				status = "disabled";
+			};
+		};
+
+		rlin36: rlin36@ffd28600 {
+			compatible = "renesas,rh850-rlin3";
+			reg = <0xffd28600 0x35>;
+			interrupts = <440 1>, <441 1>, <442 1>, <443 1>;
+			interrupt-names = "rlin3i", "txi", "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RLIN3, 6, RLIN3)>;
+			status = "disabled";
+
+			uart6: uart {
+				compatible = "renesas,rh850-rlin3-uart";
+				channel = <6>;
+				status = "disabled";
+			};
+		};
+
+		rlin38: rlin38@ffd28800 {
+			compatible = "renesas,rh850-rlin3";
+			reg = <0xffd28800 0x35>;
+			interrupts = <448 1>, <449 1>, <450 1>, <451 1>;
+			interrupt-names = "rlin3i", "txi", "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RLIN3, 8, RLIN3)>;
+			status = "disabled";
+
+			uart8: uart {
+				compatible = "renesas,rh850-rlin3-uart";
+				channel = <8>;
+				status = "disabled";
+			};
+		};
+
+		rlin310: rlin310@ffd28a00 {
+			compatible = "renesas,rh850-rlin3";
+			reg = <0xffd28a00 0x35>;
+			interrupts = <456 1>, <457 1>, <458 1>, <459 1>;
+			interrupt-names = "rlin3i", "txi", "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RLIN3, 10, RLIN3)>;
+			status = "disabled";
+
+			uart10: uart {
+				compatible = "renesas,rh850-rlin3-uart";
+				channel = <10>;
+				status = "disabled";
+			};
+		};
+
+		sent0: sent@ffd33600 {
+			compatible = "renesas,rh850-sent";
+			reg = <0xffd33600 0x64>;
+			unit = <0>;
+			interrupts = <513 1>, <512 1>;
+			interrupt-names = "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RSENT, 0, HSB)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			sent0_ch0: channel@0 {
+				reg = <0>;
+				status = "disabled";
+			};
+		};
+
+		sent1: sent@ffd33700 {
+			compatible = "renesas,rh850-sent";
+			reg = <0xffd33700 0x64>;
+			unit = <1>;
+			interrupts = <515 1>, <514 1>;
+			interrupt-names = "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RSENT, 1, HSB)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			sent1_ch0: channel@0 {
+				reg = <0>;
+				status = "disabled";
+			};
+		};
+
+		sent2: sent@ffd33800 {
+			compatible = "renesas,rh850-sent";
+			reg = <0xffd33800 0x64>;
+			unit = <2>;
+			interrupts = <517 1>, <516 1>;
+			interrupt-names = "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RSENT, 2, HSB)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			sent2_ch0: channel@0 {
+				reg = <0>;
+				status = "disabled";
+			};
+		};
+
+		sent3: sent@ffd33900 {
+			compatible = "renesas,rh850-sent";
+			reg = <0xffd33900 0x64>;
+			unit = <3>;
+			interrupts = <519 1>, <518 1>;
+			interrupt-names = "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RSENT, 3, HSB)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			sent3_ch0: channel@0 {
+				reg = <0>;
+				status = "disabled";
+			};
+		};
+
+		sent4: sent@ffd33a00 {
+			compatible = "renesas,rh850-sent";
+			reg = <0xffd33a00 0x64>;
+			unit = <4>;
+			interrupts = <521 1>, <520 1>;
+			interrupt-names = "rxi", "eri";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RSENT, 4, HSB)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			sent4_ch0: channel@0 {
+				reg = <0>;
+				status = "disabled";
+			};
+		};
+
+		crc0: crc0@ffd34000 {
+			compatible = "renesas,rh850-crc";
+			reg = <0xffd34000 0xb8>;
+			channel = <0>;
+			status = "disabled";
+		};
+
+		crc2: crc0@ffd35000 {
+			compatible = "renesas,rh850-crc";
+			reg = <0xffd35000 0xb8>;
+			channel = <2>;
+			status = "disabled";
+		};
+
+		crc4: crc0@ffd36000 {
+			compatible = "renesas,rh850-crc";
+			reg = <0xffd36000 0xb8>;
+			channel = <4>;
+			status = "disabled";
+		};
+
+		crc6: crc0@ffd37000 {
+			compatible = "renesas,rh850-crc";
+			reg = <0xffd37000 0xb8>;
+			channel = <6>;
+			status = "disabled";
+		};
+
+		psi50: psi5@ffd52000 {
+			compatible = "renesas,rh850-psi5";
+			reg = <0xffd52000 0x400>;
+			interrupts = <600 1>, <601 1>, <602 1>;
+			interrupt-names = "status", "rx", "tx";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(PSI5, 0, PCLK)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			renesas,unit-id = <0>;
+			status = "disabled";
+
+			psi50_ch0: ch@0 {
+				reg = <0>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+
+				psi50_ch0_rx_slot0: slot@0 {
+					reg = <0>;
+					status = "disabled";
+				};
+
+				psi50_ch0_rx_slot1: slot@1 {
+					reg = <1>;
+					status = "disabled";
+				};
+
+				psi50_ch0_rx_slot2: slot@2 {
+					reg = <2>;
+					status = "disabled";
+				};
+
+				psi50_ch0_rx_slot3: slot@3 {
+					reg = <3>;
+					status = "disabled";
+				};
+
+				psi50_ch0_rx_slot4: slot@4 {
+					reg = <4>;
+					status = "disabled";
+				};
+
+				psi50_ch0_rx_slot5: slot@5 {
+					reg = <5>;
+					status = "disabled";
+				};
+
+				psi50_ch0_rx_slot6: slot@6 {
+					reg = <6>;
+					status = "disabled";
+				};
+
+				psi50_ch0_rx_slot7: slot@7 {
+					reg = <7>;
+					status = "disabled";
+				};
+			};
+		};
+
+		psi51: psi5@ffd52400 {
+			compatible = "renesas,rh850-psi5";
+			reg = <0xffd52400 0x400>;
+			interrupts = <603 1>, <604 1>, <605 1>;
+			interrupt-names = "status", "rx", "tx";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(PSI5, 1, PCLK)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			renesas,unit-id = <1>;
+			status = "disabled";
+
+			psi51_ch0: ch@0 {
+				reg = <0>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+
+				psi51_ch0_rx_slot0: slot@0 {
+					reg = <0>;
+					status = "disabled";
+				};
+
+				psi51_ch0_rx_slot1: slot@1 {
+					reg = <1>;
+					status = "disabled";
+				};
+
+				psi51_ch0_rx_slot2: slot@2 {
+					reg = <2>;
+					status = "disabled";
+				};
+
+				psi51_ch0_rx_slot3: slot@3 {
+					reg = <3>;
+					status = "disabled";
+				};
+
+				psi51_ch0_rx_slot4: slot@4 {
+					reg = <4>;
+					status = "disabled";
+				};
+
+				psi51_ch0_rx_slot5: slot@5 {
+					reg = <5>;
+					status = "disabled";
+				};
+
+				psi51_ch0_rx_slot6: slot@6 {
+					reg = <6>;
+					status = "disabled";
+				};
+
+				psi51_ch0_rx_slot7: slot@7 {
+					reg = <7>;
+					status = "disabled";
+				};
+			};
+		};
+
+		psi52: psi5@ffd52800 {
+			compatible = "renesas,rh850-psi5";
+			reg = <0xffd52800 0x400>;
+			interrupts = <606 1>, <607 1>, <608 1>;
+			interrupt-names = "status", "rx", "tx";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(PSI5, 2, PCLK)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			renesas,unit-id = <2>;
+			status = "disabled";
+
+			psi52_ch0: ch@0 {
+				reg = <0>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+
+				psi52_ch0_rx_slot0: slot@0 {
+					reg = <0>;
+					status = "disabled";
+				};
+
+				psi52_ch0_rx_slot1: slot@1 {
+					reg = <1>;
+					status = "disabled";
+				};
+
+				psi52_ch0_rx_slot2: slot@2 {
+					reg = <2>;
+					status = "disabled";
+				};
+
+				psi52_ch0_rx_slot3: slot@3 {
+					reg = <3>;
+					status = "disabled";
+				};
+
+				psi52_ch0_rx_slot4: slot@4 {
+					reg = <4>;
+					status = "disabled";
+				};
+
+				psi52_ch0_rx_slot5: slot@5 {
+					reg = <5>;
+					status = "disabled";
+				};
+
+				psi52_ch0_rx_slot6: slot@6 {
+					reg = <6>;
+					status = "disabled";
+				};
+
+				psi52_ch0_rx_slot7: slot@7 {
+					reg = <7>;
+					status = "disabled";
+				};
+			};
+		};
+
+		psi53: psi5@ffd52c00 {
+			compatible = "renesas,rh850-psi5";
+			reg = <0xffd52c00 0x400>;
+			interrupts = <609 1>, <610 1>, <611 1>;
+			interrupt-names = "status", "rx", "tx";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(PSI5, 3, PCLK)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			renesas,unit-id = <3>;
+			status = "disabled";
+
+			psi53_ch0: ch@0 {
+				reg = <0>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+
+				psi53_ch0_rx_slot0: slot@0 {
+					reg = <0>;
+					status = "disabled";
+				};
+
+				psi53_ch0_rx_slot1: slot@1 {
+					reg = <1>;
+					status = "disabled";
+				};
+
+				psi53_ch0_rx_slot2: slot@2 {
+					reg = <2>;
+					status = "disabled";
+				};
+
+				psi53_ch0_rx_slot3: slot@3 {
+					reg = <3>;
+					status = "disabled";
+				};
+
+				psi53_ch0_rx_slot4: slot@4 {
+					reg = <4>;
+					status = "disabled";
+				};
+
+				psi53_ch0_rx_slot5: slot@5 {
+					reg = <5>;
+					status = "disabled";
+				};
+
+				psi53_ch0_rx_slot6: slot@6 {
+					reg = <6>;
+					status = "disabled";
+				};
+
+				psi53_ch0_rx_slot7: slot@7 {
+					reg = <7>;
+					status = "disabled";
+				};
+			};
+		};
+
+		mspi2: spi@ffd80000 {
+			compatible = "renesas,rh850-spi";
+			reg = <0xffd80000 0x680>;
+			interrupts = <264 1>, <265 1>, <266 1>, <267 1>;
+			interrupt-names = "txi", "rxi", "tei", "eri";
+			clocks = <&cgc RH850_PCLK(MSPI, 2, MSPI)>;
+			interrupt-parent = <&intc2>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			unit = <2>;
+			channel = <0>;
+			status = "disabled";
+		};
+
 		mspi4: spi@ffd82000 {
 			compatible = "renesas,rh850-spi";
+			reg = <0xffd82000 0x680>;
 			interrupts = <272 1>, <273 1>, <274 1>, <275 1>;
 			interrupt-names = "txi", "rxi", "tei", "eri";
 			clocks = <&cgc RH850_PCLK(MSPI, 4, MSPI)>;
-			reg = <0xffd82000 0x680>;
 			interrupt-parent = <&intc2>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -819,18 +1284,10 @@
 			status = "disabled";
 		};
 
-		mspi5: spi@ffcc4000 {
-			compatible = "renesas,rh850-spi";
-			interrupts = <276 1>, <277 1>, <278 1>, <279 1>;
-			interrupt-names = "txi", "rxi", "tei", "eri";
-			clocks = <&cgc RH850_PCLK(MSPI, 5, MSPI)>;
-			reg = <0xffcc4000 0x680>;
-			interrupt-parent = <&intc2>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			unit = <5>;
-			channel = <0>;
-			status = "disabled";
+		pinctrl: pin-controller@ffd90000 {
+			compatible = "renesas,rh850-pinctrl";
+			reg = <0xffd90000 0x40>;
+			status = "okay";
 		};
 
 		ioport2: gpio@ffd90080 {
@@ -1009,11 +1466,26 @@
 			status = "disabled";
 		};
 
+		adcj1: adc@fff20000 {
+			compatible = "renesas,rh850-adcj";
+			reg = <0xfff20000 0x1000>;
+			interrupts = <233 1>, <234 1>, <235 1>, <236 1>, <237 1>, <232 1>;
+			interrupt-names = "sg0", "sg1", "sg2", "sg3", "sg4", "error";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(ADCJ_ISO, 1, ADC)>;
+			#io-channel-cells = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			renesas,unit = <1>;
+			renesas,physical-channel-mask = <0xffffffff 0x00000000>;
+			status = "disabled";
+		};
+
 		iic0: iic0@fff22000 {
 			compatible = "renesas,rh850-iic";
+			reg = <0xfff22000 0x2000>;
 			interrupts = <686 1>, <687 1>, <685 1>, <688 1>;
 			interrupt-names = "rxi", "txi", "eri", "tei";
-			reg = <0xfff22000 0x2000>;
 			interrupt-parent = <&intc2>;
 			clocks = <&cgc RH850_PCLK(RIIC, 0, LSB)>;
 			#address-cells = <1>;
@@ -1024,15 +1496,44 @@
 
 		iic1: iic1@fff23000 {
 			compatible = "renesas,rh850-iic";
+			reg = <0xfff23000 0x2000>;
 			interrupts = <690 1>, <691 1>, <689 1>, <692 1>;
 			interrupt-names = "rxi", "txi", "eri", "tei";
-			reg = <0xfff23000 0x2000>;
 			interrupt-parent = <&intc2>;
 			clocks = <&cgc RH850_PCLK(RIIC, 1, LSB)>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			channel = <1>;
 			status = "disabled";
+		};
+
+		canfd_global: canfd-global@fff50000 {
+			compatible = "renesas,rh850-canfd-global";
+			reg = <0xfff50000 DT_SIZE_K(128)>;
+			unit = <0>;
+			interrupts = <296 1>, <297 1>;
+			interrupt-names = "g_err", "g_recc";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RSCFD, 0, HSB)>;
+			status = "disabled";
+
+			canfd0: canfd0 {
+				compatible = "renesas,rh850-canfd";
+				channel = <0>;
+				interrupts = <299 1>, <298 1>, <300 1>;
+				interrupt-names = "rxi", "eri", "txi";
+				interrupt-parent = <&intc2>;
+				status = "disabled";
+			};
+
+			canfd1: canfd1 {
+				compatible = "renesas,rh850-canfd";
+				channel = <1>;
+				interrupts = <302 1>, <301 1>, <303 1>;
+				interrupt-names = "rxi", "eri", "txi";
+				interrupt-parent = <&intc2>;
+				status = "disabled";
+			};
 		};
 
 		dma0: dma@fff90000 {
@@ -1071,507 +1572,6 @@
 			dma-channels = <16>;
 			#dma-cells = <3>;
 			status = "disabled";
-		};
-
-		canfd_global: canfd-global@fff50000 {
-			compatible = "renesas,rh850-canfd-global";
-			unit = <0>;
-			reg = <0xfff50000 DT_SIZE_K(128)>;
-			interrupts = <296 1>, <297 1>;
-			interrupt-names = "g_err", "g_recc";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RSCFD, 0, HSB)>;
-			status = "disabled";
-
-			canfd0: canfd0 {
-				compatible = "renesas,rh850-canfd";
-				channel = <0>;
-				interrupts = <299 1>, <298 1>, <300 1>;
-				interrupt-names = "rxi", "eri", "txi";
-				interrupt-parent = <&intc2>;
-				status = "disabled";
-			};
-
-			canfd1: canfd1 {
-				compatible = "renesas,rh850-canfd";
-				channel = <1>;
-				interrupts = <302 1>, <301 1>, <303 1>;
-				interrupt-names = "rxi", "eri", "txi";
-				interrupt-parent = <&intc2>;
-				status = "disabled";
-			};
-		};
-
-		canfd1_global: canfd1-global@ffd00000 {
-			compatible = "renesas,rh850-canfd-global";
-			unit = <1>;
-			reg = <0xffd00000 DT_SIZE_K(128)>;
-			interrupts = <322 1>, <323 1>;
-			interrupt-names = "g_err", "g_recc";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RSCFD, 1, HSB)>;
-			status = "disabled";
-
-			canfd8: canfd8 {
-				compatible = "renesas,rh850-canfd";
-				channel = <8>;
-				interrupts = <325 1>, <324 1>, <326 1>;
-				interrupt-names = "rxi", "eri", "txi";
-				interrupt-parent = <&intc2>;
-				status = "disabled";
-			};
-
-			canfd9: canfd9 {
-				compatible = "renesas,rh850-canfd";
-				channel = <9>;
-				interrupts = <328 1>, <327 1>, <329 1>;
-				interrupt-names = "rxi", "eri", "txi";
-				interrupt-parent = <&intc2>;
-				status = "disabled";
-			};
-		};
-
-		adcj0: adc@ffca0000 {
-			compatible = "renesas,rh850-adcj";
-			reg = <0xffca0000 0x1000>;
-			renesas,unit = <0>;
-			interrupts = <227 1>, <228 1>, <229 1>, <230 1>, <231 1>, <226 1>;
-			interrupt-names = "sg0", "sg1", "sg2", "sg3", "sg4", "error";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(ADCJ_ISO, 0, ADC)>;
-			#io-channel-cells = <1>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			renesas,physical-channel-mask = <0xffffffff 0x00000000>;
-			status = "disabled";
-		};
-
-		adcj1: adc@fff20000 {
-			compatible = "renesas,rh850-adcj";
-			reg = <0xfff20000 0x1000>;
-			renesas,unit = <1>;
-			interrupts = <233 1>, <234 1>, <235 1>, <236 1>, <237 1>, <232 1>;
-			interrupt-names = "sg0", "sg1", "sg2", "sg3", "sg4", "error";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(ADCJ_ISO, 1, ADC)>;
-			#io-channel-cells = <1>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			renesas,physical-channel-mask = <0xffffffff 0x00000000>;
-			status = "disabled";
-		};
-
-		adcj2: adc@ff9a2000 {
-			compatible = "renesas,rh850-adcj";
-			reg = <0xff9a2000 0x1000>;
-			renesas,unit = <2>;
-			interrupts = <239 1>, <240 1>, <241 1>, <242 1>, <243 1>, <238 1>;
-			interrupt-names = "sg0", "sg1", "sg2", "sg3", "sg4", "error";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(ADCJ_ISO, 2, ADC)>;
-			#io-channel-cells = <1>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			renesas,physical-channel-mask = <0xffffffff 0x00000000>;
-			status = "disabled";
-		};
-
-		rtc0: rtc@ff997000 {
-			compatible = "renesas,rh850-rtc";
-			reg = <0xff997000 0x4b>;
-			clocks = <&cgc RH850_PCLK(RTCA, 0, CLKA_RTCA)>;
-			interrupt-parent = <&intc2>;
-			interrupts = <654 1>, <655 1>, <656 1>;
-			interrupt-names = "one_second", "alarm", "periodic";
-			clock-frequency = <DT_FREQ_K(240)>;
-			alarms-count = <1>;
-			status = "disabled";
-		};
-
-		crc0: crc0@ffd34000 {
-			compatible = "renesas,rh850-crc";
-			reg = <0xffd34000 0xb8>;
-			channel = <0>;
-			status = "disabled";
-		};
-
-		crc1: crc0@ffbff400 {
-			compatible = "renesas,rh850-crc";
-			reg = <0xffbff400 0xb8>;
-			channel = <1>;
-			status = "disabled";
-		};
-
-		crc2: crc0@ffd35000 {
-			compatible = "renesas,rh850-crc";
-			reg = <0xffd35000 0xb8>;
-			channel = <2>;
-			status = "disabled";
-		};
-
-		crc3: crc0@ffbff700 {
-			compatible = "renesas,rh850-crc";
-			reg = <0xffbff700 0xb8>;
-			channel = <3>;
-			status = "disabled";
-		};
-
-		crc4: crc0@ffd36000 {
-			compatible = "renesas,rh850-crc";
-			reg = <0xffd36000 0xb8>;
-			channel = <4>;
-			status = "disabled";
-		};
-
-		crc5: crc0@ffbffa00 {
-			compatible = "renesas,rh850-crc";
-			reg = <0xffbffa00 0xb8>;
-			channel = <5>;
-			status = "disabled";
-		};
-
-		crc6: crc0@ffd37000 {
-			compatible = "renesas,rh850-crc";
-			reg = <0xffd37000 0xb8>;
-			channel = <6>;
-			status = "disabled";
-		};
-
-		crc7: crc0@ffbffd00 {
-			compatible = "renesas,rh850-crc";
-			reg = <0xffbffd00 0xb8>;
-			channel = <7>;
-			status = "disabled";
-		};
-
-		sent0: sent@ffd33600 {
-			compatible = "renesas,rh850-sent";
-			reg = <0xffd33600 0x64>;
-			unit = <0>;
-			interrupts = <513 1>, <512 1>;
-			interrupt-names = "rxi", "eri";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RSENT, 0, HSB)>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			status = "disabled";
-
-			sent0_ch0: channel@0 {
-				reg = <0>;
-				status = "disabled";
-			};
-		};
-
-		sent1: sent@ffd33700 {
-			compatible = "renesas,rh850-sent";
-			reg = <0xffd33700 0x64>;
-			unit = <1>;
-			interrupts = <515 1>, <514 1>;
-			interrupt-names = "rxi", "eri";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RSENT, 1, HSB)>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			status = "disabled";
-
-			sent1_ch0: channel@0 {
-				reg = <0>;
-				status = "disabled";
-			};
-		};
-
-		sent2: sent@ffd33800 {
-			compatible = "renesas,rh850-sent";
-			reg = <0xffd33800 0x64>;
-			unit = <2>;
-			interrupts = <517 1>, <516 1>;
-			interrupt-names = "rxi", "eri";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RSENT, 2, HSB)>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			status = "disabled";
-
-			sent2_ch0: channel@0 {
-				reg = <0>;
-				status = "disabled";
-			};
-		};
-
-		sent3: sent@ffd33900 {
-			compatible = "renesas,rh850-sent";
-			reg = <0xffd33900 0x64>;
-			unit = <3>;
-			interrupts = <519 1>, <518 1>;
-			interrupt-names = "rxi", "eri";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RSENT, 3, HSB)>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			status = "disabled";
-
-			sent3_ch0: channel@0 {
-				reg = <0>;
-				status = "disabled";
-			};
-		};
-
-		sent4: sent@ffd33a00 {
-			compatible = "renesas,rh850-sent";
-			reg = <0xffd33a00 0x64>;
-			unit = <4>;
-			interrupts = <521 1>, <520 1>;
-			interrupt-names = "rxi", "eri";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RSENT, 4, HSB)>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			status = "disabled";
-
-			sent4_ch0: channel@0 {
-				reg = <0>;
-				status = "disabled";
-			};
-		};
-
-		psi50: psi5@ffd52000 {
-			compatible = "renesas,rh850-psi5";
-			reg = <0xffd52000 0x400>;
-			interrupts = <600 1>, <601 1>, <602 1>;
-			interrupt-names = "status", "rx", "tx";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(PSI5, 0, PCLK)>;
-			renesas,unit-id = <0>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			status = "disabled";
-
-			psi50_ch0: ch@0 {
-				reg = <0>;
-				#address-cells = <1>;
-				#size-cells = <0>;
-				status = "disabled";
-
-				psi50_ch0_rx_slot0: slot@0 {
-					reg = <0>;
-					status = "disabled";
-				};
-
-				psi50_ch0_rx_slot1: slot@1 {
-					reg = <1>;
-					status = "disabled";
-				};
-
-				psi50_ch0_rx_slot2: slot@2 {
-					reg = <2>;
-					status = "disabled";
-				};
-
-				psi50_ch0_rx_slot3: slot@3 {
-					reg = <3>;
-					status = "disabled";
-				};
-
-				psi50_ch0_rx_slot4: slot@4 {
-					reg = <4>;
-					status = "disabled";
-				};
-
-				psi50_ch0_rx_slot5: slot@5 {
-					reg = <5>;
-					status = "disabled";
-				};
-
-				psi50_ch0_rx_slot6: slot@6 {
-					reg = <6>;
-					status = "disabled";
-				};
-
-				psi50_ch0_rx_slot7: slot@7 {
-					reg = <7>;
-					status = "disabled";
-				};
-			};
-		};
-
-		psi51: psi5@ffd52400 {
-			compatible = "renesas,rh850-psi5";
-			reg = <0xffd52400 0x400>;
-			interrupts = <603 1>, <604 1>, <605 1>;
-			interrupt-names = "status", "rx", "tx";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(PSI5, 1, PCLK)>;
-			renesas,unit-id = <1>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			status = "disabled";
-
-			psi51_ch0: ch@0 {
-				reg = <0>;
-				#address-cells = <1>;
-				#size-cells = <0>;
-				status = "disabled";
-
-				psi51_ch0_rx_slot0: slot@0 {
-					reg = <0>;
-					status = "disabled";
-				};
-
-				psi51_ch0_rx_slot1: slot@1 {
-					reg = <1>;
-					status = "disabled";
-				};
-
-				psi51_ch0_rx_slot2: slot@2 {
-					reg = <2>;
-					status = "disabled";
-				};
-
-				psi51_ch0_rx_slot3: slot@3 {
-					reg = <3>;
-					status = "disabled";
-				};
-
-				psi51_ch0_rx_slot4: slot@4 {
-					reg = <4>;
-					status = "disabled";
-				};
-
-				psi51_ch0_rx_slot5: slot@5 {
-					reg = <5>;
-					status = "disabled";
-				};
-
-				psi51_ch0_rx_slot6: slot@6 {
-					reg = <6>;
-					status = "disabled";
-				};
-
-				psi51_ch0_rx_slot7: slot@7 {
-					reg = <7>;
-					status = "disabled";
-				};
-			};
-		};
-
-		psi52: psi5@ffd52800 {
-			compatible = "renesas,rh850-psi5";
-			reg = <0xffd52800 0x400>;
-			interrupts = <606 1>, <607 1>, <608 1>;
-			interrupt-names = "status", "rx", "tx";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(PSI5, 2, PCLK)>;
-			renesas,unit-id = <2>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			status = "disabled";
-
-			psi52_ch0: ch@0 {
-				reg = <0>;
-				#address-cells = <1>;
-				#size-cells = <0>;
-				status = "disabled";
-
-				psi52_ch0_rx_slot0: slot@0 {
-					reg = <0>;
-					status = "disabled";
-				};
-
-				psi52_ch0_rx_slot1: slot@1 {
-					reg = <1>;
-					status = "disabled";
-				};
-
-				psi52_ch0_rx_slot2: slot@2 {
-					reg = <2>;
-					status = "disabled";
-				};
-
-				psi52_ch0_rx_slot3: slot@3 {
-					reg = <3>;
-					status = "disabled";
-				};
-
-				psi52_ch0_rx_slot4: slot@4 {
-					reg = <4>;
-					status = "disabled";
-				};
-
-				psi52_ch0_rx_slot5: slot@5 {
-					reg = <5>;
-					status = "disabled";
-				};
-
-				psi52_ch0_rx_slot6: slot@6 {
-					reg = <6>;
-					status = "disabled";
-				};
-
-				psi52_ch0_rx_slot7: slot@7 {
-					reg = <7>;
-					status = "disabled";
-				};
-			};
-		};
-
-		psi53: psi5@ffd52c00 {
-			compatible = "renesas,rh850-psi5";
-			reg = <0xffd52c00 0x400>;
-			interrupts = <609 1>, <610 1>, <611 1>;
-			interrupt-names = "status", "rx", "tx";
-			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(PSI5, 3, PCLK)>;
-			renesas,unit-id = <3>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-			status = "disabled";
-
-			psi53_ch0: ch@0 {
-				reg = <0>;
-				#address-cells = <1>;
-				#size-cells = <0>;
-				status = "disabled";
-
-				psi53_ch0_rx_slot0: slot@0 {
-					reg = <0>;
-					status = "disabled";
-				};
-
-				psi53_ch0_rx_slot1: slot@1 {
-					reg = <1>;
-					status = "disabled";
-				};
-
-				psi53_ch0_rx_slot2: slot@2 {
-					reg = <2>;
-					status = "disabled";
-				};
-
-				psi53_ch0_rx_slot3: slot@3 {
-					reg = <3>;
-					status = "disabled";
-				};
-
-				psi53_ch0_rx_slot4: slot@4 {
-					reg = <4>;
-					status = "disabled";
-				};
-
-				psi53_ch0_rx_slot5: slot@5 {
-					reg = <5>;
-					status = "disabled";
-				};
-
-				psi53_ch0_rx_slot6: slot@6 {
-					reg = <6>;
-					status = "disabled";
-				};
-
-				psi53_ch0_rx_slot7: slot@7 {
-					reg = <7>;
-					status = "disabled";
-				};
-			};
 		};
 	};
 
