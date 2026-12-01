@@ -1238,5 +1238,134 @@
 			channel = <5>;
 			status = "disabled";
 		};
+
+		tmu0: tmu@1c030000 {
+			compatible = "renesas,rcar-tmu";
+			reg = <0x1c030000 0x30>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			tmu0_0: channel@0 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <0>;
+				status = "disabled";
+			};
+
+			tmu0_1: channel@1 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <1>;
+				status = "disabled";
+			};
+
+			tmu0_2: channel@2 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <2>;
+				status = "disabled";
+			};
+		};
+
+		tmu1: tmu@c0680000 {
+			compatible = "renesas,rcar-tmu";
+			reg = <0xc0680000 0x30>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			tmu1_0: channel@0 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <0>;
+				status = "disabled";
+			};
+
+			tmu1_1: channel@1 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <1>;
+				status = "disabled";
+			};
+
+			tmu1_2: channel@2 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <2>;
+				renesas,input-capture;
+				status = "disabled";
+			};
+		};
+
+		tmu2: tmu@c0690000 {
+			compatible = "renesas,rcar-tmu";
+			reg = <0xc0690000 0x30>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			tmu2_0: channel@0 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <0>;
+				status = "disabled";
+			};
+
+			tmu2_1: channel@1 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <1>;
+				status = "disabled";
+			};
+
+			tmu2_2: channel@2 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <2>;
+				renesas,input-capture;
+				status = "disabled";
+			};
+		};
+
+		tmu3: tmu@c06a0000 {
+			compatible = "renesas,rcar-tmu";
+			reg = <0xc06a0000 0x30>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			tmu3_0: channel@0 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <0>;
+				status = "disabled";
+			};
+
+			tmu3_1: channel@1 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <1>;
+				status = "disabled";
+			};
+
+			tmu3_2: channel@2 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <2>;
+				renesas,input-capture;
+				status = "disabled";
+			};
+		};
+
+		tmu4: tmu@c06b0000 {
+			compatible = "renesas,rcar-tmu";
+			reg = <0xc06b0000 0x30>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			tmu4_0: channel@0 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <0>;
+				status = "disabled";
+			};
+
+			tmu4_1: channel@1 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <1>;
+				status = "disabled";
+			};
+
+			tmu4_2: channel@2 {
+				compatible = "renesas,rcar-tmu-channel";
+				reg = <2>;
+				renesas,input-capture;
+				status = "disabled";
+			};
+		};
 	};
 };

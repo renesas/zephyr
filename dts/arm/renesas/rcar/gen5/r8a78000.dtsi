@@ -719,6 +719,140 @@
 			clocks = <&scmi_clk R8A78000_CLK_OSTM5>;
 		};
 
+		tmu0: tmu@1c030000 {
+			tmu0_0: channel@0 {
+				interrupts = <GIC_SPI 627 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow";
+				clocks = <&scmi_clk R8A78000_CLK_TMU0>,
+					 <&scmi_clk R8A78000_CLK_SAD4_RT_MAIN>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+
+			tmu0_1: channel@1 {
+				interrupts = <GIC_SPI 628 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow";
+				clocks = <&scmi_clk R8A78000_CLK_TMU0>,
+					 <&scmi_clk R8A78000_CLK_SAD4_RT_MAIN>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+
+			tmu0_2: channel@2 {
+				interrupts = <GIC_SPI 629 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow";
+				clocks = <&scmi_clk R8A78000_CLK_TMU0>,
+					 <&scmi_clk R8A78000_CLK_SAD4_RT_MAIN>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+		};
+
+		tmu1: tmu@c0680000 {
+			tmu1_0: channel@0 {
+				interrupts = <GIC_SPI 630 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow";
+				clocks = <&scmi_clk R8A78000_CLK_TMU1>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+
+			tmu1_1: channel@1 {
+				interrupts = <GIC_SPI 631 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow";
+				clocks = <&scmi_clk R8A78000_CLK_TMU1>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+
+			tmu1_2: channel@2 {
+				interrupts = <GIC_SPI 632 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+					     <GIC_SPI 633 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow", "input-capture";
+				clocks = <&scmi_clk R8A78000_CLK_TMU1>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+		};
+
+		tmu2: tmu@c0690000 {
+			tmu2_0: channel@0 {
+				interrupts = <GIC_SPI 634 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow";
+				clocks = <&scmi_clk R8A78000_CLK_TMU2>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+
+			tmu2_1: channel@1 {
+				interrupts = <GIC_SPI 635 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow";
+				clocks = <&scmi_clk R8A78000_CLK_TMU2>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+
+			tmu2_2: channel@2 {
+				interrupts = <GIC_SPI 636 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+					     <GIC_SPI 637 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow", "input-capture";
+				clocks = <&scmi_clk R8A78000_CLK_TMU2>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+		};
+
+		tmu3: tmu@c06a0000 {
+			tmu3_0: channel@0 {
+				interrupts = <GIC_SPI 638 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow";
+				clocks = <&scmi_clk R8A78000_CLK_TMU3>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+
+			tmu3_1: channel@1 {
+				interrupts = <GIC_SPI 639 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow";
+				clocks = <&scmi_clk R8A78000_CLK_TMU3>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+
+			tmu3_2: channel@2 {
+				interrupts = <GIC_SPI 640 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+					     <GIC_SPI 641 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow", "input-capture";
+				clocks = <&scmi_clk R8A78000_CLK_TMU3>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+		};
+
+		tmu4: tmu@c06b0000 {
+			tmu4_0: channel@0 {
+				interrupts = <GIC_SPI 642 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow";
+				clocks = <&scmi_clk R8A78000_CLK_TMU4>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+
+			tmu4_1: channel@1 {
+				interrupts = <GIC_SPI 643 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow";
+				clocks = <&scmi_clk R8A78000_CLK_TMU4>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+
+			tmu4_2: channel@2 {
+				interrupts = <GIC_SPI 644 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+					     <GIC_SPI 645 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+				interrupt-names = "underflow", "input-capture";
+				clocks = <&scmi_clk R8A78000_CLK_TMU4>,
+					 <&scmi_clk R8A78000_CLK_SGAD8_PERW_M>;
+				clock-names = "mod-clk", "bus-clk";
+			};
+		};
+
 		ssi0: ssi@ec549000 {
 			compatible = "renesas,rcar-i2s-ssi";
 			reg = <0xec549000 0x34>,
