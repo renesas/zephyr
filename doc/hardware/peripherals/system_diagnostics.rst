@@ -17,3 +17,4 @@ System information, synchronization, DMA, and diagnostics.
    peci.rst
    dma.rst
    mux.rst
+   pic.rst
