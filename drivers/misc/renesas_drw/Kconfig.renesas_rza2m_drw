@@ -5,7 +5,7 @@ config RENESAS_RZA2M_DRW
 	bool "Renesas RZ/A2M DRW driver"
 	default y
 	depends on DT_HAS_RENESAS_RZA2M_DRW_ENABLED
-	select NOCACHE_MEMORY if ARCH_HAS_NOCACHE_MEMORY_SUPPORT
+	select CACHE_MANAGEMENT if DCACHE
 	select SYS_MEM_BLOCKS
 	help
 	  Enable the DRW module clock, register, memory and interrupt hooks,
@@ -14,6 +14,12 @@ config RENESAS_RZA2M_DRW
 	  Public headers are provided by hal_renesas; SDK sources and private
 	  headers are not needed. No SDK sources or binaries are distributed
 	  with this driver.
+	  D1 allocations come from a dedicated identity-mapped SRAM pool
+	  using the default cacheable RAM attributes. Unmap targets before
+	  handing them to the engine and map them again
+	  after completion. Flush CPU-written textures and command lists
+	  before submitting work that reads them.
+
 	  Only one job and buffers from a dedicated identity-mapped
 	  SRAM pool are supported. External cached buffers and indirect
 	  display lists are not supported. Command lists must be trusted and
@@ -23,7 +29,7 @@ config RENESAS_RZA2M_DRW
 if RENESAS_RZA2M_DRW
 
 config RENESAS_RZA2M_DRW_D1_POOL_SIZE
-	int "D1 uncached SRAM pool size"
+	int "D1 SRAM pool size"
 	default 32768
 	range 1024 1048576
 	help

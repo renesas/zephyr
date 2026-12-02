@@ -8,6 +8,7 @@
 #include <dave_driver.h>
 /* Keep the SDK BIT macro out of the Zephyr port. */
 #undef BIT
+#include <zephyr/cache.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/atomic.h>
@@ -54,12 +55,14 @@ LOG_MODULE_REGISTER(renesas_rza2m_drw_d1, CONFIG_LOG_DEFAULT_LEVEL);
 
 #define D1_MEM_BLOCK_COUNT (CONFIG_RENESAS_RZA2M_DRW_D1_POOL_SIZE / D1_MEM_ALIGNMENT)
 
+BUILD_ASSERT(CONFIG_DCACHE_LINE_SIZE == D1_MEM_ALIGNMENT);
 BUILD_ASSERT(sizeof(long) == sizeof(uint32_t), "D1 requires the 32-bit ARM ABI");
 BUILD_ASSERT(sizeof(uintptr_t) == sizeof(uint32_t), "D1 requires 32-bit addresses");
 
 struct d1_block {
 	sys_snode_t node;
 	uint32_t size;
+	bool gpu_owned;
 } __aligned(D1_MEM_ALIGNMENT);
 
 static struct {
@@ -76,8 +79,9 @@ static struct {
 } port;
 
 K_MUTEX_DEFINE(rza2m_drw_d1_lock);
-static uint8_t rza2m_drw_d1_pool[CONFIG_RENESAS_RZA2M_DRW_D1_POOL_SIZE]
-	__nocache __aligned(D1_MEM_ALIGNMENT);
+/* D1 allocations use complete 32-byte blocks from cacheable SRAM. */
+uint8_t rza2m_drw_d1_pool[ROUND_UP(CONFIG_RENESAS_RZA2M_DRW_D1_POOL_SIZE, CONFIG_MMU_PAGE_SIZE)]
+	__aligned(CONFIG_MMU_PAGE_SIZE);
 
 SYS_MEM_BLOCKS_DEFINE_STATIC_WITH_EXT_BUF(rza2m_drw_d1_mem, D1_MEM_ALIGNMENT, D1_MEM_BLOCK_COUNT,
 					  rza2m_drw_d1_pool);
@@ -122,6 +126,35 @@ static struct d1_block *d1_find(const void *ptr, uint32_t size)
 	return NULL;
 }
 
+/* The padded payload owns both boundary lines, including for interior pointers. */
+static bool d1_transfer(struct d1_block *block, bool to_gpu)
+{
+	if (block->gpu_owned != to_gpu) {
+		void *ptr = block + 1;
+		size_t len = ROUND_UP(block->size, D1_MEM_ALIGNMENT);
+		int ret = to_gpu ? sys_cache_data_flush_and_invd_range(ptr, len)
+				 : sys_cache_data_invd_range(ptr, len);
+
+		if (ret != 0) {
+			atomic_set(&port.fault, 1);
+			return false;
+		}
+		barrier_dsync_fence_full();
+		block->gpu_owned = to_gpu;
+	}
+	return true;
+}
+
+static bool d1_clean(const void *ptr, size_t size)
+{
+	if (size > 0U && sys_cache_data_flush_range((void *)ptr, size) != 0) {
+		atomic_set(&port.fault, 1);
+		return false;
+	}
+	barrier_dsync_fence_full();
+	return true;
+}
+
 static uint32_t d1_irq_enable_mask(void)
 {
 	return atomic_get(&port.pending) == d1_irq_enum ? BIT(4) | D1_IRQ_ENUM_EN : D1_IRQ_ENABLE;
@@ -139,14 +172,14 @@ static void d1_mask_fault(uint32_t status)
 int rza2m_drw_d1_init(const struct device *dev, uintptr_t base, void (*irq_control)(bool enable))
 {
 	uintptr_t start = (uintptr_t)rza2m_drw_d1_pool;
-	uintptr_t end = start + sizeof(rza2m_drw_d1_pool) - 1U;
+	uintptr_t end = start + CONFIG_RENESAS_RZA2M_DRW_D1_POOL_SIZE - 1U;
 	int ret;
 
 	if (dev == NULL || base == 0U || irq_control == NULL || end < start) {
 		return -EINVAL;
 	}
 #ifdef CONFIG_MMU
-	/* The current D1 UMA contract accepts only identity-mapped, uncached SRAM. */
+	/* The current D1 UMA contract accepts only identity-mapped SRAM. */
 	for (uintptr_t addr = ROUND_DOWN(start, CONFIG_MMU_PAGE_SIZE); addr <= end;
 	     addr += CONFIG_MMU_PAGE_SIZE) {
 		uintptr_t phys;
@@ -257,9 +290,18 @@ void d1_setregister(d1_device *handle, int deviceid, int index, long value)
 		/* List contents remain trusted vendor commands, not an untrusted DMA sandbox. */
 		uint32_t bytes = index == D1_DLISTSTART ? sizeof(uint32_t) : 1U;
 
-		if (d1_find((void *)(uintptr_t)val, bytes) == NULL ||
+		struct d1_block *block = d1_find((void *)(uintptr_t)val, bytes);
+
+		if (block == NULL ||
 		    (index == D1_DLISTSTART && !IS_ALIGNED(val, sizeof(uint32_t)))) {
 			atomic_set(&port.fault, 1);
+			goto out;
+		}
+		if (index == D1_ORIGIN && !d1_transfer(block, true)) {
+			goto out;
+		}
+		if (index == D1_TEXORIGIN && !block->gpu_owned &&
+		    !d1_clean(block + 1, block->size)) {
 			goto out;
 		}
 	}
@@ -413,10 +455,15 @@ static bool d1_faulted(void)
 
 int_fast32_t R_DRW_ToPhysicalAddress(const volatile void *const ptr, uintptr_t *const physical)
 {
+	struct d1_block *block;
 	int ret = -EINVAL;
 
 	k_mutex_lock(&rza2m_drw_d1_lock, K_FOREVER);
-	if (physical != NULL && d1_valid(&port) && d1_find((const void *)ptr, 1U) != NULL) {
+	block = d1_find((const void *)ptr, 1U);
+	/* The SDK translates texture addresses while encoding blits. */
+
+	if (physical != NULL && d1_valid(&port) && block != NULL &&
+	    (block->gpu_owned || d1_clean(block + 1, block->size))) {
 		/* Pool identity mapping is checked at initialization. */
 		*physical = (uintptr_t)ptr;
 		ret = 0;
@@ -438,6 +485,7 @@ void *d1_allocmem(unsigned int size)
 		if (sys_mem_blocks_alloc_contiguous(&rza2m_drw_d1_mem, count, &mem) == 0) {
 			block = mem;
 			block->size = size;
+			block->gpu_owned = false;
 			sys_slist_append(&blocks, &block->node);
 		}
 	}
@@ -502,67 +550,77 @@ int d1_queryarchitecture(d1_device *handle)
 
 	k_mutex_lock(&rza2m_drw_d1_lock, K_FOREVER);
 	/* No full-UMA claim: external cached objects are not supported. */
-	ret = d1_valid(handle) ? d1_ma_unified | d1_ma_uncached : 0;
+	ret = d1_valid(handle) ? d1_ma_unified : 0;
 	k_mutex_unlock(&rza2m_drw_d1_lock);
 	return ret;
 }
 
-void *d1_maptovidmem(d1_device *handle, void *ptr)
+static void *d1_map(d1_device *handle, void *ptr, bool to_gpu)
 {
+	struct d1_block *block;
 	void *ret = NULL;
 
 	k_mutex_lock(&rza2m_drw_d1_lock, K_FOREVER);
-	if (d1_valid(handle) && d1_idle() && d1_find(ptr, 1U) != NULL) {
+	block = d1_find(ptr, 1U);
+	if (d1_valid(handle) && d1_idle() && block != NULL && d1_transfer(block, to_gpu)) {
 		ret = ptr;
 	}
 	k_mutex_unlock(&rza2m_drw_d1_lock);
 	return ret;
 }
 
+void *d1_maptovidmem(d1_device *handle, void *ptr)
+{
+	return d1_map(handle, ptr, true);
+}
+
 void *d1_mapfromvidmem(d1_device *handle, void *ptr)
 {
-	return d1_maptovidmem(handle, ptr);
+	return d1_map(handle, ptr, false);
 }
 
 void *d1_mapvidmem(d1_device *handle, void *ptr, int flags)
 {
 	ARG_UNUSED(flags);
-	return d1_mapfromvidmem(handle, ptr);
+	return d1_map(handle, ptr, false);
 }
 
 int d1_unmapvidmem(d1_device *handle, void *ptr)
 {
-	return d1_maptovidmem(handle, ptr) != NULL;
+	return d1_map(handle, ptr, true) != NULL;
+}
+
+static int d1_copy(d1_device *handle, void *dst, const void *src, unsigned int size, bool to_gpu)
+{
+	struct d1_block *source;
+	struct d1_block *target;
+	int ret = 0;
+
+	k_mutex_lock(&rza2m_drw_d1_lock, K_FOREVER);
+	source = d1_find(src, size);
+	target = d1_find(dst, size);
+	if (d1_valid(handle) && d1_idle() && src != NULL && dst != NULL &&
+	    (to_gpu ? target != NULL : source != NULL) &&
+	    (source == NULL || d1_transfer(source, false)) &&
+	    (target == NULL || d1_transfer(target, false))) {
+		barrier_dsync_fence_full();
+		memmove(dst, src, size);
+		ret = !to_gpu || d1_clean(dst, size);
+	}
+	k_mutex_unlock(&rza2m_drw_d1_lock);
+	return ret;
 }
 
 int d1_copytovidmem(d1_device *handle, void *dst, const void *src, unsigned int size, int flags)
 {
-	int ret = 0;
-
 	ARG_UNUSED(flags);
-	k_mutex_lock(&rza2m_drw_d1_lock, K_FOREVER);
-	if (d1_valid(handle) && d1_idle() && src != NULL && d1_find(dst, size) != NULL) {
-		memmove(dst, src, size);
-		barrier_dsync_fence_full();
-		ret = 1;
-	}
-	k_mutex_unlock(&rza2m_drw_d1_lock);
-	return ret;
+	return d1_copy(handle, dst, src, size, true);
 }
 
 int d1_copyfromvidmem(d1_device *handle, void *dst, const void *src, unsigned int size, int flags)
 {
-	int ret = 0;
-
 	ARG_UNUSED(flags);
-	k_mutex_lock(&rza2m_drw_d1_lock, K_FOREVER);
-	if (d1_valid(handle) && d1_idle() && dst != NULL && d1_find(src, size) != NULL) {
-		barrier_dsync_fence_full();
-		memmove(dst, src, size);
-		ret = 1;
-	}
-	k_mutex_unlock(&rza2m_drw_d1_lock);
-	return ret;
+	return d1_copy(handle, dst, src, size, false);
 }
 
 int d1_cacheflush(d1_device *handle, int memtype)
@@ -572,6 +630,16 @@ int d1_cacheflush(d1_device *handle, int memtype)
 	ARG_UNUSED(memtype);
 	k_mutex_lock(&rza2m_drw_d1_lock, K_FOREVER);
 	ret = d1_valid(handle) && d1_idle();
+	if (ret != 0) {
+		struct d1_block *block;
+
+		SYS_SLIST_FOR_EACH_CONTAINER(&blocks, block, node) {
+			if (!block->gpu_owned && !d1_clean(block + 1, block->size)) {
+				ret = 0;
+				break;
+			}
+		}
+	}
 	barrier_dsync_fence_full();
 	k_mutex_unlock(&rza2m_drw_d1_lock);
 	return ret;
@@ -585,8 +653,7 @@ int d1_cacheblockflush(d1_device *handle, int memtype, const void *ptr, unsigned
 	k_mutex_lock(&rza2m_drw_d1_lock, K_FOREVER);
 	if (d1_valid(handle) && d1_idle()) {
 		if (d1_find(ptr, size) != NULL) {
-			barrier_dsync_fence_full();
-			ret = 1;
+			ret = d1_clean(ptr, size);
 		} else {
 			/* No L1-only cache operation may pretend to cover an unknown L2 mapping. */
 			LOG_ERR("Cached/external buffers are not supported by this D1 port");
