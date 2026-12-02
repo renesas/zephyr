@@ -1,0 +1,30 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig PWM3P_RENESAS_RH850_TAUD3P
+	bool "Renesas RH850 TAUD3P 3-Phase PWM (PWM3P) driver"
+	default y
+	depends on DT_HAS_RENESAS_RH850_TAUD3P_PWM3P_ENABLED
+	select PINCTRL
+	select CLOCK_CONTROL
+	select USE_RH850_FSP_TAUD_THREE_PHASE
+	select USE_RH850_FSP_TAUD
+	select USE_RH850_FSP_TAPA
+	help
+	  Enable the Renesas RH850 TAUD3P (13 coordinated TAUD channels) 3-phase PWM (PWM3P) driver.
+	  Enabled automatically when a renesas,rh850-taud3p-pwm3p node is enabled in devicetree.
+	  Enable PIC_RENESAS_RH850, as the driver requires PIC to build successfully.
+
+if PWM3P_RENESAS_RH850_TAUD3P
+
+module = PWM3P_RENESAS_RH850_TAUD3P
+module-str = pwm3p
+source "subsys/logging/Kconfig.template.log_config"
+
+config PWM3P_RENESAS_RH850_TAUD3P_INIT_PRIORITY
+	int "RH850 TAUD3P PWM3P initialization priority"
+	default KERNEL_INIT_PRIORITY_DEVICE
+	help
+	  System initialization priority for the RH850 TAUD3P PWM3P driver.
+
+endif # PWM3P_RENESAS_RH850_TAUD3P

@@ -16,13 +16,14 @@
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/clock_control.h>
-#include <zephyr/drivers/pwm3p.h>
 #include <zephyr/drivers/pinctrl.h>
 #include <zephyr/irq.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/util.h>
 
-LOG_MODULE_REGISTER(rh850_pwm3p, CONFIG_PWM3P_LOG_LEVEL);
+#include <pwm3p_renesas_rh850.h>
+
+LOG_MODULE_REGISTER(rh850_pwm3p, CONFIG_PWM3P_RENESAS_RH850_TAUD3P_LOG_LEVEL);
 
 /* Interrupt handler of the HAL timer driver, shared by all timer interrupts. */
 extern void taud_int_isr(void);
@@ -44,9 +45,7 @@ struct pwm_rh850_taud3p_config {
 	const struct pinctrl_dev_config *pincfg;
 	const struct device *clock_dev;
 	clock_control_subsys_t clock_subsys;
-#ifdef CONFIG_RENESAS_RH850_PIC
 	const struct device *pic_dev;
-#endif
 	const three_phase_api_t *taud3p_api;
 	uint32_t taud_three_phase_unit;
 	uint32_t operation_clk;
@@ -404,12 +403,10 @@ static int pwm_rh850_taud3p_init(const struct device *dev)
 	struct pwm_rh850_taud3p_data *data = dev->data;
 	int ret;
 
-#ifdef CONFIG_RENESAS_RH850_PIC
 	if (!device_is_ready(config->pic_dev)) {
 		LOG_ERR("%s: PIC device %s is not ready", dev->name, config->pic_dev->name);
 		return -ENODEV;
 	}
-#endif
 
 	if (data->deadtime_counts > (data->period_counts / 2U)) {
 		LOG_ERR("%s: deadtime-counts %u exceeds period-counts/2 (%u)", dev->name,
@@ -742,18 +739,15 @@ static DEVICE_API(pwm3p, pwm3p_rh850_driver_api) = {
 		irq_disable(DT_INST_IRQN(n));                                                      \
 	} while (0)
 
-/* The PIC checks are only built when the PIC driver is enabled. */
-#ifdef CONFIG_RENESAS_RH850_PIC
 #define PWM3P_RH850_VALIDATE_PIC(n)                                                                \
-	BUILD_ASSERT(DT_INST_NODE_HAS_PROP(n, pic),                                                \
-		     "the 'pic' property is required when CONFIG_RENESAS_RH850_PIC is enabled");   \
+	BUILD_ASSERT(IS_ENABLED(CONFIG_PIC_RENESAS_RH850),                                         \
+		     "PWM3P requires the PIC driver: enable CONFIG_PIC_RENESAS_RH850");            \
 	BUILD_ASSERT(DT_NODE_HAS_STATUS_OKAY(DT_INST_PHANDLE(n, pic)),                             \
 		     "the node referenced by the 'pic' property must be enabled");                 \
-	BUILD_ASSERT(CONFIG_RENESAS_PIC_INIT_PRIORITY <= CONFIG_PWM3P_INIT_PRIORITY,               \
+	BUILD_ASSERT(COND_CODE_1(CONFIG_PIC_RENESAS_RH850,                                         \
+				 (CONFIG_PIC_RENESAS_RH850_INIT_PRIORITY), (0)) <=                 \
+		     CONFIG_PWM3P_RENESAS_RH850_TAUD3P_INIT_PRIORITY,                              \
 		     "the PIC must be initialized before PWM3P");
-#else
-#define PWM3P_RH850_VALIDATE_PIC(n)
-#endif
 
 /* Build-time validation of the devicetree values. */
 #define PWM3P_RH850_VALIDATE(n)                                                                    \
@@ -779,8 +773,7 @@ static DEVICE_API(pwm3p, pwm3p_rh850_driver_api) = {
 		.clock_dev = DEVICE_DT_GET(DT_INST_CLOCKS_CTLR(n)),                                \
 		.clock_subsys = (clock_control_subsys_t)(uintptr_t)                                \
 				DT_INST_CLOCKS_CELL(n, clk_id),                                    \
-		IF_ENABLED(CONFIG_RENESAS_RH850_PIC,                                               \
-			   (.pic_dev = DEVICE_DT_GET(DT_INST_PHANDLE(n, pic)),))                   \
+		.pic_dev = DEVICE_DT_GET(DT_INST_PHANDLE(n, pic)),                                 \
 		.taud3p_api = &g_taud_three_phase_on_taud_three_phase,                             \
 		.taud_three_phase_unit = DT_INST_PROP(n, taud_three_phase_unit),                   \
 		.operation_clk = DT_INST_PROP(n, operation_clk),                                   \
@@ -808,7 +801,8 @@ static DEVICE_API(pwm3p, pwm3p_rh850_driver_api) = {
 		return 0;                                                                          \
 	}                                                                                          \
 	DEVICE_DT_INST_DEFINE(n, pwm3p_rh850_init_##n, NULL, &pwm3p_rh850_data_##n,                \
-			      &pwm3p_rh850_cfg_##n, POST_KERNEL, CONFIG_PWM3P_INIT_PRIORITY,       \
+			      &pwm3p_rh850_cfg_##n, POST_KERNEL,                                   \
+			      CONFIG_PWM3P_RENESAS_RH850_TAUD3P_INIT_PRIORITY,                     \
 			      &pwm3p_rh850_driver_api);
 
 DT_INST_FOREACH_STATUS_OKAY(PWM3P_RH850_INIT)

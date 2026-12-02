@@ -6,21 +6,15 @@
 
 /**
  * @file
- * @brief Public API for PWM3P (3-phase PWM) devices.
+ * @brief Renesas RH850 API for PWM3P (3-phase PWM) devices.
  *
  * PWM3P models one logical 3-phase PWM device: 3 pairs of complementary
  * high-side/low-side outputs (U/V/W) that share one period and one
  * deadtime, updated together as a single unit.
- *
- * @defgroup pwm3p_interface PWM3P (3-phase PWM)
- * @since 4.5
- * @version 1.0.0
- * @ingroup io_interfaces
- * @{
  */
 
-#ifndef ZEPHYR_INCLUDE_DRIVERS_PWM3P_H_
-#define ZEPHYR_INCLUDE_DRIVERS_PWM3P_H_
+#ifndef ZEPHYR_SOC_RENESAS_RH850_INCLUDE_PWM3P_RENESAS_RH850_H_
+#define ZEPHYR_SOC_RENESAS_RH850_INCLUDE_PWM3P_RENESAS_RH850_H_
 
 #include <errno.h>
 #include <stdbool.h>
@@ -188,8 +182,4 @@ static inline int pwm3p_set_callback(const struct device *dev, pwm3p_callback_t 
 }
 #endif
 
-/**
- * @}
- */
-
-#endif /* ZEPHYR_INCLUDE_DRIVERS_PWM3P_H_ */
+#endif /* ZEPHYR_SOC_RENESAS_RH850_INCLUDE_PWM3P_RENESAS_RH850_H_ */
