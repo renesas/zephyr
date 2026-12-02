@@ -96,6 +96,7 @@ struct stream_cfg {
 	size_t mem_block_len;  /* bytes left to transmit (TX) or already received (RX) */
 	enum i2s_rcar_ssi_format ssi_format;       /* frame format in use */
 	struct i2s_rcar_ssi_align data_align_info; /* sample alignment in SSITDR/SSIRDR */
+	uint8_t slot_size;                         /* serial data slot width in bits */
 };
 
 /* Device config */
@@ -1017,9 +1018,11 @@ static int i2s_rcar_set_format(uint32_t *ssicr, uint32_t *ssiwsr, const struct i
 static int i2s_rcar_set_word_size(uint32_t *ssicr, uint32_t *ssiu_adinr, uint8_t word_size,
 				  struct stream_cfg *stream)
 {
-	/* Clear both DWL and SWL fields; SWL must match DWL so BCK/LRCK ratio is correct */
 	*ssicr &= ~(SSI_SSICR_DWL_MSK | SSI_SSICR_SWL_MSK);
 	*ssiu_adinr &= ~(SSIU_BUSIF_ADINR_OTBL_MSK);
+
+	/* 32-bit slot size for words above 16 bits */
+	stream->slot_size = (word_size > 16U) ? 32U : 16U;
 
 	if (stream->ssi_format == I2S_RCAR_FORMAT_MONAURAL) {
 		switch (word_size) {
@@ -1042,7 +1045,7 @@ static int i2s_rcar_set_word_size(uint32_t *ssicr, uint32_t *ssiu_adinr, uint8_t
 		switch (word_size) {
 		case 8:
 			*ssicr |= FIELD_PREP(SSI_SSICR_DWL_MSK, I2S_RCAR_SSICR_DWL_STEREO_8) |
-				  FIELD_PREP(SSI_SSICR_SWL_MSK, I2S_RCAR_SSICR_SWL_STEREO_8);
+				  FIELD_PREP(SSI_SSICR_SWL_MSK, I2S_RCAR_SSICR_SWL_STEREO_16);
 			*ssiu_adinr |= FIELD_PREP(SSIU_BUSIF_ADINR_OTBL_MSK,
 						  I2S_RCAR_SSIU_BUSIF_ADINR_BIT_LEN8);
 			break;
@@ -1054,25 +1057,25 @@ static int i2s_rcar_set_word_size(uint32_t *ssicr, uint32_t *ssiu_adinr, uint8_t
 			break;
 		case 18:
 			*ssicr |= FIELD_PREP(SSI_SSICR_DWL_MSK, I2S_RCAR_SSICR_DWL_STEREO_18) |
-				  FIELD_PREP(SSI_SSICR_SWL_MSK, I2S_RCAR_SSICR_SWL_STEREO_24);
+				  FIELD_PREP(SSI_SSICR_SWL_MSK, I2S_RCAR_SSICR_SWL_STEREO_32);
 			*ssiu_adinr |= FIELD_PREP(SSIU_BUSIF_ADINR_OTBL_MSK,
 						  I2S_RCAR_SSIU_BUSIF_ADINR_BIT_LEN18);
 			break;
 		case 20:
 			*ssicr |= FIELD_PREP(SSI_SSICR_DWL_MSK, I2S_RCAR_SSICR_DWL_STEREO_20) |
-				  FIELD_PREP(SSI_SSICR_SWL_MSK, I2S_RCAR_SSICR_SWL_STEREO_24);
+				  FIELD_PREP(SSI_SSICR_SWL_MSK, I2S_RCAR_SSICR_SWL_STEREO_32);
 			*ssiu_adinr |= FIELD_PREP(SSIU_BUSIF_ADINR_OTBL_MSK,
 						  I2S_RCAR_SSIU_BUSIF_ADINR_BIT_LEN20);
 			break;
 		case 22:
 			*ssicr |= FIELD_PREP(SSI_SSICR_DWL_MSK, I2S_RCAR_SSICR_DWL_STEREO_22) |
-				  FIELD_PREP(SSI_SSICR_SWL_MSK, I2S_RCAR_SSICR_SWL_STEREO_24);
+				  FIELD_PREP(SSI_SSICR_SWL_MSK, I2S_RCAR_SSICR_SWL_STEREO_32);
 			*ssiu_adinr |= FIELD_PREP(SSIU_BUSIF_ADINR_OTBL_MSK,
 						  I2S_RCAR_SSIU_BUSIF_ADINR_BIT_LEN22);
 			break;
 		case 24:
 			*ssicr |= FIELD_PREP(SSI_SSICR_DWL_MSK, I2S_RCAR_SSICR_DWL_STEREO_24) |
-				  FIELD_PREP(SSI_SSICR_SWL_MSK, I2S_RCAR_SSICR_SWL_STEREO_24);
+				  FIELD_PREP(SSI_SSICR_SWL_MSK, I2S_RCAR_SSICR_SWL_STEREO_32);
 			*ssiu_adinr |= FIELD_PREP(SSIU_BUSIF_ADINR_OTBL_MSK,
 						  I2S_RCAR_SSIU_BUSIF_ADINR_BIT_LEN24);
 			break;
@@ -1104,7 +1107,7 @@ static int i2s_rcar_set_bclk(const struct device *dev, uint32_t *ssicr,
 
 	/* SSICR.CKDV encoding: index is the register value, entry is the divider */
 	static const uint32_t ckdv_div_table[] = {1, 2, 4, 8, 16, 6, 12};
-	uint32_t target_bclk = i2s_cfg->frame_clk_freq * i2s_cfg->channels * i2s_cfg->word_size;
+	uint32_t target_bclk = i2s_cfg->frame_clk_freq * i2s_cfg->channels * stream->slot_size;
 
 	for (uint8_t ckdv = 0; ckdv < ARRAY_SIZE(ckdv_div_table); ckdv++) {
 		uint32_t ckdv_div = ckdv_div_table[ckdv];
@@ -1123,6 +1126,8 @@ static int i2s_rcar_set_bclk(const struct device *dev, uint32_t *ssicr,
 			return 0;
 		}
 	}
+
+	LOG_ERR("Unsupported bit rate: %u", target_bclk);
 
 	return -EINVAL;
 }
@@ -1311,8 +1316,6 @@ static int i2s_rcar_ssi_configure(const struct device *dev, const struct i2s_con
 	/* Configure the serial bit clock */
 	ret = i2s_rcar_set_bclk(dev, &ssicr, i2s_cfg, stream);
 	if (ret < 0) {
-		LOG_ERR("Unsupported bit rate: %d",
-			i2s_cfg->frame_clk_freq * i2s_cfg->channels * i2s_cfg->word_size);
 		return ret;
 	}
 
