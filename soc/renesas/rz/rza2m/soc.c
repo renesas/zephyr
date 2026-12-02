@@ -27,6 +27,15 @@ void soc_reset_hook(void)
 	__set_ACTLR(__get_ACTLR() | ACTLR_SMP_Msk);
 	barrier_dsync_fence_full();
 	barrier_isync_fence_full();
+
+	/*
+	 * Follow ARM Cortex-A Series (Armv7-A) Programmer’s Guide:
+	 * Branch Prediction Enable -> Enable D-side Prefetch
+	 */
+	L1C_InvalidateBTAC();
+	L1C_EnableBTAC();
+	__set_ACTLR(__get_ACTLR() | ACTLR_L1PE_Msk);
+	barrier_isync_fence_full();
 }
 
 void relocate_vector_table(void)
