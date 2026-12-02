@@ -7,3 +7,4 @@ shield:
   vendor: renesas
   supported_features:
     - display
+    - input

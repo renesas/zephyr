@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+if SHIELD_RENESAS_RSK_TFT
+
+# The FT5x16 touch controller feeds LVGL through the input subsystem.
+configdefault INPUT
+	default y if LVGL
+
+endif # SHIELD_RENESAS_RSK_TFT

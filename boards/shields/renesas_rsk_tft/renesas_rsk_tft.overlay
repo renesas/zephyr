@@ -9,6 +9,32 @@
 / {
 	chosen {
 		zephyr,display = &vdc6;
+		zephyr,touch = &ft5x16_renesas_rsk_tft;
+	};
+};
+
+/* FT5x16 capacitive touch controller, I2C on RIIC3 and INT on P5_7 (TINT25). */
+&i2c3 {
+	ft5x16_renesas_rsk_tft: touchscreen@38 {
+		compatible = "focaltech,ft5336";
+		reg = <0x38>;
+		/*
+		 * The FT5x16 reports native X (0-799) and Y (0-479); the driver hands them over
+		 * swapped, and swapped-x-y maps them back onto the 800 x 480 display. Measured on
+		 * the panel: X grows right to left and Y bottom to top, so both axes are inverted.
+		 */
+		screen-width = <480>;
+		screen-height = <800>;
+		swapped-x-y;
+		inverted-x;
+		inverted-y;
+		display = <&vdc6>;
+		/*
+		 * The controller pulses INT low once per scanned frame while a finger is down.
+		 * RZ/A2M TINT senses one edge only, so INT is declared active-high and each read
+		 * starts at the rising end of a pulse.
+		 */
+		int-gpios = <&gpio5 7 GPIO_ACTIVE_HIGH>;
 	};
 };
 
