@@ -38,3 +38,36 @@ config RENESAS_RZA2M_VDC6
 	select NOCACHE_MEMORY
 	help
 	  Enable Renesas RZ/A2M VDC6 display controller driver.
+
+choice RENESAS_RZA2M_VDC6_FRAMEBUFFER
+	prompt "RZ/A2M VDC6 framebuffer mode"
+	depends on RENESAS_RZA2M_VDC6
+	default RENESAS_RZA2M_VDC6_FB_DOUBLE
+
+config RENESAS_RZA2M_VDC6_FB_DOUBLE
+	bool "Two driver framebuffers"
+	help
+	  The driver owns two framebuffers. Writes may be partial; they are
+	  copied into the back buffer, which is shown at the next Vsync after a
+	  complete frame.
+
+config RENESAS_RZA2M_VDC6_FB_ZERO_COPY
+	bool "Zero copy: scan out the caller's frame"
+	help
+	  The driver owns no framebuffer. Each write must be a complete frame
+	  whose buffer is aligned to 32 bytes and uses the framebuffer stride;
+	  the driver scans that buffer out directly, for example the two
+	  full-screen buffers of LVGL direct rendering. The caller must not
+	  change a buffer until a later write has replaced it. Saves the driver
+	  framebuffers in RAM.
+
+endchoice
+
+config RENESAS_RZA2M_VDC6_FB_NUM
+	int
+	depends on RENESAS_RZA2M_VDC6
+	default 0 if RENESAS_RZA2M_VDC6_FB_ZERO_COPY
+	default 2
+	help
+	  Number of framebuffers owned by the driver, set by the framebuffer
+	  mode choice.

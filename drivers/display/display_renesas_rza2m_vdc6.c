@@ -277,7 +277,14 @@ struct vdc6_data {
 	uint8_t dirty_count;
 	/* Set when the list overflowed: dirty[0] then holds the bounding box of all writes. */
 	bool dirty_overflow;
+	/* FB_NUM 0: caller buffer being scanned out, NULL until the first frame. */
+	const uint8_t *scanout;
+	/* FB_NUM 0: blanking was turned off before the first frame was written. */
+	bool show_pending;
 };
+
+BUILD_ASSERT(CONFIG_RENESAS_RZA2M_VDC6_FB_NUM == 0 || CONFIG_RENESAS_RZA2M_VDC6_FB_NUM == 2,
+	     "VDC6 supports zero or two driver framebuffers");
 
 static int vdc6_clock_divider(uint32_t source, uint32_t pixel)
 {
@@ -523,6 +530,57 @@ static int vdc6_reg_wait_clear(const struct device *dev, uint32_t offset, uint32
 	return 0;
 }
 
+/*
+ * FB_NUM 0 (zero copy): scan the caller's complete frame out directly. The caller must not
+ * change this buffer until a later write has replaced it.
+ */
+static int vdc6_write_external(const struct device *dev, const uint16_t x, const uint16_t y,
+			       const struct display_buffer_descriptor *desc, const void *buf)
+{
+	const struct vdc6_config *cfg = dev->config;
+	struct vdc6_data *data = dev->data;
+	uint32_t update = GR_LATCH;
+	int ret;
+
+	if (x != 0U || y != 0U || desc->width != cfg->width || desc->height != cfg->height ||
+	    desc->frame_incomplete ||
+	    vdc6_row_bytes(desc->pitch, cfg->input_pixel_format) != cfg->stride ||
+	    !IS_ALIGNED((uintptr_t)buf, VDC6_FB_ALIGNMENT)) {
+		LOG_ERR("Without driver framebuffers only complete aligned frames are supported");
+		return -ENOTSUP;
+	}
+	k_mutex_lock(&data->lock, K_FOREVER);
+	if (data->fault) {
+		ret = -EIO;
+		goto out;
+	}
+	/* VDC6 reads the frame from RAM, so the CPU-written lines must be cleaned first. */
+	sys_cache_data_flush_range((void *)buf, (size_t)cfg->stride * cfg->height);
+	vdc6_reg_write(dev, GR_FLM2, (uint32_t)(uintptr_t)buf);
+	if (data->show_pending) {
+		vdc6_reg_write(dev, GR_AB1, FIELD_PREP(GR_DISP_SEL_MASK, GR_DISP_CURRENT));
+		update |= GR_P_VEN;
+	}
+	vdc6_reg_write(dev, GR_UPDATE, update);
+	ret = vdc6_reg_wait_clear(dev, GR_UPDATE, update);
+	if (ret != 0) {
+		goto out;
+	}
+	data->scanout = buf;
+	if (data->show_pending) {
+		data->show_pending = false;
+		if (cfg->backlight.port != NULL) {
+			ret = gpio_pin_set_dt(&cfg->backlight, 1);
+			if (ret != 0) {
+				LOG_ERR("Failed to enable backlight: %d", ret);
+			}
+		}
+	}
+out:
+	k_mutex_unlock(&data->lock);
+	return ret;
+}
+
 static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t y,
 		      const struct display_buffer_descriptor *desc, const void *buf)
 {
@@ -533,6 +591,9 @@ static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t
 
 	if (ret != 0) {
 		return ret;
+	}
+	if (CONFIG_RENESAS_RZA2M_VDC6_FB_NUM == 0) {
+		return vdc6_write_external(dev, x, y, desc, buf);
 	}
 	k_mutex_lock(&data->lock, K_FOREVER);
 	if (data->fault) {
@@ -590,11 +651,20 @@ static int vdc6_read(const struct device *dev, const uint16_t x, const uint16_t 
 		return -EIO;
 	}
 
+	const uint8_t *front =
+		(CONFIG_RENESAS_RZA2M_VDC6_FB_NUM == 0) ? data->scanout : cfg->buffers[data->front];
+
+	if (front == NULL) {
+		/* FB_NUM 0 before the first frame: there is nothing to read back yet. */
+		k_mutex_unlock(&data->lock);
+		return -ENODATA;
+	}
+
 	size_t pitch = vdc6_row_bytes(desc->pitch, cfg->input_pixel_format);
 
 	for (uint16_t row = 0U; row < desc->height; row++) {
 		uint8_t *dst = (uint8_t *)buf + row * pitch;
-		const uint8_t *src = cfg->buffers[data->front] + ((size_t)y + row) * cfg->stride;
+		const uint8_t *src = front + ((size_t)y + row) * cfg->stride;
 
 		if (vdc6_is_mono(cfg->input_pixel_format)) {
 			vdc6_copy_bits(dst, 0U, src, x, desc->width);
@@ -684,6 +754,12 @@ static int vdc6_set_blanking(const struct device *dev, bool blank)
 	k_mutex_lock(&data->lock, K_FOREVER);
 	if (data->fault) {
 		ret = -EIO;
+		goto out;
+	}
+	if (CONFIG_RENESAS_RZA2M_VDC6_FB_NUM == 0 && data->scanout == NULL) {
+		/* No frame to scan out yet: keep the background until the first write. */
+		data->show_pending = !blank;
+		ret = 0;
 		goto out;
 	}
 	if (blank && cfg->backlight.port != NULL) {
@@ -833,17 +909,19 @@ static int vdc6_init(const struct device *dev)
 	}
 	DEVICE_MMIO_MAP(dev, K_MEM_CACHE_NONE);
 	k_mutex_init(&data->lock);
-	memset(cfg->buffers[0], 0, (size_t)cfg->stride * cfg->height);
-	memset(cfg->buffers[1], 0, (size_t)cfg->stride * cfg->height);
-	if (is_yuyv) {
-		/* Neutral chroma makes the initial YUYV framebuffer black. */
-		for (size_t i = 1U; i < (size_t)cfg->stride * cfg->height; i += 2U) {
-			cfg->buffers[0][i] = 128U;
-			cfg->buffers[1][i] = 128U;
+	if (CONFIG_RENESAS_RZA2M_VDC6_FB_NUM == 2) {
+		memset(cfg->buffers[0], 0, (size_t)cfg->stride * cfg->height);
+		memset(cfg->buffers[1], 0, (size_t)cfg->stride * cfg->height);
+		if (is_yuyv) {
+			/* Neutral chroma makes the initial YUYV framebuffer black. */
+			for (size_t i = 1U; i < (size_t)cfg->stride * cfg->height; i += 2U) {
+				cfg->buffers[0][i] = 128U;
+				cfg->buffers[1][i] = 128U;
+			}
 		}
+		sys_cache_data_flush_range(cfg->buffers[0], (size_t)cfg->stride * cfg->height);
+		sys_cache_data_flush_range(cfg->buffers[1], (size_t)cfg->stride * cfg->height);
 	}
-	sys_cache_data_flush_range(cfg->buffers[0], (size_t)cfg->stride * cfg->height);
-	sys_cache_data_flush_range(cfg->buffers[1], (size_t)cfg->stride * cfg->height);
 
 	mm_reg_t base = DEVICE_MMIO_GET(dev);
 
@@ -870,6 +948,7 @@ static int vdc6_init(const struct device *dev)
 	vdc6_reg_write(dev, VIN_UPDATE, VIN_UPDATE_NOW | GR_P_VEN);
 	vdc6_reg_write(dev, GR_FLM_RD, GR_R_ENB);
 	vdc6_reg_write(dev, GR_FLM1, FIELD_PREP(GR_FLM_SEL_MASK, GR_FLM_SEL_FLM_NUM));
+	/* FB_NUM 0: GR_FLM2 is set by the first write; the background is shown until then. */
 	vdc6_reg_write(dev, GR_FLM2, (uint32_t)(uintptr_t)cfg->buffers[0]);
 	vdc6_reg_write(dev, GR_FLM3, FIELD_PREP(GR_LN_OFF_MASK, cfg->stride));
 	vdc6_reg_write(dev, GR_FLM4, 0U);
@@ -1011,11 +1090,19 @@ static DEVICE_API(display, vdc6_api) = {
 				      DISPLAY_BITS_PER_PIXEL(DT_INST_PROP(n, input_pixel_format)), \
 			      8U),                                                                 \
 		 VDC6_FB_ALIGNMENT)
+#if CONFIG_RENESAS_RZA2M_VDC6_FB_NUM == 2
+#define VDC6_FB_DEFINE(n)                                                                          \
+	static uint8_t fb##n[2][STRIDE(n) * DT_INST_PROP(n, height)] __aligned(VDC6_FB_ALIGNMENT);
+#define VDC6_FB_INIT(n) {fb##n[0], fb##n[1]}
+#else
+#define VDC6_FB_DEFINE(n)
+#define VDC6_FB_INIT(n) {NULL, NULL}
+#endif
 #define VDC6_DEFINE(n)                                                                             \
 	PINCTRL_DT_INST_DEFINE(n);                                                                 \
 	static const uint32_t palette##n[] =                                                       \
 		DT_PROP_OR(DT_INST_CHILD(n, color_palette), colors, {0});                          \
-	static uint8_t fb##n[2][STRIDE(n) * DT_INST_PROP(n, height)] __aligned(VDC6_FB_ALIGNMENT); \
+	VDC6_FB_DEFINE(n)                                                                          \
 	static struct vdc6_data data##n;                                                           \
 	static const struct vdc6_config config##n = {                                              \
 		DEVICE_MMIO_ROM_INIT(DT_DRV_INST(n)),                                              \
@@ -1026,7 +1113,7 @@ static DEVICE_API(display, vdc6_api) = {
 		.clock_id = DT_INST_CLOCKS_CELL(n, clk_id),                                        \
 		.pinctrl = PINCTRL_DT_INST_DEV_CONFIG_GET(n),                                      \
 		.backlight = GPIO_DT_SPEC_INST_GET_OR(n, backlight_gpios, {0}),                    \
-		.buffers = {fb##n[0], fb##n[1]},                                                   \
+		.buffers = VDC6_FB_INIT(n),                                                        \
 		.width = DT_INST_PROP(n, width),                                                   \
 		.height = DT_INST_PROP(n, height),                                                 \
 		.stride = STRIDE(n),                                                               \
