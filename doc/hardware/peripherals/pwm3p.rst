@@ -6,218 +6,110 @@ Three-Phase PWM (PWM3P)
 Overview
 ********
 
-The PWM3P API controls a three-phase PWM device with complementary high-side
-and low-side outputs for the U, V, and W phases. The phases share one period
-and one dead time, while each phase has an independent duty cycle.
+A three-phase Pulse Width Modulation (PWM) controller drives three pairs of complementary outputs,
+one pair per phase (U, V and W). Each pair has a high-side and a low-side output that are never
+active at the same time. The controller inserts a dead time between the switching of the two
+outputs of a pair to avoid shoot-through. Typical uses are driving a three-phase inverter for motor
+control or power conversion.
 
-PWM3P is separate from the single-output :ref:`PWM API <pwm_api>` because all
-three phases and their complementary outputs must be configured and controlled
-as one synchronized unit.
+The PWM3P API provides a generic method to control such a device. In a PWM3P device, the three
+phases are updated together as a single unit. Key features include:
 
-The Renesas RH850 implementation is provided by
-``drivers/pwm3p/pwm3p_renesas_rh850_taud3p.c``. It coordinates 13 channels of one
-TAUD unit to implement one PWM3P instance.
+**Shared Period and Dead Time**
+  All three phases share one PWM period and one dead time, which are configured in counter cycles
+  of the device.
 
-Concepts
-********
+**Independent Duty Cycles**
+  Each phase has its own duty cycle. The three duty cycles are set together in a single call.
 
-* The six U, V, and W high-side and low-side outputs are enabled or disabled
-  together with :c:func:`pwm3p_enable_output`.
-* The three phases share one period, expressed in PWM counter cycles.
-* :c:func:`pwm3p_get_cycles_per_sec` returns the PWM counter clock rate.
-* U, V, and W duty cycles are expressed in counter cycles. A duty cycle is the
-  active time of the high-side output of the phase. The low-side output is
-  complementary, with the dead time inserted between the two outputs.
-* The dead time is configured at build time with the ``deadtime-counts``
-  devicetree property.
-* When supported by the driver instance, a callback can run once per PWM
-  period in interrupt context. It can be used as a control-loop timing event.
+**Output Control**
+  The six outputs (high and low side of each phase) are enabled and disabled together.
 
-RH850 TAUD3P implementation
-***************************
+**Per-period Callback**
+  An application can register a callback that runs once per PWM period, in interrupt context. It
+  can be used as a control-loop tick, for example to synchronize an ADC sampling to the PWM cycle.
+  Not every device supports it.
 
-One RH850 TAUD3P instance uses 13 channels from one TAUD unit:
-
-* One master PWM channel.
-* Six slave PWM channels for the complementary U, V, and W outputs.
-* Three master one-shot channels.
-* Three slave one-shot channels.
-
-The channel assignments are fixed by the driver and are not configurable. The
-driver sets up all the channels during device initialization.
-
-Constraints
-===========
-
-.. list-table::
-   :header-rows: 1
-   :widths: 25 75
-
-   * - Parameter
-     - Constraint
-   * - Period
-     - Even, at least 2 counter cycles, and not greater than 131072. The dead
-       time must not exceed half of the period.
-   * - Duty cycle
-     - ``0`` (0%), up to ``period - max(deadtime, 1)``, or exactly ``period``
-       (100%). Values in between are rejected with ``-EINVAL``.
-   * - Dead time
-     - Set with ``deadtime-counts`` in devicetree, at most 65535 counter
-       cycles and at most half of the initial period.
-   * - Updates
-     - A new period or new duty cycles take effect from the next PWM period.
-       A call made while the previous update is pending returns ``-EBUSY`` and
-       can be retried. When the period changes, the duty cycles are rescaled to
-       keep their ratio.
-
-The API is not protected against concurrent use. Do not call the functions of
-one device from several threads, or from a thread and the cycle callback, at
-the same time.
-
-Devicetree configuration
+Devicetree Configuration
 ************************
 
-The SoC devicetree defines disabled TAUD3P nodes for supported TAUD units. The
-PWM3P is an opt-in feature: the board devicetree provides the pin control
-configuration and an application enables the required node, together with the
-PIC node that it refers to.
+A PWM3P controller is a node of its own in the Devicetree. The node is disabled by default, so a
+board or an application enables it. The outputs are routed to pins with the standard pin control
+properties.
+
+Example of a PWM3P controller definition in a SoC Devicetree file:
 
 .. code-block:: devicetree
 
-   &pic0 {
-           status = "okay";
+   pwm3p0: pwm3p@40010000 {
+       compatible = "vendor,soc-pwm3p";
+       reg = <0x40010000 0x400>;
+       interrupts = <4 1>;
+       status = "disabled";
    };
 
-   &taud3p1 {
-           pinctrl-0 = <&taud3p1_default>;
-           pinctrl-names = "default";
-           status = "okay";
-   };
-
-The ``renesas,rh850-taud3p-pwm3p`` binding uses the following properties:
-
-``taud-three-phase-unit``
-   Index of the TAUD unit used by the PWM3P instance.
-
-``clocks``
-   Module clock of the TAUD unit, set by the SoC devicetree, for example
-   ``clocks = <&cgc RH850_PCLK(TAUD, 0, PCLK)>``. The channel is the index of the
-   TAUD unit. The driver enables it with ``clock_control_on()`` before it accesses
-   any TAUD register. The clock controller is initialized before the PWM3P device.
-
-``pic``
-   Phandle of the PIC node that routes the PWM3P signals, for example
-   ``pic = <&pic0>``. Only used, and then required, when
-   :kconfig:option:`CONFIG_RENESAS_RH850_PIC` is enabled. The node must be
-   enabled and the PIC is initialized before the PWM3P device.
-
-``period-counts``
-   Shared PWM period in counter cycles.
-
-``deadtime-counts``
-   Dead time in counter cycles. The default is 240.
-
-``operation-clk`` and ``clk-div``
-   TAUD operation clock selection and divider. These settings are shared by
-   all channels of the TAUD unit. Both default to 0.
-
-``interrupts``
-   Optional per-period interrupt. If the interrupt is not defined,
-   :c:func:`pwm3p_set_callback` returns ``-ENOTSUP``. The interrupt is only
-   enabled while a callback is registered.
-
-Do not enable two nodes that use the same TAUD unit and TAUD channel at the same time.
-The pins of the PWM3P outputs can also be used by other peripherals of the board,
-check the pin control configuration of the board before use.
-
-PIC output routing
-******************
-
-The PWM3P driver does not configure the Peripheral Interconnect Controller (PIC).
-The PIC is configured separately through the ``pic0`` devicetree node,
-which the PWM3P node refers to with its ``pic`` property.
-
-Enable ``pic0`` and select the high-accuracy triangle-wave PWM function:
+Example of enabling the controller and routing its outputs in a board or an application overlay:
 
 .. code-block:: devicetree
 
-   &pic0 {
-           taud-input-control-function =
-                   "high-accuracy-triangle-wave-pwm-with-dead-time";
-           status = "okay";
+   &pwm3p0 {
+       pinctrl-0 = <&pwm3p0_default>;
+       pinctrl-names = "default";
+       status = "okay";
    };
 
-The board devicetree can provide the corresponding ``triangle-wave-pwm`` phase
-configuration. Without the required PIC route, the PWM3P device can initialize
-but its outputs are not routed to the pins.
+The initial period and dead time, and the other properties of the controller, are defined by the
+binding of the PWM3P node. Refer to it for the list of supported properties and their values.
 
-The PIC is initialized before the PWM3P device because of the ``pic``
-property. The PWM3P driver fails to initialize with ``-ENODEV`` if the PIC is not
-ready.
+Basic Operation
+***************
 
-Usage
-*****
+PWM3P operations are performed on the device structure of the PWM3P controller. The period and the
+duty cycles are expressed in counter cycles of the device. The rate of the counter is returned by
+``pwm3p_get_cycles_per_sec()``, which allows converting between cycles and time.
 
 .. code-block:: c
+   :caption: Set a 50% duty cycle on the three phases and enable the outputs
 
-   #include <zephyr/drivers/pwm3p.h>
-
-   const struct device *const pwm3p =
-           DEVICE_DT_GET(DT_NODELABEL(taud3p1));
+   const struct device *const pwm3p = DEVICE_DT_GET(DT_NODELABEL(pwm3p0));
    uint32_t period;
    int ret;
 
    if (!device_is_ready(pwm3p)) {
-           return;
+       return -ENODEV;
    }
 
    ret = pwm3p_get_period_cycles(pwm3p, &period);
-   if (ret != 0) {
-           return;
+   if (ret < 0) {
+       return ret;
    }
 
-   /* U = 25%, V = 50%, and W = 75% of the period. */
-   ret = pwm3p_set_duty_cycles(pwm3p, period / 4U, period / 2U,
-                               (period * 3U) / 4U);
-   if (ret != 0) {
-           return;
+   ret = pwm3p_set_duty_cycles(pwm3p, period / 2, period / 2, period / 2);
+   if (ret < 0) {
+       return ret;
    }
 
    ret = pwm3p_enable_output(pwm3p, true);
-   if (ret != 0) {
-           return;
+   if (ret < 0) {
+       return ret;
    }
 
-:c:func:`pwm3p_set_period_cycles` changes the shared period.
-:c:func:`pwm3p_reset` resets the PWM counters. Refer to the API reference for
-operation-specific constraints and return values.
+The main functions of the API are:
 
-A callback can be registered to run once per PWM period, for example to start an
-ADC conversion in step with the PWM:
+* ``pwm3p_set_period_cycles()`` and ``pwm3p_get_period_cycles()`` set and read the shared period.
+* ``pwm3p_set_duty_cycles()`` sets the duty cycle of each of the three phases.
+* ``pwm3p_enable_output()`` enables or disables all six outputs together.
+* ``pwm3p_get_cycles_per_sec()`` returns the rate of the counter.
+* ``pwm3p_reset()`` resets the counters of the device.
+* ``pwm3p_set_callback()`` registers, or unregisters, the per-period callback.
 
-.. code-block:: c
+An update of the period or of the duty cycles is not necessarily applied immediately. If a
+previous update has not been applied yet, a function returns ``-EBUSY`` and the application can
+retry after the next period.
 
-   static void on_pwm_period(const struct device *dev, void *user_data)
-   {
-           /* Runs in interrupt context, keep it short. */
-   }
-
-   ret = pwm3p_set_callback(pwm3p, on_pwm_period, NULL);
-   if (ret == -ENOTSUP) {
-           /* The devicetree node has no 'interrupts' property. */
-   }
-
-   /* Unregister the callback, which also disables the per-period interrupt. */
-   ret = pwm3p_set_callback(pwm3p, NULL, NULL);
-
-Configuration options
+Configuration Options
 *********************
 
-* :kconfig:option:`CONFIG_PWM3P`
-* :kconfig:option:`CONFIG_PWM3P_RENESAS_RH850_TAUD3P`
-* :kconfig:option:`CONFIG_PWM3P_INIT_PRIORITY`
-
-API reference
-*************
-
-.. doxygengroup:: pwm3p_interface
+The PWM3P driver and its logging are enabled through Kconfig, with the symbols provided by the SoC
+that implements the controller. Related configuration options are listed in the Kconfig
+documentation of that SoC.
