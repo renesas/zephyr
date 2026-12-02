@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# Renesas RH850 Peripheral Interconnect Controller config options (included by
+# soc/renesas/rh850/common/Kconfig, inside if SOC_FAMILY_RENESAS_RH850)
+
+menuconfig PIC_RENESAS_RH850
+	bool "Renesas RH850 Peripheral Interconnect Controller (PIC) driver"
+	default y
+	depends on DT_HAS_RENESAS_RH850_PIC_ENABLED
+	select USE_RH850_FSP_PIC
+	help
+	  Enable support for the Renesas RH850 Peripheral Interconnect Controller (PIC).
+	  Enabled automatically when a renesas,rh850-pic node is enabled in devicetree.
+	  The settings come from the renesas,rh850-pic devicetree node.
+
+if PIC_RENESAS_RH850
+
+module = PIC_RENESAS_RH850
+module-str = pic
+source "subsys/logging/Kconfig.template.log_config"
+
+config PIC_RENESAS_RH850_INIT_PRIORITY
+	int "RH850 PIC driver init priority"
+	default KERNEL_INIT_PRIORITY_DEVICE
+	help
+	  RH850 PIC driver initialization priority.
+
+endif # PIC_RENESAS_RH850

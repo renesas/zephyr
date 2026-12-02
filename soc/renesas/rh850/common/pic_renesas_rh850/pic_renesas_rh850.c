@@ -15,11 +15,11 @@
 #include <r_pic.h>
 
 /* Builds g_pic_cfg / g_pic_ext_cfg from devicetree and runs the build-time checks. */
-#include "pic_renesas_rh850_cfg.h"
+#include <pic_renesas_rh850.h>
 
-LOG_MODULE_REGISTER(pic_rh850, CONFIG_RENESAS_PIC_LOG_LEVEL);
+LOG_MODULE_REGISTER(pic_rh850, CONFIG_PIC_RENESAS_RH850_LOG_LEVEL);
 
-/* Only when the PIC node is okay: g_pic_cfg exists only then (pic_renesas_rh850_cfg.h). */
+/* Only when the PIC node is okay: g_pic_cfg exists only then (pic_renesas_rh850.h). */
 #if DT_HAS_COMPAT_STATUS_OKAY(renesas_rh850_pic)
 
 struct pic_rh850_config {
@@ -54,7 +54,7 @@ static int pic_rh850_init(const struct device *dev)
 		.pic_cfg = &g_pic_cfg,                                                             \
 	};                                                                                         \
 	DEVICE_DT_INST_DEFINE(n, pic_rh850_init, NULL, &pic_rh850_data_##n, &pic_rh850_config_##n, \
-			      POST_KERNEL, CONFIG_RENESAS_PIC_INIT_PRIORITY, NULL);
+			      POST_KERNEL, CONFIG_PIC_RENESAS_RH850_INIT_PRIORITY, NULL);
 
 DT_INST_FOREACH_STATUS_OKAY(RH850_PIC_DEVICE_DEFINE)
 

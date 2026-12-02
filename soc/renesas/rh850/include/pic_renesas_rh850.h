@@ -29,8 +29,8 @@
  * expands to nothing when that instance is not supported.
  */
 
-#ifndef ZEPHYR_SOC_RENESAS_RH850_COMMON_FSP_PIC_PIC_RENESAS_RH850_CFG_H_
-#define ZEPHYR_SOC_RENESAS_RH850_COMMON_FSP_PIC_PIC_RENESAS_RH850_CFG_H_
+#ifndef ZEPHYR_SOC_RENESAS_RH850_INCLUDE_PIC_RENESAS_RH850_H_
+#define ZEPHYR_SOC_RENESAS_RH850_INCLUDE_PIC_RENESAS_RH850_H_
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -441,7 +441,8 @@ BUILD_ASSERT(PIC_TAUD_INT_SIGNAL_OUTPUT_CHANNEL_0 == RH850_PIC_ARG_INTCH_CH0 &&
 #define RH850_PIC_CHECK_ADC_CELL(n, p, i)                                                          \
 	RH850_PIC_ASSERT(RH850_PIC_CELL_TAG(RH850_PIC_ADC_CELL(i)) ==                              \
 				 RH850_PIC_CELL_TAG_ADC_TRIG,                                      \
-			 "pic: adc-trigger-selection cells must be made with RH850_PIC_ADC_TRIG")  \
+			 "pic: adc-trigger-selection cells must be made with "                     \
+			 "RH850_PIC_ADC_TRIG()")                                                   \
 	RH850_PIC_ASSERT(RH850_PIC_CELL_ADC_UNIT(RH850_PIC_ADC_CELL(i)) <                          \
 				 BSP_FEATURE_PIC_ADC_NUMBER_UNIT,                                  \
 			 "pic: ADC unit does not exist on this MCU")                               \
@@ -594,4 +595,4 @@ static const pic_cfg_t g_pic_cfg = {
 
 #endif /* DT_HAS_COMPAT_STATUS_OKAY(renesas_rh850_pic) */
 
-#endif /* ZEPHYR_SOC_RENESAS_RH850_COMMON_FSP_PIC_PIC_RENESAS_RH850_CFG_H_ */
+#endif /* ZEPHYR_SOC_RENESAS_RH850_INCLUDE_PIC_RENESAS_RH850_H_ */
