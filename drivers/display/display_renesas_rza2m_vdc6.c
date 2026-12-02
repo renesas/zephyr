@@ -251,6 +251,19 @@ struct vdc6_config {
 	bool sync_rising;
 };
 
+/*
+ * Maximum number of rectangles written into the back buffer while a frame is built. After the
+ * flip only these are copied to the new back buffer instead of the whole framebuffer.
+ */
+#define VDC6_DIRTY_RECTS 16U
+
+struct vdc6_rect {
+	uint16_t x;
+	uint16_t y;
+	uint16_t width;
+	uint16_t height;
+};
+
 struct vdc6_data {
 	DEVICE_MMIO_RAM;
 	DEVICE_MMIO_NAMED_RAM(clut);
@@ -259,6 +272,11 @@ struct vdc6_data {
 	uint8_t front;
 	/* Set when a register update or CLUT bank switch times out. */
 	bool fault;
+	/* Rectangles written into the back buffer since the last flip. */
+	struct vdc6_rect dirty[VDC6_DIRTY_RECTS];
+	uint8_t dirty_count;
+	/* Set when the list overflowed: dirty[0] then holds the bounding box of all writes. */
+	bool dirty_overflow;
 };
 
 static int vdc6_clock_divider(uint32_t source, uint32_t pixel)
@@ -304,6 +322,90 @@ static void vdc6_copy_buffer(uint8_t *dst, const uint8_t *src, size_t size)
 		size -= aligned_size;
 	}
 	bytecpy(dst, src, size);
+}
+
+/*
+ * Copy between the two framebuffers at the same offset. Source and destination then share their
+ * alignment, so after a short byte head both are four-byte aligned for vdc6_copy_buffer().
+ */
+static void vdc6_copy_same_offset(uint8_t *dst, const uint8_t *src, size_t size)
+{
+	size_t head = MIN(size, ROUND_UP((uintptr_t)dst, sizeof(uint32_t)) - (uintptr_t)dst);
+
+	bytecpy(dst, src, head);
+	vdc6_copy_buffer(dst + head, src + head, size - head);
+}
+
+static void vdc6_rect_merge(struct vdc6_rect *box, const struct vdc6_rect *rect)
+{
+	uint32_t x1 = MIN(box->x, rect->x);
+	uint32_t y1 = MIN(box->y, rect->y);
+	uint32_t x2 = MAX((uint32_t)box->x + box->width, (uint32_t)rect->x + rect->width);
+	uint32_t y2 = MAX((uint32_t)box->y + box->height, (uint32_t)rect->y + rect->height);
+
+	box->x = (uint16_t)x1;
+	box->y = (uint16_t)y1;
+	box->width = (uint16_t)(x2 - x1);
+	box->height = (uint16_t)(y2 - y1);
+}
+
+static void vdc6_dirty_add(struct vdc6_data *data, uint16_t x, uint16_t y, uint16_t width,
+			   uint16_t height)
+{
+	const struct vdc6_rect rect = {.x = x, .y = y, .width = width, .height = height};
+
+	if (!data->dirty_overflow && data->dirty_count < VDC6_DIRTY_RECTS) {
+		data->dirty[data->dirty_count++] = rect;
+		return;
+	}
+	if (!data->dirty_overflow) {
+		/* Too many rectangles: keep their bounding box, a superset that is safe to copy. */
+		for (uint8_t i = 1U; i < data->dirty_count; i++) {
+			vdc6_rect_merge(&data->dirty[0], &data->dirty[i]);
+		}
+		data->dirty_count = 1U;
+		data->dirty_overflow = true;
+	}
+	vdc6_rect_merge(&data->dirty[0], &rect);
+}
+
+/*
+ * After a flip the new back buffer lacks only the rectangles written in the frame just shown.
+ * Copy them from the front buffer and clean the copied rows, so both buffers are equal again
+ * before the next frame is written.
+ */
+static void vdc6_dirty_sync(const struct vdc6_config *cfg, struct vdc6_data *data)
+{
+	const uint8_t *front = cfg->buffers[data->front];
+	uint8_t *back = cfg->buffers[data->front ^ 1U];
+	uint32_t bpp = DISPLAY_BITS_PER_PIXEL(cfg->input_pixel_format);
+
+	for (uint8_t i = 0U; i < data->dirty_count; i++) {
+		const struct vdc6_rect *rect = &data->dirty[i];
+		size_t start = ((size_t)rect->x * bpp) / 8U;
+		size_t len = DIV_ROUND_UP(((size_t)rect->x + rect->width) * bpp, 8U) - start;
+
+		/*
+		 * A rectangle covering the whole stride is contiguous in memory: copy and clean
+		 * it in one go instead of once per row.
+		 */
+		if (start == 0U && len == cfg->stride) {
+			size_t offset = (size_t)rect->y * cfg->stride;
+			size_t total = (size_t)rect->height * cfg->stride;
+
+			vdc6_copy_same_offset(back + offset, front + offset, total);
+			sys_cache_data_flush_range(back + offset, total);
+			continue;
+		}
+		for (uint16_t row = 0U; row < rect->height; row++) {
+			size_t offset = ((size_t)rect->y + row) * cfg->stride + start;
+
+			vdc6_copy_same_offset(back + offset, front + offset, len);
+			sys_cache_data_flush_range(back + offset, len);
+		}
+	}
+	data->dirty_count = 0U;
+	data->dirty_overflow = false;
 }
 
 /*
@@ -456,17 +558,14 @@ static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t
 	}
 	sys_cache_data_flush_range(cfg->buffers[back] + (size_t)y * cfg->stride,
 				   (size_t)desc->height * cfg->stride);
+	vdc6_dirty_add(data, x, y, desc->width, desc->height);
 	if (!desc->frame_incomplete) {
-		barrier_dmem_fence_full();
 		vdc6_reg_write(dev, GR_FLM2, (uint32_t)(uintptr_t)cfg->buffers[back]);
 		vdc6_reg_write(dev, GR_UPDATE, GR_LATCH);
 		ret = vdc6_reg_wait_clear(dev, GR_UPDATE, GR_LATCH);
 		if (ret == 0) {
-			size_t fb_size = (size_t)cfg->stride * cfg->height;
-
 			data->front = back;
-			memcpy(cfg->buffers[back ^ 1U], cfg->buffers[back], fb_size);
-			sys_cache_data_flush_range(cfg->buffers[back ^ 1U], fb_size);
+			vdc6_dirty_sync(cfg, data);
 		}
 	}
 out:
