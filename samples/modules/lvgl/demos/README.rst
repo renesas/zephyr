@@ -114,6 +114,35 @@ On :zephyr:board:`rza2m_evk`, build the benchmark with the :ref:`renesas_rsk_tft
 Add ``-DEXTRA_CONF_FILE=rza2m_neon.conf`` to the CMake arguments to benchmark the NEON
 software renderer on the same board.
 
+The RZ/A2M D1 backend also supports a hybrid RGB565 benchmark. It requires the
+LVGL revision with D1 buffer support and a matching Cortex-A9 D/AVE 2D core archive.
+Use the same NEON fragment for both runs. For the hybrid run, add the DRW overlay
+and the D1 configuration fragment:
+
+.. code-block:: console
+
+   west build -p always -b rza2m_evk --shield renesas_rsk_tft -d build/lvgl-2dg \
+     samples/modules/lvgl/demos -- -DCONFIG_LV_Z_DEMO_BENCHMARK=y \
+     "-DEXTRA_CONF_FILE=rza2m_neon.conf;rza2m_2dg.conf" \
+     -DEXTRA_DTC_OVERLAY_FILE=rza2m_2dg.overlay \
+     -DRZA2M_DAVE2D_LIBRARY=/absolute/path/to/libdave2d.a
+
+The RZ/A2M renderer defaults to allocating display draw buffers from the D1 SRAM
+pool, which uses CPU L1 write-back caching and is non-cacheable in L2. The
+backend requires the MMU, data cache and cache management. An explicit
+rendering-buffer allocation choice overrides this default. GPU tasks require
+D1-backed targets.
+Size the pool for all display buffers, command lists and intermediate layers;
+increase it when using larger or double draw buffers.
+
+Opaque RGB565 fills and eligible D1-backed image copies can run on the GPU.
+Other draws use the software renderer on the same buffer. Initialize LVGL and
+run its rendering loop on the same thread. To capture the summary over UART,
+add the following CMake arguments to both builds::
+
+   -DCONFIG_LV_USE_LOG=y -DCONFIG_LOG_BUFFER_SIZE=16384
+   -DCONFIG_SHELL_BACKEND_SERIAL_LOG_MESSAGE_QUEUE_SIZE=512
+
 References
 **********
 

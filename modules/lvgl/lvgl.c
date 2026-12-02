@@ -19,6 +19,10 @@
 #endif
 #include LV_STDLIB_INCLUDE
 
+#ifdef CONFIG_LV_Z_BUFFER_ALLOC_D1
+#include <dave_base.h>
+#endif
+
 #include <zephyr/logging/log.h>
 LOG_MODULE_REGISTER(lvgl, CONFIG_LV_Z_LOG_LEVEL);
 
@@ -190,6 +194,16 @@ static void lvgl_allocate_rendering_buffers_static(lv_display_t *display, int di
 
 #else
 
+#ifdef CONFIG_LV_Z_BUFFER_ALLOC_D1
+	BUILD_ASSERT(LV_DRAW_BUF_ALIGN <= 32 && IS_POWER_OF_TWO(LV_DRAW_BUF_ALIGN),
+		     "RZ/A2M D1 buffers support up to 32-byte alignment");
+#define render_buf_alloc d1_allocmem
+#define render_buf_free  d1_freemem
+#else
+#define render_buf_alloc lv_malloc
+#define render_buf_free  lv_free
+#endif
+
 static int lvgl_allocate_rendering_buffers(lv_display_t *display)
 {
 	void *buf0 = NULL;
@@ -230,16 +244,16 @@ static int lvgl_allocate_rendering_buffers(lv_display_t *display)
 		return -ENOTSUP;
 	}
 
-	buf0 = lv_malloc(buf_size);
+	buf0 = render_buf_alloc(buf_size);
 	if (buf0 == NULL) {
 		LOG_ERR("Failed to allocate memory for rendering buffer");
 		return -ENOMEM;
 	}
 
 #ifdef CONFIG_LV_Z_DOUBLE_VDB
-	buf1 = lv_malloc(buf_size);
+	buf1 = render_buf_alloc(buf_size);
 	if (buf1 == NULL) {
-		lv_free(buf0);
+		render_buf_free(buf0);
 		LOG_ERR("Failed to allocate memory for rendering buffer");
 		return -ENOMEM;
 	}
@@ -249,8 +263,8 @@ static int lvgl_allocate_rendering_buffers(lv_display_t *display)
 	void *vtile_buf = lv_malloc(buf_size);
 
 	if (vtile_buf == NULL) {
-		lv_free(buf0);
-		lv_free(buf1);
+		render_buf_free(buf0);
+		render_buf_free(buf1);
 		LOG_ERR("Failed to allocate memory for vtile buffer");
 		return -ENOMEM;
 	}

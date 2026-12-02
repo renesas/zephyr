@@ -161,6 +161,7 @@ config LV_Z_MONOCHROME_CONVERSION_BUFFER
 
 choice LV_Z_RENDERING_BUFFER_ALLOCATION
 	prompt "Rendering Buffer Allocation"
+	default LV_Z_BUFFER_ALLOC_D1 if LV_Z_RZA2M_DRAW_DAVE2D
 	default LV_Z_BUFFER_ALLOC_STATIC
 	help
 	  Type of allocation that should be used for allocating rendering buffers
@@ -180,6 +181,14 @@ config LV_Z_BUFFER_ALLOC_DYNAMIC
 	help
 	  Rendering buffers are dynamically allocated based on the actual
 	  display parameters
+
+config LV_Z_BUFFER_ALLOC_D1
+	bool "Renesas D/AVE 2D D1 pool"
+	depends on LV_Z_RZA2M_DRAW_DAVE2D
+	help
+	  Allocate display rendering buffers from the D1 pool so
+	  the RZ/A2M drawing engine can access them. Size the pool for all
+	  display buffers, command lists and intermediate drawing layers.
 
 endchoice
 

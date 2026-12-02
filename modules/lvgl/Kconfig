@@ -160,6 +160,7 @@ config LV_Z_LVGL_MUTEX
 
 config LV_Z_RUN_LVGL_ON_WORKQUEUE
 	bool "Use a dedicated workqueue to run LVGL core"
+	depends on !LV_Z_RZA2M_DRAW_DAVE2D
 	imply LV_Z_AUTO_INIT
 	imply LV_Z_LVGL_MUTEX
 	help
@@ -217,9 +218,16 @@ config LV_Z_DRAW_DAVE2D
 	  Set when the LVGL Dave2D renderer (CONFIG_LV_USE_DRAW_DAVE2D) is
 	  enabled. Enables the Renesas DRW driver it uses.
 
+config LV_Z_RZA2M_DRAW_DAVE2D
+	def_bool LV_Z_DRAW_DAVE2D && RENESAS_RZA2M_DRW
+	help
+	  Use the RZ/A2M D1 port. D1 requires rendering to run on the thread
+	  that initialized LVGL.
+
 config LV_Z_USE_OSAL
 	bool "Use OSAL enabling parallel rendering"
 	depends on DYNAMIC_THREAD
+	depends on !LV_Z_RZA2M_DRAW_DAVE2D
 	help
 	  Use the Zephyr LVGL OSAL to enable parallel rendering
 	  pipelines.

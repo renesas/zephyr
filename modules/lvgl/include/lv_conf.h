@@ -13,6 +13,12 @@
 #include <string.h>
 #include <stdint.h>
 
+#ifdef CONFIG_LV_Z_RZA2M_DRAW_DAVE2D
+#define LV_DAVE2D_PLATFORM_INCLUDE "lvgl_dave2d_rza2m.h"
+#define LV_DAVE2D_USE_D1_ALLOC     1
+#define LV_DAVE2D_USE_D1_SYNC      1
+#endif
+
 /* Memory manager settings */
 
 #define LV_USE_STDLIB_MALLOC  LV_STDLIB_CUSTOM
