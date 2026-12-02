@@ -202,23 +202,20 @@ static int ak4619_get_didl_bits(uint8_t word_size, uint8_t *didl)
 	return 0;
 }
 
-static int ak4619_get_dsl_bits(uint8_t slot_size, uint8_t *dsl)
+static int ak4619_get_dsl_bits(uint8_t word_size, uint8_t *dsl)
 {
-	switch (slot_size) {
+	switch (word_size) {
 	case 16:
 		*dsl = AK4619_DSL_16;
 		break;
 	case 20:
-		*dsl = AK4619_DSL_20;
-		break;
 	case 24:
-		*dsl = AK4619_DSL_24;
-		break;
 	case 32:
+		/* 32-bit slot size for words above 16 bits */
 		*dsl = AK4619_DSL_32;
 		break;
 	default:
-		LOG_ERR("Unsupported slot size: %d", slot_size);
+		LOG_ERR("Unsupported word size: %d", word_size);
 		return -EINVAL;
 	}
 
