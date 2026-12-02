@@ -15,8 +15,8 @@
 				<RH850_PSEL(PORT_14, 7,  ALT_OUT8)>,  /* V low  */
 				<RH850_PSEL(PORT_14, 9,  ALT_OUT8)>,  /* W high */
 				<RH850_PSEL(PORT_14, 10, ALT_OUT7)>;  /* W low  */
-			renesas,direct-control;
 			drive-strength = "medium";
+			renesas,direct-control;
 		};
 	};
 };

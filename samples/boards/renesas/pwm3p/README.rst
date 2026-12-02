@@ -1,13 +1,12 @@
 .. zephyr:code-sample:: pwm3p
    :name: PWM3P (3-phase PWM)
-   :relevant-api: pwm3p_interface
 
    Drive a 3-phase PWM (PWM3P) device and sweep its duty cycle.
 
 Overview
 ********
 
-This sample demonstrates the :ref:`PWM3P API <pwm3p_api>`: which models a single 3-phase PWM
+This sample demonstrates the :ref:`PWM3P API <pwm3p_api>`, which models a single 3-phase PWM
 device consisting of three pairs of complementary U/V/W high/low outputs that share a common period
 and deadtime. It reads the configured period and counter clock rate of a PWM3P instance,
 enables all six complementary outputs, and sweeps the shared duty cycle of the three phases
@@ -25,7 +24,7 @@ Building and Running
 *********************
 
 .. zephyr-app-commands::
-   :zephyr-app: samples/drivers/pwm3p
+   :zephyr-app: samples/boards/renesas/pwm3p
    :board: pb_rh850u2a_516pin/r7f702300bebbc-c
    :goals: build flash
 

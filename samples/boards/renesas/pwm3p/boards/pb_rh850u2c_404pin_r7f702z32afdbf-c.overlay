@@ -4,19 +4,18 @@
  */
 
 #include <zephyr/dt-bindings/pic/renesas/pic-rh850-common.h>
-#include <dt-bindings/pinctrl/renesas/pinctrl-rh850u2b.h>
+#include <dt-bindings/pinctrl/renesas/pinctrl-rh850u2c.h>
 
 &pinctrl {
 	pwm3p0_default: pwm3p0_default {
 		group1 {
-			psels = <RH850_PSEL(PORT_12, 5, ALT_OUT10)>,  /* U high */
-				<RH850_PSEL(PORT_12, 3, ALT_OUT11)>,  /* U low  */
-				<RH850_PSEL(PORT_12, 0, ALT_OUT11)>,  /* V high */
-				<RH850_PSEL(PORT_12, 1, ALT_OUT11)>,  /* V low  */
-				<RH850_PSEL(PORT_12, 2, ALT_OUT11)>,  /* W high */
-				<RH850_PSEL(PORT_12, 6,  ALT_OUT1)>;  /* W low  */
+			psels = <RH850_PSEL(PORT_10, 2, ALT_OUT13)>,  /* U high */
+				<RH850_PSEL(PORT_10, 3, ALT_OUT13)>,  /* U low  */
+				<RH850_PSEL(PORT_10, 4, ALT_OUT13)>,  /* V high */
+				<RH850_PSEL(PORT_10, 5, ALT_OUT13)>,  /* V low  */
+				<RH850_PSEL(PORT_10, 6, ALT_OUT13)>,  /* W high */
+				<RH850_PSEL(PORT_10, 7, ALT_OUT13)>;  /* W low  */
 			renesas,direct-control;
-			drive-strength = "medium";
 		};
 	};
 };

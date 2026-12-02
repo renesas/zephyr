@@ -7,7 +7,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/sys/atomic.h>
-#include <zephyr/drivers/pwm3p.h>
+#include <pwm3p_renesas_rh850.h>
 #include <zephyr/sys/printk.h>
 
 #define PWM3P_NODE DT_NODELABEL(pwm3p0)
