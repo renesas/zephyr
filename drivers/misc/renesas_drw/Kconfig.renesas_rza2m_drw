@@ -2,11 +2,44 @@
 # SPDX-License-Identifier: Apache-2.0
 
 config RENESAS_RZA2M_DRW
-	bool "Renesas RZ/A2M DRW bring-up"
+	bool "Renesas RZ/A2M DRW driver"
 	default y
 	depends on DT_HAS_RENESAS_RZA2M_DRW_ENABLED
+	select NOCACHE_MEMORY if ARCH_HAS_NOCACHE_MEMORY_SUPPORT
+	select SYS_MEM_BLOCKS
 	help
-	  Enable the DRW module clock and check the engine identity and idle
-	  status. This bring-up driver does not submit drawing commands or
-	  link D/AVE2D. Rendering requires a compatible Cortex-A9 library and
-	  its memory, cache and interrupt port.
+	  Enable the DRW module clock, register, memory and interrupt hooks,
+	  and D/AVE2D 3.17 SDK integration. Set RZA2M_DAVE2D_LIBRARY to an
+	  externally supplied compatible Cortex-A9 D/AVE2D core archive.
+	  Public headers are provided by hal_renesas; SDK sources and private
+	  headers are not needed. No SDK sources or binaries are distributed
+	  with this driver.
+	  Only one job and buffers from a dedicated identity-mapped
+	  SRAM pool are supported. External cached buffers and indirect
+	  display lists are not supported. Command lists must be trusted and
+	  immutable, with valid live buffer references; they are not parsed
+	  by the port.
+
+if RENESAS_RZA2M_DRW
+
+config RENESAS_RZA2M_DRW_D1_POOL_SIZE
+	int "D1 uncached SRAM pool size"
+	default 32768
+	range 1024 1048576
+	help
+	  Total bytes reserved for D1 allocations, including per-allocation
+	  metadata. Only complete 32-byte blocks are usable. The allocator
+	  bitmap is stored separately. This pool covers CPU, texture, target
+	  and command buffers.
+
+config RENESAS_RZA2M_DRW_D1_TIMEOUT_MS
+	int "Maximum D1 completion wait in milliseconds"
+	default 100
+	range 1 1000
+	help
+	  Bound positive and wait-forever D1 requests. A timed-out job faults
+	  the port and retains allocations until board reboot. There is no
+	  engine-reset recovery API. No-wait polling does not fault a pending
+	  job.
+
+endif # RENESAS_RZA2M_DRW

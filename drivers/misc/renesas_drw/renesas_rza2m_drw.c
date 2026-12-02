@@ -6,9 +6,11 @@
 #define DT_DRV_COMPAT renesas_rza2m_drw
 
 #include <zephyr/drivers/clock_control.h>
+#include <zephyr/irq.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/device_mmio.h>
 #include <zephyr/sys/util.h>
+#include "renesas_rza2m_drw_d1.h"
 
 LOG_MODULE_REGISTER(renesas_rza2m_drw, CONFIG_LOG_DEFAULT_LEVEL);
 
@@ -34,6 +36,17 @@ struct rza2m_drw_config {
 struct rza2m_drw_data {
 	DEVICE_MMIO_RAM;
 };
+
+BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(DT_DRV_COMPAT) == 1, "One DRW engine is supported");
+
+static void rza2m_drw_irq_control(bool enable)
+{
+	if (enable) {
+		irq_enable(DT_INST_IRQN(0));
+	} else {
+		irq_disable(DT_INST_IRQN(0));
+	}
+}
 
 static int rza2m_drw_init(const struct device *dev)
 {
@@ -74,7 +87,8 @@ static int rza2m_drw_init(const struct device *dev)
 		return -ENOTSUP;
 	}
 
-	return 0;
+	IRQ_CONNECT(DT_INST_IRQN(0), DT_INST_IRQ(0, priority), rza2m_drw_d1_isr, NULL, 0);
+	return rza2m_drw_d1_init(dev, DEVICE_MMIO_GET(dev), rza2m_drw_irq_control);
 }
 
 #define RZA2M_DRW_DEFINE(inst)                                                                     \
