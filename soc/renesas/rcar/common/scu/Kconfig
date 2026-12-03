@@ -1,0 +1,73 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig AUDIO_SCU_RENESAS_RCAR
+	bool "Renesas R-Car SCU driver"
+	default y
+	depends on DT_HAS_RENESAS_RCAR_SCU_ENABLED
+	depends on CLOCK_CONTROL
+	select USE_RCARSOC_DRV_SCU
+	help
+	  Enable support for the Renesas R-Car Sampling Rate
+	  Converter Unit (SCU).
+
+	  Each SCU instance contains ten SRC blocks and two CMD
+	  blocks. Each CMD contains CTU, MIX, and DVC functional
+	  blocks.
+
+	  The driver supports sampling-rate conversion, channel
+	  conversion, audio mixing, digital-volume control, volume
+	  ramp, and zero-crossing mute.
+
+	  The driver also manages the associated Audio-DMACpp
+	  resources internally for direct data transfers between
+	  SCU and SSIU. Audio-DMACpp is not exposed as a generic
+	  Zephyr DMA controller.
+
+if AUDIO_SCU_RENESAS_RCAR
+
+config AUDIO_SCU_RENESAS_RCAR_INIT_PRIORITY
+	int "SCU driver init priority"
+	default KERNEL_INIT_PRIORITY_DEVICE
+	help
+	  Initialization priority of the SCU driver, at the POST_KERNEL
+	  level. It must be numerically greater than the priority of the clock
+	  controller of the SCU clocks.
+
+config AUDIO_SCU_RENESAS_RCAR_INTERRUPT
+	bool "SCU interrupt support"
+	default y
+	help
+	  Enable interrupt handling for the ten SRC and two CMD
+	  interrupt sources of each SCU instance.
+
+	  All SCU interrupt sources are active-high and
+	  level-sensitive. The interrupt priority is taken from the
+	  interrupts property of the devicetree node. The driver reads and clears the
+	  corresponding SRC, CMD, or DVC interrupt status in
+	  the interrupt service routine.
+
+config AUDIO_SCU_RENESAS_RCAR_DMACPP_STOP_TIMEOUT_US
+	int "Audio-DMACpp stop timeout in microseconds"
+	default 1000
+	range 1 1000000
+	help
+	  Maximum time, in microseconds, that the SCU driver waits
+	  for an Audio-DMACpp channel to become disabled after
+	  clearing PDMACHCR.DE.
+
+	  The driver returns -ETIMEDOUT if the DE bit does not
+	  become zero within this period.
+
+config AUDIO_SCU_RENESAS_RCAR_SHELL
+	bool "SCU shell commands"
+	depends on SHELL
+	help
+	  Enable the "scu" shell commands. "scu volume" sets the DVC volume of a CMD
+	  and "scu mute" mutes or unmutes it at run time.
+
+module = AUDIO_SCU_RENESAS_RCAR
+module-str = audio_scu_renesas_rcar
+source "subsys/logging/Kconfig.template.log_config"
+
+endif # AUDIO_SCU_RENESAS_RCAR
