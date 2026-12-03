@@ -234,6 +234,7 @@ struct vdc6_config {
 	uint32_t width;
 	uint32_t height;
 	uint32_t stride;
+	pixel_format_t input_pixel_format;
 	pixel_format_t pixel_format;
 	pixel_format_t supported_formats[2];
 	uint32_t hsync;
@@ -425,7 +426,8 @@ static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t
 {
 	const struct vdc6_config *cfg = dev->config;
 	struct vdc6_data *data = dev->data;
-	int ret = vdc6_validate_buffer(cfg->width, cfg->height, x, y, cfg->pixel_format, desc, buf);
+	int ret = vdc6_validate_buffer(cfg->width, cfg->height, x, y, cfg->input_pixel_format, desc,
+				       buf);
 
 	if (ret != 0) {
 		return ret;
@@ -436,18 +438,18 @@ static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t
 		goto out;
 	}
 	uint8_t back = data->front ^ 1U;
-	size_t pitch = vdc6_row_bytes(desc->pitch, cfg->pixel_format);
+	size_t pitch = vdc6_row_bytes(desc->pitch, cfg->input_pixel_format);
 
 	for (uint16_t row = 0U; row < desc->height; row++) {
 		uint8_t *dst = cfg->buffers[back] + ((size_t)y + row) * cfg->stride;
 		const uint8_t *src = (const uint8_t *)buf + row * pitch;
 
-		if (vdc6_is_mono(cfg->pixel_format)) {
+		if (vdc6_is_mono(cfg->input_pixel_format)) {
 			vdc6_copy_bits(dst, x, src, 0U, desc->width);
-		} else if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
+		} else if (cfg->input_pixel_format == PIXEL_FORMAT_I_4) {
 			vdc6_copy_nibbles(dst, x, src, 0U, desc->width);
 		} else {
-			size_t pixel_size = DISPLAY_BITS_PER_PIXEL(cfg->pixel_format) / 8U;
+			size_t pixel_size = DISPLAY_BITS_PER_PIXEL(cfg->input_pixel_format) / 8U;
 
 			vdc6_copy_buffer(dst + x * pixel_size, src, desc->width * pixel_size);
 		}
@@ -477,7 +479,8 @@ static int vdc6_read(const struct device *dev, const uint16_t x, const uint16_t 
 {
 	const struct vdc6_config *cfg = dev->config;
 	struct vdc6_data *data = dev->data;
-	int ret = vdc6_validate_buffer(cfg->width, cfg->height, x, y, cfg->pixel_format, desc, buf);
+	int ret = vdc6_validate_buffer(cfg->width, cfg->height, x, y, cfg->input_pixel_format, desc,
+				       buf);
 
 	if (ret != 0) {
 		return ret;
@@ -488,18 +491,18 @@ static int vdc6_read(const struct device *dev, const uint16_t x, const uint16_t 
 		return -EIO;
 	}
 
-	size_t pitch = vdc6_row_bytes(desc->pitch, cfg->pixel_format);
+	size_t pitch = vdc6_row_bytes(desc->pitch, cfg->input_pixel_format);
 
 	for (uint16_t row = 0U; row < desc->height; row++) {
 		uint8_t *dst = (uint8_t *)buf + row * pitch;
 		const uint8_t *src = cfg->buffers[data->front] + ((size_t)y + row) * cfg->stride;
 
-		if (vdc6_is_mono(cfg->pixel_format)) {
+		if (vdc6_is_mono(cfg->input_pixel_format)) {
 			vdc6_copy_bits(dst, 0U, src, x, desc->width);
-		} else if (cfg->pixel_format == PIXEL_FORMAT_I_4) {
+		} else if (cfg->input_pixel_format == PIXEL_FORMAT_I_4) {
 			vdc6_copy_nibbles(dst, 0U, src, x, desc->width);
 		} else {
-			size_t pixel_size = DISPLAY_BITS_PER_PIXEL(cfg->pixel_format) / 8U;
+			size_t pixel_size = DISPLAY_BITS_PER_PIXEL(cfg->input_pixel_format) / 8U;
 
 			vdc6_copy_buffer(dst, src + x * pixel_size, desc->width * pixel_size);
 		}
@@ -516,13 +519,13 @@ static void vdc6_get_capabilities(const struct device *dev, struct display_capab
 	caps->x_resolution = cfg->width;
 	caps->y_resolution = cfg->height;
 	caps->supported_pixel_formats = cfg->supported_formats;
-	caps->current_pixel_format = cfg->pixel_format;
-	if (vdc6_is_mono(cfg->pixel_format)) {
+	caps->current_pixel_format = cfg->input_pixel_format;
+	if (vdc6_is_mono(cfg->input_pixel_format)) {
 		caps->screen_info = SCREEN_INFO_MONO_MSB_FIRST;
 	}
 	caps->current_orientation = DISPLAY_ORIENTATION_NORMAL;
 #if defined(CONFIG_DISPLAY_COLOR_PALETTE)
-	if (vdc6_is_indexed(cfg->pixel_format)) {
+	if (vdc6_is_indexed(cfg->input_pixel_format)) {
 		memcpy(caps->color_palette, cfg->palette,
 		       cfg->palette_size * sizeof(cfg->palette[0]));
 	}
@@ -570,7 +573,7 @@ static int vdc6_set_pixel_format(const struct device *dev, const pixel_format_t 
 {
 	const struct vdc6_config *cfg = dev->config;
 
-	return format == cfg->pixel_format ? 0 : -ENOTSUP;
+	return format == cfg->input_pixel_format ? 0 : -ENOTSUP;
 }
 
 static int vdc6_set_blanking(const struct device *dev, bool blank)
@@ -626,12 +629,17 @@ static int vdc6_init(const struct device *dev)
 	uint64_t ht = hs + cfg->width + cfg->hfront;
 	uint64_t vt = vs + cfg->height + cfg->vfront;
 	int ret;
-	bool is_yuyv = cfg->pixel_format == PIXEL_FORMAT_YUYV;
+	bool is_yuyv = cfg->input_pixel_format == PIXEL_FORMAT_YUYV;
 
-	if (cfg->pixel_format != PIXEL_FORMAT_RGB_565 &&
-	    cfg->pixel_format != PIXEL_FORMAT_XRGB_8888 && !is_yuyv &&
-	    !vdc6_is_indexed(cfg->pixel_format) && !vdc6_is_mono(cfg->pixel_format)) {
-		LOG_ERR("Unsupported pixel format: %u", cfg->pixel_format);
+	if (cfg->pixel_format != PIXEL_FORMAT_RGB_888) {
+		LOG_ERR("Unsupported output pixel format: %u (only RGB888 is supported)",
+			cfg->pixel_format);
+		return -ENOTSUP;
+	}
+	if (cfg->input_pixel_format != PIXEL_FORMAT_RGB_565 &&
+	    cfg->input_pixel_format != PIXEL_FORMAT_XRGB_8888 && !is_yuyv &&
+	    !vdc6_is_indexed(cfg->input_pixel_format) && !vdc6_is_mono(cfg->input_pixel_format)) {
+		LOG_ERR("Unsupported input pixel format: %u", cfg->input_pixel_format);
 		return -EINVAL;
 	}
 	if (is_yuyv && (cfg->width & 1U) != 0U) {
@@ -654,7 +662,7 @@ static int vdc6_init(const struct device *dev)
 		return -EINVAL;
 	}
 	if (cfg->stride > VDC6_STRIDE_MAX ||
-	    cfg->stride < vdc6_row_bytes(cfg->width, cfg->pixel_format) ||
+	    cfg->stride < vdc6_row_bytes(cfg->width, cfg->input_pixel_format) ||
 	    !IS_ALIGNED(cfg->stride, VDC6_FB_ALIGNMENT)) {
 		LOG_ERR("Invalid framebuffer stride: %u", cfg->stride);
 		return -EINVAL;
@@ -663,9 +671,9 @@ static int vdc6_init(const struct device *dev)
 		LOG_ERR("Frame period exceeds update timeout budget: pclk=%u", cfg->pixel_clock);
 		return -EINVAL;
 	}
-	if (vdc6_is_indexed(cfg->pixel_format)) {
-		size_t entries = cfg->pixel_format == PIXEL_FORMAT_I_8 ? VDC6_CLUT8_ENTRIES
-								       : VDC6_CLUT4_ENTRIES;
+	if (vdc6_is_indexed(cfg->input_pixel_format)) {
+		size_t entries = cfg->input_pixel_format == PIXEL_FORMAT_I_8 ? VDC6_CLUT8_ENTRIES
+									     : VDC6_CLUT4_ENTRIES;
 
 		if (!IS_ENABLED(CONFIG_DISPLAY_COLOR_PALETTE) || cfg->palette == NULL ||
 		    cfg->palette_size != entries) {
@@ -771,29 +779,30 @@ static int vdc6_init(const struct device *dev)
 	uint32_t format = 0U;
 	uint32_t swap = GR_RDSWA_SWAP_ALL;
 
-	if (cfg->pixel_format == PIXEL_FORMAT_XRGB_8888) {
+	if (cfg->input_pixel_format == PIXEL_FORMAT_XRGB_8888) {
 		format = GR_FORMAT_RGB888;
 		swap = GR_RDSWA_SWAP_32;
-	} else if (cfg->pixel_format == PIXEL_FORMAT_RGB_565) {
+	} else if (cfg->input_pixel_format == PIXEL_FORMAT_RGB_565) {
 		swap = GR_RDSWA_SWAP_32_16;
 	}
 	if (is_yuyv) {
 		format = GR_FORMAT_YCBCR422;
 	}
-	if (vdc6_is_indexed(cfg->pixel_format)) {
-		format = cfg->pixel_format == PIXEL_FORMAT_I_8 ? GR_FORMAT_CLUT8 : GR_FORMAT_CLUT4;
+	if (vdc6_is_indexed(cfg->input_pixel_format)) {
+		format = cfg->input_pixel_format == PIXEL_FORMAT_I_8 ? GR_FORMAT_CLUT8
+								     : GR_FORMAT_CLUT4;
 	}
 
 	/* UM Figures 38.4/38.5: reverse byte order for packed indexed scanout. */
-	if (vdc6_is_mono(cfg->pixel_format)) {
-		bool one_is_white = cfg->pixel_format == PIXEL_FORMAT_MONO01;
+	if (vdc6_is_mono(cfg->input_pixel_format)) {
+		bool one_is_white = cfg->input_pixel_format == PIXEL_FORMAT_MONO01;
 
 		format = GR_FORMAT_CLUT1;
 
 		vdc6_reg_write(dev, GR_AB10, one_is_white ? GR_CLUT1_BLACK : GR_CLUT1_WHITE);
 		vdc6_reg_write(dev, GR_AB11, one_is_white ? GR_CLUT1_WHITE : GR_CLUT1_BLACK);
 	}
-	if (vdc6_is_indexed(cfg->pixel_format)) {
+	if (vdc6_is_indexed(cfg->input_pixel_format)) {
 		vdc6_reg_write(dev, GR_CLUT, 0U);
 	}
 	vdc6_reg_write(dev, GR_FLM6,
@@ -882,7 +891,7 @@ static int vdc6_init(const struct device *dev)
 	vdc6_reg_write(dev, TCON_UPDATE, TCON_VEN);
 	vdc6_reg_write(dev, OUT_UPDATE, OUTCNT_VEN);
 	ret = vdc6_reg_wait_clear(dev, GR_UPDATE, GR_UPDATE_NOW | GR_LATCH);
-	if (ret == 0 && vdc6_is_indexed(cfg->pixel_format)) {
+	if (ret == 0 && vdc6_is_indexed(cfg->input_pixel_format)) {
 		ret = vdc6_init_palette(dev);
 	}
 	return ret;
@@ -900,7 +909,7 @@ static DEVICE_API(display, vdc6_api) = {
 #define TIMING(n, prop) DT_PROP(DT_INST_CHILD(n, display_timings), prop)
 #define STRIDE(n)                                                                                  \
 	ROUND_UP(DIV_ROUND_UP(DT_INST_PROP(n, width) *                                             \
-				      DISPLAY_BITS_PER_PIXEL(DT_INST_PROP(n, pixel_format)),       \
+				      DISPLAY_BITS_PER_PIXEL(DT_INST_PROP(n, input_pixel_format)), \
 			      8U),                                                                 \
 		 VDC6_FB_ALIGNMENT)
 #define VDC6_DEFINE(n)                                                                             \
@@ -922,8 +931,9 @@ static DEVICE_API(display, vdc6_api) = {
 		.width = DT_INST_PROP(n, width),                                                   \
 		.height = DT_INST_PROP(n, height),                                                 \
 		.stride = STRIDE(n),                                                               \
+		.input_pixel_format = DT_INST_PROP(n, input_pixel_format),                         \
 		.pixel_format = DT_INST_PROP(n, pixel_format),                                     \
-		.supported_formats = {DT_INST_PROP(n, pixel_format), 0U},                          \
+		.supported_formats = {DT_INST_PROP(n, input_pixel_format), 0U},                    \
 		.pixel_clock = TIMING(n, clock_frequency),                                         \
 		.hsync = TIMING(n, hsync_len),                                                     \
 		.hback = TIMING(n, hback_porch),                                                   \

@@ -105,11 +105,15 @@ The read/write test adds a 25 KiB scratch buffer for eight rows. Check the linke
 memory report against the 3968 KiB internal SRAM budget. These allocations exclude
 application stacks, heaps, and other data.
 
+The ``input-pixel-format`` property selects the framebuffer format and defaults to RGB565.
+The ``pixel-format`` property selects the panel output format and defaults to RGB888,
+the only supported output format. Display capabilities report the input buffer format.
+
 CLUT1 black-and-white output
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The same parallel RGB panel can display packed one-bit framebuffers through
-the VDC6 GR0 CLUT1 hardware. Set ``pixel-format`` to
+the VDC6 GR0 CLUT1 hardware. Set ``input-pixel-format`` to
 ``PANEL_PIXEL_FORMAT_MONO01`` (zero is black, one is white) or
 ``PANEL_PIXEL_FORMAT_MONO10`` (zero is white, one is black). Include
 ``zephyr/dt-bindings/display/panel.h`` when using these constants in an overlay.

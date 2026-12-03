@@ -41,6 +41,12 @@ properties:
 
   pixel-format:
     type: int
+    default: 1
+    description: |
+      Output bus format. Defaults to RGB888, the only format supported by the driver.
+
+  input-pixel-format:
+    type: int
     default: 16
     enum: [2, 4, 16, 256, 8192, 32768, 131072]
     description: |

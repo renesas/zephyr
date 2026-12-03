@@ -24,7 +24,9 @@ static const struct device *display = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
 #define DISPLAY_HEIGHT DT_PROP(DT_CHOSEN(zephyr_display), height)
 
 #define DISPLAY_PIXEL_FORMAT                                                                       \
-	(DT_PROP_OR(DT_CHOSEN(zephyr_display), pixel_format, PIXEL_FORMAT_I_4) == PIXEL_FORMAT_I_8 \
+	(DT_PROP_OR(DT_CHOSEN(zephyr_display), input_pixel_format,                                 \
+		    DT_PROP_OR(DT_CHOSEN(zephyr_display), pixel_format, PIXEL_FORMAT_I_4)) ==      \
+			 PIXEL_FORMAT_I_8                                                          \
 		 ? PIXEL_FORMAT_I_8                                                                \
 		 : PIXEL_FORMAT_I_4)
 #define DISPLAY_BUFFER_SIZE                                                                        \

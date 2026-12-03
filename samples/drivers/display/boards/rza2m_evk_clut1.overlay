@@ -6,5 +6,5 @@
 #include <zephyr/dt-bindings/display/panel.h>
 
 &vdc6 {
-	pixel-format = <PANEL_PIXEL_FORMAT_MONO01>;
+	input-pixel-format = <PANEL_PIXEL_FORMAT_MONO01>;
 };

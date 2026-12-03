@@ -6,7 +6,7 @@
 #include <zephyr/dt-bindings/display/panel.h>
 
 &vdc6 {
-	pixel-format = <PANEL_PIXEL_FORMAT_I_4>;
+	input-pixel-format = <PANEL_PIXEL_FORMAT_I_4>;
 
 	color-palette {
 		compatible = "zephyr,panel-color-palette";
