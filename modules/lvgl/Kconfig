@@ -224,6 +224,32 @@ config LV_Z_RZA2M_DRAW_DAVE2D
 	  Use the RZ/A2M D1 port. D1 requires rendering to run on the thread
 	  that initialized LVGL.
 
+config LV_Z_RZA2M_DAVE2D_BATCH_TASKS
+	int "Maximum RZ/A2M D/AVE 2D tasks per submission"
+	depends on LV_Z_RZA2M_DRAW_DAVE2D
+	default 32
+	range 1 32
+	help
+	  Complete up to this many eligible draw tasks on the same layer in
+	  one submission. Each batch finishes before the dispatcher resumes
+	  software rendering. Set to 1 to measure individual submissions.
+
+config LV_Z_LABEL_LINE_CACHE
+	bool "Cache static label line breaks within a render"
+	depends on LV_USE_LABEL && LV_OS_NONE
+	help
+	  Reuse bounded line-break tables for immutable text across partial
+	  draw buffers in one render. Clear them before the next render.
+
+config LV_Z_RZA2M_DAVE2D_LABEL
+	bool "Render bitmap labels through the RZ/A2M D1 port"
+	depends on LV_Z_RZA2M_DRAW_DAVE2D && LV_USE_LABEL
+	help
+	  Cache small bitmap glyphs in CPU memory, compose an alpha mask,
+	  and let D/AVE blend it from D1. Requires about 170 KiB of CPU
+	  memory and up to 128 KiB temporarily from the D1 pool.
+	  Unsupported labels use the software renderer.
+
 config LV_Z_USE_OSAL
 	bool "Use OSAL enabling parallel rendering"
 	depends on DYNAMIC_THREAD

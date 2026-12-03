@@ -12,5 +12,7 @@
 #include <dave_driver.h>
 #pragma pop_macro("BIT")
 
+#define LV_DAVE2D_D1_NEON_FILL_MAX_PIXELS       65536U
+#define LV_DAVE2D_D1_NEON_ALPHA_FILL_MAX_PIXELS 32768U
 
 #endif /* ZEPHYR_MODULES_LVGL_DAVE2D_RZA2M_H_ */

@@ -17,6 +17,12 @@
 #define LV_DAVE2D_PLATFORM_INCLUDE "lvgl_dave2d_rza2m.h"
 #define LV_DAVE2D_USE_D1_ALLOC     1
 #define LV_DAVE2D_USE_D1_SYNC      1
+#define LV_DAVE2D_D1_BATCH_TASKS   CONFIG_LV_Z_RZA2M_DAVE2D_BATCH_TASKS
+#define LV_DAVE2D_D1_LABEL         IS_ENABLED(CONFIG_LV_Z_RZA2M_DAVE2D_LABEL)
+#endif
+
+#if defined(CONFIG_LV_Z_LABEL_LINE_CACHE)
+#define LV_DRAW_LABEL_LINE_CACHE_SIZE 4
 #endif
 
 /* Memory manager settings */
