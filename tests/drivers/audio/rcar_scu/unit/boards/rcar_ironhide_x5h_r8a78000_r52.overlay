@@ -1,0 +1,30 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	aliases {
+		test-scu = &scu0;
+	};
+};
+
+/*
+ * Enable SCU0 for the unit test.
+ *
+ * The static hardware properties, including register ranges,
+ * clocks, resets, interrupts, SCU channel, and Audio-DMACpp phandles,
+ * must be defined in the X5H SoC DTSI.
+ */
+&scu0 {
+	status = "okay";
+};
+
+&audio_dmacpp00 {
+	status = "okay";
+};
+
+&audio_dmacpp10 {
+	status = "okay";
+};

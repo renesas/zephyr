@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+common:
+  tags:
+    - drivers
+    - audio
+    - scu
+    - dma
+    - unit
+  platform_allow:
+    - rcar_ironhide_x5h/r8a78000/r52
+  filter: dt_compat_enabled("renesas,rcar-scu")
+  harness: ztest
+tests:
+  drivers.audio.rcar_scu.unit: {}
