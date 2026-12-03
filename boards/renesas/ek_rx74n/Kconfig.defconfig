@@ -3,10 +3,10 @@
 
 if BOARD_EK_RX74N
 
-if NETWORKING
-
-config NET_L2_ETHERNET
+configdefault ETH_DRIVER
 	default y
+
+if NETWORKING
 
 config ETH_INIT_PRIORITY
 	int "Ethernet driver init priority"
