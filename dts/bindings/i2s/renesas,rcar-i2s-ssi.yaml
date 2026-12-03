@@ -16,9 +16,63 @@ properties:
 
   clocks:
     required: true
+    description: |
+      The clocks "ssi", "ssi-domain" and "audio-clk" are required. The clock "scu-timing" is an ADG
+      clock source (for example <&adg0 ADG_CLKSRC(CLKA)>). It times the memory side of the SRC when
+      the SCU converts the sample rate, so it is required with renesas,scu-tx-memory-rate-hz or
+      renesas,scu-rx-memory-rate-hz.
 
   dmas:
     description: TX/RX DMA channel specifiers
 
   dma-names:
     description: Must be "tx" and/or "rx"
+
+  channel:
+    type: int
+    description: SSI number in the SSIU. Required with an SCU path.
+
+  renesas,scu:
+    type: phandle-array
+    specifier-space: scu
+    description: |
+      SCU linked to the SSIU, with the SRC and CMD that the SSI uses. Each entry is the SCU and the
+      number of the SRC or CMD, named by scu-names. All entries are the same SCU. Required
+      with an SCU path.
+
+  scu-names:
+    type: string-array
+    description: |
+      Names of the SCU's SRC and CMD channels used for the TX and RX transfers, in the order of
+      renesas,scu. A transfer direction runs through the SCU when its name is listed:
+
+        "src_tx": SRC of the TX path (memory -> SCU -> SSIU), with "cmd_tx"
+        "src_rx": SRC of the RX path (SSIU -> SCU -> memory)
+        "cmd_tx": CMD (DVC) of the TX path, with "src_tx"
+
+      For example: renesas,scu = <&scu0 0>, <&scu0 0>, <&scu0 0>;
+                   scu-names = "src_tx", "src_rx", "cmd_tx";
+    enum:
+      - "src_tx"
+      - "src_rx"
+      - "cmd_tx"
+
+  renesas,scu-tx-memory-rate-hz:
+    type: int
+    default: 0
+    description: |
+      Sample rate of the TX data in memory. The SRC converts it to the I2S rate (frame_clk_freq of
+      i2s_configure(), the rate on the I2S bus). The generic I2S API has no second rate for the
+      data in memory, so it is a devicetree property. The SCU timing source clock (the
+      "scu-timing" clock) must be a multiple of it. 0 means the I2S rate (no conversion). Only
+      with "src_tx" in scu-names.
+
+  renesas,scu-rx-memory-rate-hz:
+    type: int
+    default: 0
+    description: |
+      Sample rate of the RX data in memory. The SRC converts the I2S rate (frame_clk_freq of
+      i2s_configure(), the rate on the I2S bus) to it. The generic I2S API has no second rate for
+      the data in memory, so it is a devicetree property. The SCU timing source clock (the
+      "scu-timing" clock) must be a multiple of it. 0 means the I2S rate (no conversion). Only
+      with "src_rx" in scu-names.
