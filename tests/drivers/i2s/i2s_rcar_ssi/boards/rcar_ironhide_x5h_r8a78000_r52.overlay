@@ -1,0 +1,17 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* SSI5 without SCU path: the Audio-DMAC moves the data between memory and the SSIP BUSIF */
+
+/ {
+	aliases {
+		i2s-node0 = &ssi5;
+	};
+};
+
+&ssi5 {
+	status = "okay";
+};
