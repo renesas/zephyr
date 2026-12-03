@@ -8,6 +8,7 @@ compatible: "renesas,rh850-adck"
 include:
   - base.yaml
   - adc-controller.yaml
+  - pinctrl-device.yaml
 
 properties:
   reg:
@@ -168,8 +169,11 @@ properties:
   renesas,trigger-source:
     type: string
     default: "disabled"
-    enum: ["disabled", "pic2"]
-    description: Hardware trigger route for ADCK. LPS is intentionally excluded.
+    enum: ["disabled", "pic2", "external-pin"]
+    description: |
+      Hardware trigger route for ADCK. LPS is intentionally excluded.
+      Only U2C ADCKA supports values other than "disabled". Other ADCK units
+      keep "disabled" and take the trigger from the PIC node (adc-trigger-selection).
 
   renesas,ad-timer-trigger-method:
     type: string

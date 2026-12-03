@@ -8,6 +8,7 @@ compatible: "renesas,rh850-adcj"
 include:
   - base.yaml
   - adc-controller.yaml
+  - pinctrl-device.yaml
 
 properties:
   reg:
@@ -133,8 +134,11 @@ properties:
   renesas,adcj0-trigger-source:
     type: string
     default: "disabled"
-    enum: ["disabled", "pic2"]
-    description: ADCJ0 hardware trigger route. LPS is intentionally excluded.
+    enum: ["disabled", "external-pin"]
+    description: |
+      Hardware trigger route for ADCJ. LPS is intentionally excluded.
+      Only ADCJ2 supports values other than "disabled". Other ADCJ units
+      keep "disabled" and take the trigger from the PIC node (adc-trigger-selection).
 
   renesas,ad-timer-trigger-method:
     type: string
