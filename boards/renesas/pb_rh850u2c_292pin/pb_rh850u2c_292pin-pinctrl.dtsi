@@ -228,4 +228,138 @@
 			psels = <RH850_PSEL(PORT_02, 13, ALT_IN2)>;
 		};
 	};
+
+	adck1_mpx_default: adck1_mpx_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_21, 1, ALT_OUT15)>,
+				<RH850_PSEL(PORT_20, 12, ALT_OUT15)>,
+				<RH850_PSEL(PORT_21, 6, ALT_OUT16)>;
+		};
+	};
+
+	adck1_trg0_default: adck1_trg0_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_17, 0, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK1TRG0>;
+		};
+	};
+
+	adck1_trg1_default: adck1_trg1_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_17, 1, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK1TRG1>;
+		};
+	};
+
+	adck1_trg2_default: adck1_trg2_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_17, 2, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK1TRG2>;
+		};
+	};
+
+	adck1_trg3_default: adck1_trg3_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_06, 0, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK1TRG3>;
+		};
+	};
+
+	adck1_trg4_default: adck1_trg4_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_06, 1, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK1TRG4>;
+		};
+	};
+
+	adck2_mpx_default: adck2_mpx_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_21, 8, ALT_OUT16)>,
+				<RH850_PSEL(PORT_21, 9, ALT_OUT16)>,
+				<RH850_PSEL(PORT_21, 10, ALT_OUT16)>;
+		};
+	};
+
+	adck2_trg0_default: adck2_trg0_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_08, 0, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK2TRG0>;
+		};
+	};
+
+	adck2_trg1_default: adck2_trg1_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_08, 1, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK2TRG1>;
+		};
+	};
+
+	adck2_trg2_default: adck2_trg2_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_08, 2, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK2TRG2>;
+		};
+	};
+
+	adck2_trg3_default: adck2_trg3_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_08, 3, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK2TRG3>;
+		};
+	};
+
+	adck2_trg4_default: adck2_trg4_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_03, 10, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK2TRG4>;
+		};
+	};
+
+	adcka_mpx_default: adcka_mpx_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_02, 0, ALT_OUT16)>,
+				<RH850_PSEL(PORT_02, 1, ALT_OUT16)>,
+				<RH850_PSEL(PORT_02, 2, ALT_OUT16)>;
+		};
+	};
+
+	adcka_trg0_default: adcka_trg0_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_06, 5, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCKATRG0>;
+			renesas,dnf-edge = "rising";
+		};
+	};
+
+	adcka_trg1_default: adcka_trg1_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_06, 6, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCKATRG1>;
+			renesas,dnf-edge = "rising";
+		};
+	};
+
+	adcka_trg2_default: adcka_trg2_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_06, 7, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCKATRG2>;
+			renesas,dnf-edge = "rising";
+		};
+	};
+
+	adcka_trg3_default: adcka_trg3_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_06, 8, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCKATRG3>;
+			renesas,dnf-edge = "rising";
+		};
+	};
+
+	adcka_trg4_default: adcka_trg4_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_06, 9, ALT_IN16)>;
+			renesas,dnf-signals = <RH850_DNF_ADCKATRG4>;
+			renesas,dnf-edge = "rising";
+		};
+	};
 };

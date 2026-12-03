@@ -152,4 +152,176 @@
 			psels = <RH850_PSEL(PORT_02, 7, ALT_IN3)>;
 		};
 	};
+
+	adck0_mpx_default: adck0_mpx_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_34, 0, ALT_OUT3)>,
+				<RH850_PSEL(PORT_34, 2, ALT_OUT3)>,
+				<RH850_PSEL(PORT_34, 1, ALT_OUT3)>;
+		};
+	};
+
+	adck0_trg0_default: adck0_trg0_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_33, 6, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK0TRG0>;
+		};
+	};
+
+	adck0_trg1_default: adck0_trg1_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_23, 4, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK0TRG1>;
+		};
+	};
+
+	adck0_trg2_default: adck0_trg2_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_23, 5, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK0TRG2>;
+		};
+	};
+
+	adck0_trg3_default: adck0_trg3_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_23, 6, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK0TRG3>;
+		};
+	};
+
+	adck0_trg4_default: adck0_trg4_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_23, 7, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK0TRG4>;
+		};
+	};
+
+	adck1_mpx_default: adck1_mpx_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_22, 4, ALT_OUT2)>,
+				<RH850_PSEL(PORT_22, 5, ALT_OUT2)>,
+				<RH850_PSEL(PORT_22, 6, ALT_OUT2)>;
+		};
+	};
+
+	adck1_trg0_default: adck1_trg0_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_22, 8, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK1TRG0>;
+		};
+	};
+
+	adck1_trg1_default: adck1_trg1_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_23, 0, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK1TRG1>;
+		};
+	};
+
+	adck1_trg2_default: adck1_trg2_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_23, 1, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK1TRG2>;
+		};
+	};
+
+	adck1_trg3_default: adck1_trg3_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_23, 2, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK1TRG3>;
+		};
+	};
+
+	adck1_trg4_default: adck1_trg4_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_23, 3, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK1TRG4>;
+		};
+	};
+
+	adck2_mpx_default: adck2_mpx_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_02, 0, ALT_OUT3)>,
+				<RH850_PSEL(PORT_02, 2, ALT_OUT3)>,
+				<RH850_PSEL(PORT_02, 1, ALT_OUT3)>;
+		};
+	};
+
+	adck2_trg0_default: adck2_trg0_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_00, 1, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK2TRG0>;
+		};
+	};
+
+	adck2_trg1_default: adck2_trg1_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_00, 0, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK2TRG1>;
+		};
+	};
+
+	adck2_trg2_default: adck2_trg2_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_00, 3, ALT_IN4)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK2TRG2>;
+		};
+	};
+
+	adck2_trg3_default: adck2_trg3_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_02, 7, ALT_IN2)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK2TRG3>;
+		};
+	};
+
+	adck2_trg4_default: adck2_trg4_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_02, 8, ALT_IN2)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK2TRG4>;
+		};
+	};
+
+	adck3_mpx_default: adck3_mpx_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_10, 9, ALT_OUT3)>,
+				<RH850_PSEL(PORT_10, 10, ALT_OUT3)>,
+				<RH850_PSEL(PORT_10, 11, ALT_OUT3)>;
+		};
+	};
+
+	adck3_trg0_default: adck3_trg0_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_10, 4, ALT_IN3)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK3TRG0>;
+		};
+	};
+
+	adck3_trg1_default: adck3_trg1_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_10, 3, ALT_IN8)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK3TRG1>;
+		};
+	};
+
+	adck3_trg2_default: adck3_trg2_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_10, 0, ALT_IN7)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK3TRG2>;
+		};
+	};
+
+	adck3_trg3_default: adck3_trg3_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_10, 1, ALT_IN7)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK3TRG3>;
+		};
+	};
+
+	adck3_trg4_default: adck3_trg4_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_10, 2, ALT_IN7)>;
+			renesas,dnf-signals = <RH850_DNF_ADCK3TRG4>;
+		};
+	};
 };
