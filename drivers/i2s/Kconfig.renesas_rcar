@@ -18,6 +18,12 @@ config I2S_RENESAS_RCAR_SSI_DMA
 	help
 	  Enable DMA support for R-Car I2S Driver
 
+config I2S_RENESAS_RCAR_SSI_SCU
+	bool "Route R-Car SSI through the SCU"
+	default y
+	depends on I2S_RENESAS_RCAR_SSI_DMA
+	depends on AUDIO_SCU_RENESAS_RCAR
+
 config I2S_RENESAS_RCAR_SSI_RX_BLOCK_COUNT
 	int "RX queue length"
 	default 4
