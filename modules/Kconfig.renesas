@@ -613,4 +613,9 @@ config USE_RCARSOC_DRV_UCIE
 	help
 	  Enable RCAR hal UCIe driver
 
+config USE_RCARSOC_DRV_SCU
+	bool
+	help
+	  Enable RCAR hal SCU driver
+
 endif # HAS_RENESAS_RCARSOC_DRV
