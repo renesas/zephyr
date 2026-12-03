@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Renesas R-Car Audio-DMACpp internal hardware resource.
+
+  The resource is owned and controlled by the SCU driver. It
+  transfers continuous audio data directly between an SCU and
+  an SSIU through the audio local bus.
+
+  Audio-DMACpp uses fixed 32-bit transfers, has no programmable
+  transfer count, and does not generate interrupts.
+
+compatible: "renesas,rcar-audio-dmacpp"
+
+include: base.yaml
+
+properties:
+  reg:
+    required: true
+    description: |
+      Audio-DMACpp register address range.
+
+      Registers must be accessed using 32-bit longword accesses.
+
+  clocks:
+    required: true
+    description: |
+      Audio-DMACpp bus clock.
+
+  clock-names:
+    required: true
+    description: |
+      Name of the Audio-DMACpp clock, used by the SCU driver to look it up.
+
+      The expected name is:
+        - bus
+
+  dma-channels:
+    type: int
+    const: 29
+    description: |
+      Number of Audio-DMACpp hardware channels.

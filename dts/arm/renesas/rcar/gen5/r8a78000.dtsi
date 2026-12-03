@@ -1779,6 +1779,170 @@
 			reset-names = "core", "peri";
 			power-domains = <&uci_pd>;
 		};
+
+		audio_dmacpp00: audio-dmacpp@ec740000 {
+			compatible = "renesas,rcar-audio-dmacpp";
+			reg = <0xec740000 0x1d000>;
+
+			clocks = <&scmi_clk R8A78000_CLK_APD00>;
+			clock-names = "bus";
+
+			dma-channels = <29>;
+
+			status = "disabled";
+		};
+
+		audio_dmacpp10: audio-dmacpp@ec760000 {
+			compatible = "renesas,rcar-audio-dmacpp";
+			reg = <0xec760000 0x1d000>;
+
+			clocks = <&scmi_clk R8A78000_CLK_APD10>;
+			clock-names = "bus";
+
+			dma-channels = <29>;
+
+			status = "disabled";
+		};
+
+		audio_dmacpp02: audio-dmacpp@ec780000 {
+			compatible = "renesas,rcar-audio-dmacpp";
+			reg = <0xec780000 0x1d000>;
+
+			clocks = <&scmi_clk R8A78000_CLK_APD02>;
+			clock-names = "bus";
+
+			dma-channels = <29>;
+
+			status = "disabled";
+		};
+
+		audio_dmacpp12: audio-dmacpp@ec7a0000 {
+			compatible = "renesas,rcar-audio-dmacpp";
+			reg = <0xec7a0000 0x1d000>;
+
+			clocks = <&scmi_clk R8A78000_CLK_APD12>;
+			clock-names = "bus";
+
+			dma-channels = <29>;
+
+			status = "disabled";
+		};
+
+		audio_dmacpp01: audio-dmacpp@ed740000 {
+			compatible = "renesas,rcar-audio-dmacpp";
+			reg = <0xed740000 0x1d000>;
+
+			clocks = <&scmi_clk R8A78000_CLK_APD01>;
+			clock-names = "bus";
+
+			dma-channels = <29>;
+
+			status = "disabled";
+		};
+
+		audio_dmacpp11: audio-dmacpp@ed760000 {
+			compatible = "renesas,rcar-audio-dmacpp";
+			reg = <0xed760000 0x1d000>;
+
+			clocks = <&scmi_clk R8A78000_CLK_APD11>;
+			clock-names = "bus";
+
+			dma-channels = <29>;
+
+			status = "disabled";
+		};
+
+		scu0: audio-scu@ec500000 {
+			compatible = "renesas,rcar-scu";
+			reg = <0xec500000 0xe000>;
+
+			clocks = <&scmi_clk R8A78000_CLK_SCU0>,
+				 <&scmi_clk R8A78000_CLK_SRC00>,
+				 <&scmi_clk R8A78000_CLK_SRC01>,
+				 <&scmi_clk R8A78000_CLK_SRC02>,
+				 <&scmi_clk R8A78000_CLK_SRC03>,
+				 <&scmi_clk R8A78000_CLK_SRC04>,
+				 <&scmi_clk R8A78000_CLK_SRC05>,
+				 <&scmi_clk R8A78000_CLK_SRC06>,
+				 <&scmi_clk R8A78000_CLK_SRC07>,
+				 <&scmi_clk R8A78000_CLK_SRC08>,
+				 <&scmi_clk R8A78000_CLK_SRC09>,
+				 <&scmi_clk R8A78000_CLK_SCU00>,
+				 <&scmi_clk R8A78000_CLK_SCU01>,
+				 <&scmi_clk R8A78000_CLK_DVC00>,
+				 <&scmi_clk R8A78000_CLK_DVC01>;
+			clock-names = "scu", "src00", "src01", "src02", "src03", "src04",
+				      "src05", "src06", "src07", "src08", "src09",
+				      "scu00", "scu01", "dvc00", "dvc01";
+
+			interrupts = <GIC_SPI 533 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 534 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 535 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 536 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 537 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 538 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 539 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 540 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 541 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 542 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 543 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 544 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+
+			channel = <0>;
+			#scu-cells = <1>;
+
+			renesas,audio-dmacpps = <&audio_dmacpp00>,
+						<&audio_dmacpp10>,
+						<&audio_dmacpp12>;
+
+			status = "disabled";
+		};
+
+		scu1: audio-scu@ed500000 {
+			compatible = "renesas,rcar-scu";
+			reg = <0xed500000 0xe000>;
+
+			clocks = <&scmi_clk R8A78000_CLK_SCU1>,
+				 <&scmi_clk R8A78000_CLK_SRC10>,
+				 <&scmi_clk R8A78000_CLK_SRC11>,
+				 <&scmi_clk R8A78000_CLK_SRC12>,
+				 <&scmi_clk R8A78000_CLK_SRC13>,
+				 <&scmi_clk R8A78000_CLK_SRC14>,
+				 <&scmi_clk R8A78000_CLK_SRC15>,
+				 <&scmi_clk R8A78000_CLK_SRC16>,
+				 <&scmi_clk R8A78000_CLK_SRC17>,
+				 <&scmi_clk R8A78000_CLK_SRC18>,
+				 <&scmi_clk R8A78000_CLK_SRC19>,
+				 <&scmi_clk R8A78000_CLK_SCU10>,
+				 <&scmi_clk R8A78000_CLK_SCU11>,
+				 <&scmi_clk R8A78000_CLK_DVC10>,
+				 <&scmi_clk R8A78000_CLK_DVC11>;
+			clock-names = "scu", "src10", "src11", "src12", "src13", "src14",
+				      "src15", "src16", "src17", "src18", "src19",
+				      "scu10", "scu11", "dvc10", "dvc11";
+
+			interrupts = <GIC_SPI 545 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 546 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 547 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 548 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 549 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 551 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 552 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 553 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 554 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 550 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 555 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 556 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+
+			channel = <1>;
+			#scu-cells = <1>;
+
+			renesas,audio-dmacpps = <&audio_dmacpp01>,
+						<&audio_dmacpp11>,
+						<&audio_dmacpp02>;
+
+			status = "disabled";
+		};
 	};
 
 	clocks: clocks {

@@ -1,0 +1,100 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Renesas R-Car Sampling Rate Converter Unit (SCU).
+
+  Each SCU contains ten SRC blocks and two CMD blocks. Each CMD
+  contains CTU, MIX, and DVC processing blocks.
+
+  The SCU driver also manages the associated Audio-DMACpp hardware
+  resources for direct data transfers between SCU and SSIU.
+
+  Each SCU instance provides twelve active-high, level-sensitive
+  interrupt sources:
+    - Ten SRC interrupt sources
+    - Two CMD interrupt sources
+
+  Audio-DMACpp does not provide interrupt processing.
+
+compatible: "renesas,rcar-scu"
+
+include: base.yaml
+
+properties:
+  reg:
+    required: true
+    description: |
+      SCU register address range.
+
+      SCU registers must be accessed using 32-bit longword accesses.
+
+  clocks:
+    required: true
+    description: |
+      SCMI clocks of this SCU instance, in the order given by clock-names:
+      the SCU clock, the ten SRC clocks, the two SCU clocks and the two
+      DVC clocks (15 entries). The driver enables all of them at
+      initialization.
+
+  clock-names:
+    required: true
+    description: |
+      Names of the clocks entries, in the same order:
+
+        SCU0: scu, src00 to src09, scu00, scu01, dvc00, dvc01
+        SCU1: scu, src10 to src19, scu10, scu11, dvc10, dvc11
+
+  interrupts:
+    required: true
+    description: |
+      Twelve SCU interrupts in this order: SRC local instance 0 to 9,
+      then CMD local instance 0 and 1. For SCU0 these are SRC00 to SRC09
+      and CMD00, CMD01. For SCU1 these are SRC10 to SRC19 and CMD10, CMD11.
+
+  channel:
+    type: int
+    required: true
+    description: |
+      SCU hardware instance number, which the driver passes to the FSP SCU HAL.
+
+      Value 0 identifies SCU0, which contains SRC00 to SRC09
+      and CMD00 to CMD01.
+
+      Value 1 identifies SCU1, which contains SRC10 to SRC19
+      and CMD10 to CMD11.
+
+  "#scu-cells":
+    type: int
+    const: 1
+    description: |
+      Number of cells of an SCU specifier. The cell is the number of an SRC or of a CMD of this
+      SCU, see renesas,scu of the renesas,rcar-i2s-ssi binding.
+
+  renesas,audio-dmacpps:
+    type: phandles
+    required: true
+    description: |
+      Audio-DMACpp hardware resources owned and controlled
+      internally by this SCU driver, in logical slot order.
+      One entry per Audio-DMACpp instance of this SCU, at most the
+      number of instances supported by the HAL (three):
+
+        slot 0, slot 1: the two Audio-DMACpp instances that connect
+                        this SCU to the SSIU of the same index
+        slot 2:         the Audio-DMACpp instance that connects this
+                        SCU to the SSIU of the other index
+
+      On R-Car X5H this is:
+        SCU0: Audio-DMACpp00, Audio-DMACpp10, Audio-DMACpp12 (to SSIU1)
+        SCU1: Audio-DMACpp01, Audio-DMACpp11, Audio-DMACpp02 (to SSIU0)
+
+      The slot number is the "instance" field of an Audio-DMACpp link
+      configuration.
+
+      Audio-DMACpp performs continuous fixed 32-bit transfers,
+      has no programmable transfer count, and does not generate
+      interrupts.
+
+scu-cells:
+  - channel
