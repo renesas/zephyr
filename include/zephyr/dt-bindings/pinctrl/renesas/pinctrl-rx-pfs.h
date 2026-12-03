@@ -18,7 +18,7 @@
 /** @brief Port number bit position */
 #define RX_PORT_NUM_POS  0
 /** @brief Port number mask */
-#define RX_PORT_NUM_MASK 0xf
+#define RX_PORT_NUM_MASK 0x1f
 
 /** @brief Pin number bit position */
 #define RX_PIN_NUM_POS  5
@@ -153,7 +153,7 @@
 /** @brief Pin function selector bit position */
 #define RX_PSEL_POS  9
 /** @brief Pin function selector mask */
-#define RX_PSEL_MASK 0x1f
+#define RX_PSEL_MASK 0x7f
 
 /** @brief Mode bit position */
 #define RX_MODE_POS  16
