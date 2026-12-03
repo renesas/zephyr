@@ -1,0 +1,59 @@
+# Copyright 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+source "Kconfig.zephyr"
+
+choice SAMPLE_WORD_SIZE
+	prompt "Sample size and I2S slot width"
+	default SAMPLE_WORD_SIZE_16
+
+config SAMPLE_WORD_SIZE_16
+	bool "16-bit samples in 16-bit slots"
+	help
+	  The codec ADC and DAC and the SSI use 16-bit words in 16-bit slots.
+
+config SAMPLE_WORD_SIZE_24
+	bool "24-bit samples in 32-bit slots"
+	help
+	  The codec ADC and DAC and the SSI use 24-bit words in 32-bit
+	  slots (64 x fs bit clock). In memory a sample takes the lower
+	  24 bits of a 32-bit word.
+
+endchoice
+
+config SAMPLE_FORMAT_LEFT_JUSTIFIED
+	bool "Use the left justified data format"
+	help
+	  Use I2S_FMT_DATA_FORMAT_LEFT_JUSTIFIED (and the left justified DAI
+	  type of the codec) instead of the I2S data format.
+
+config TEST_SECONDS
+	int "Length of each test in seconds"
+	default 4
+	range 2 10
+	help
+	  Length of the TX tone test and of the RX recording. The recording
+	  buffer holds 4 bytes (16-bit samples) or 8 bytes (24-bit samples)
+	  per frame at the RX memory rate.
+
+config RATE_TOLERANCE_PPM
+	int "Allowed error of the measured rate in ppm"
+	default 5000
+	help
+	  The rate is measured with the system timer (1 ms resolution) over
+	  the test length minus 200 ms. 5000 ppm (0.5 %) leaves room for the
+	  timer resolution and the clock tolerance, and is far from a missing
+	  conversion (for example 48 kHz instead of 12 kHz).
+
+config I2S_INITIAL_BUFFERS
+	int "Initial count of audio data blocks"
+	default 4
+	help
+	  Number of blocks queued before the playback starts.
+
+config SAMPLE_AUTO_RUN
+	bool "Run the TX and RX rate tests at start"
+	default y
+	help
+	  Run the TX tone test and the RX record test once at start and print
+	  a summary, then wait for keys.

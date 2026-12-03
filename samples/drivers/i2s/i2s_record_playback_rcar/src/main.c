@@ -16,7 +16,16 @@
 
 LOG_MODULE_REGISTER(i2s_record, LOG_LEVEL_INF);
 
-#define BYTES_PER_SAMPLE  (CONFIG_SAMPLE_BIT_WIDTH / 8)
+#ifdef CONFIG_SAMPLE_FORMAT_LEFT_JUSTIFIED
+#define SAMPLE_DATA_FORMAT I2S_FMT_DATA_FORMAT_LEFT_JUSTIFIED
+#define SAMPLE_DAI_TYPE    AUDIO_DAI_TYPE_LEFT_JUSTIFIED
+#else
+#define SAMPLE_DATA_FORMAT I2S_FMT_DATA_FORMAT_I2S
+#define SAMPLE_DAI_TYPE    AUDIO_DAI_TYPE_I2S
+#endif
+
+/* A sample wider than 16 bits takes a 32-bit word in memory */
+#define BYTES_PER_SAMPLE  ((CONFIG_SAMPLE_BIT_WIDTH > 16) ? 4 : (CONFIG_SAMPLE_BIT_WIDTH / 8))
 #define FRAMES_PER_BLOCK  (CONFIG_SAMPLE_FREQUENCY / 50) /* 20ms per block */
 #define SAMPLES_PER_BLOCK (FRAMES_PER_BLOCK * CONFIG_NUMBER_OF_CHANNELS)
 #define BLOCK_SIZE        (SAMPLES_PER_BLOCK * BYTES_PER_SAMPLE)
@@ -68,6 +77,11 @@ static uint8_t tx_block[BLOCK_SIZE];
 #error "Please define alias i2s-codec in overlay, for example: aliases { i2s-codec = &i2s0; };"
 #endif
 
+#if DT_NODE_HAS_PROP(I2S_CODEC_NODE, renesas_scu)
+/* Time to play the blocks left in the TX queue (20 ms each, at most RX_SLAB_BLOCK_COUNT) */
+#define TX_DRAIN_MS ((RX_SLAB_BLOCK_COUNT * 20U) + 100U)
+#endif
+
 static const struct device *i2s_codec_dev = DEVICE_DT_GET(I2S_CODEC_NODE);
 static const struct device *const codec_dev = DEVICE_DT_GET(DT_NODELABEL(audio_codec));
 static bool had_record_data;
@@ -87,10 +101,10 @@ static int configure_i2s(struct i2s_config *i2s_cfg, struct audio_codec_cfg *aud
 	}
 
 	audio_cfg->dai_route = AUDIO_ROUTE_CAPTURE;
-	audio_cfg->dai_type = AUDIO_DAI_TYPE_I2S;
+	audio_cfg->dai_type = SAMPLE_DAI_TYPE;
 	audio_cfg->dai_cfg.i2s.word_size = CONFIG_SAMPLE_BIT_WIDTH;
 	audio_cfg->dai_cfg.i2s.channels = CONFIG_NUMBER_OF_CHANNELS;
-	audio_cfg->dai_cfg.i2s.format = I2S_FMT_DATA_FORMAT_I2S;
+	audio_cfg->dai_cfg.i2s.format = SAMPLE_DATA_FORMAT;
 	audio_cfg->dai_cfg.i2s.options = I2S_OPT_FRAME_CLK_TARGET | I2S_OPT_BIT_CLK_TARGET;
 	audio_cfg->dai_cfg.i2s.frame_clk_freq = CONFIG_SAMPLE_FREQUENCY;
 	audio_cfg->dai_cfg.i2s.mem_slab = &rx_mem_slab;
@@ -104,7 +118,7 @@ static int configure_i2s(struct i2s_config *i2s_cfg, struct audio_codec_cfg *aud
 
 	i2s_cfg->word_size = CONFIG_SAMPLE_BIT_WIDTH;
 	i2s_cfg->channels = CONFIG_NUMBER_OF_CHANNELS;
-	i2s_cfg->format = I2S_FMT_DATA_FORMAT_I2S;
+	i2s_cfg->format = SAMPLE_DATA_FORMAT;
 
 	/*
 	 * Clock options:
@@ -366,6 +380,21 @@ static int start_playback(struct i2s_config *i2s_cfg, struct audio_codec_cfg *au
 		LOG_ERR("Failed to drain I2S TX: %d", ret);
 		return ret;
 	}
+
+#if DT_NODE_HAS_PROP(I2S_CODEC_NODE, renesas_scu)
+	/*
+	 * With the SCU, DRAIN returns before the queued blocks are played and the SCU is stopped.
+	 * Wait until they are played out, then drop: when DROP returns the stream is READY and the
+	 * SCU resources are free, so the next RX configure and start cannot collide with a TX that
+	 * is still stopping. Without the SCU the stream is READY by itself after the drain.
+	 */
+	k_sleep(K_MSEC(TX_DRAIN_MS));
+	ret = i2s_trigger(i2s_codec_dev, I2S_DIR_TX, I2S_TRIGGER_DROP);
+	if (ret < 0) {
+		LOG_ERR("Failed to drop I2S TX: %d", ret);
+		return ret;
+	}
+#endif
 
 	printk("Stream stopped\n");
 

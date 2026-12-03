@@ -1,0 +1,40 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Added to the board overlay by the scenario that routes SSI5 through the SCU */
+
+/ {
+	aliases {
+		audio-codec = &audio_codec;
+	};
+};
+
+&scu0 {
+	status = "okay";
+};
+
+&audio_dmac0 {
+	status = "okay";
+};
+
+&audio_dmacpp00 {
+	status = "okay";
+};
+
+/*
+ * SSI5 runs both directions through SRC0 of SCU0:
+ *   RX: SSI5 -> Audio-DMACpp00 -> SRC0 -> Audio-DMAC ch2 (SRC0_out) -> RAM
+ *   TX: RAM -> Audio-DMAC ch0 (SRC0_in) -> SRC0 -> CMD0 -> Audio-DMACpp00 -> SSI5
+ */
+&ssi5 {
+	channel = <5>;
+	renesas,scu = <&scu0 0>, <&scu0 0>, <&scu0 0>;
+	scu-names = "src_tx", "src_rx", "cmd_tx";
+	dmas = <&audio_dmac0 2 0x14>, /* SRC0_out */
+	       <&audio_dmac0 0 0x13>; /* SRC0_in */
+	dma-names = "rx", "tx";
+	status = "okay";
+};

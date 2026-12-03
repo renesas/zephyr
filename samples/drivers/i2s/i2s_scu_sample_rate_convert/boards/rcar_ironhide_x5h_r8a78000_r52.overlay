@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	aliases {
+		i2s-codec = &ssi5;
+		audio-codec = &audio_codec;
+	};
+};
+
+&gpio6 {
+	status = "okay";
+};
+
+&i2c6 {
+	status = "okay";
+};
+
+&scu0 {
+	status = "okay";
+};
+
+&audio_dmac0 {
+	status = "okay";
+};
+
+&audio_dmacpp00 {
+	status = "okay";
+};
+
+/*
+ * SSI5 runs at 48 kHz and both directions go through SRC0 of SCU0, which converts the rate:
+ *   TX: RAM at 12 kHz -> Audio-DMAC ch0 (SRC0_in) -> SRC0 -> CMD0 -> Audio-DMACpp00 -> SSI5
+ *   RX: SSI5 -> Audio-DMACpp00 -> SRC0 -> Audio-DMAC ch2 (SRC0_out) -> RAM at 12 kHz
+ * 12 kHz is the scu-timing clock of ssi5 divided by one of the supported SRC timing dividers.
+ * The ratio to the 48 kHz SSI rate is 1/4 (RX) and 4 (TX).
+ */
+&ssi5 {
+	channel = <5>;
+	renesas,scu = <&scu0 0>, <&scu0 0>, <&scu0 0>;
+	scu-names = "src_tx", "src_rx", "cmd_tx";
+	renesas,scu-rx-memory-rate-hz = <12000>;
+	renesas,scu-tx-memory-rate-hz = <12000>;
+	dmas = <&audio_dmac0 2 0x14>, /* SRC0_out */
+	       <&audio_dmac0 0 0x13>; /* SRC0_in */
+	dma-names = "rx", "tx";
+	status = "okay";
+};

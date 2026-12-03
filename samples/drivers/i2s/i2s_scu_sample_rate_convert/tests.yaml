@@ -1,0 +1,35 @@
+# Copyright 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+sample:
+  name: I2S sample rate conversion through the SCU
+  description: |
+    The SSI driver converts the sample rate of the data in memory through the SCU: TX 12 kHz to
+    48 kHz and RX 48 kHz to 12 kHz through SRC0 with 16-bit samples. Checks the memory rate and a
+    1 kHz tone. The scenarios change the rates (tx32k_rx16k) or the sample size (word24: 24-bit
+    samples in 32-bit slots).
+common:
+  tags:
+    - drivers
+    - i2s
+    - scu
+  platform_allow:
+    - rcar_ironhide_x5h/r8a78000/r52
+  filter: >-
+    dt_compat_enabled("renesas,rcar-scu") and
+    dt_compat_enabled("renesas,rcar-i2s-ssi") and
+    dt_compat_enabled("asahi-kasei,ak4619")
+  build_only: true
+tests:
+  sample.drivers.i2s.scu_sample_rate_convert: {}
+  sample.drivers.i2s.scu_sample_rate_convert.tx32k_rx16k:
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=tx32k_rx16k.overlay
+  sample.drivers.i2s.scu_sample_rate_convert.word24:
+    extra_configs:
+      - CONFIG_SAMPLE_WORD_SIZE_24=y
+  sample.drivers.i2s.scu_sample_rate_convert.tx32k_rx16k.word24:
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=tx32k_rx16k.overlay
+    extra_configs:
+      - CONFIG_SAMPLE_WORD_SIZE_24=y

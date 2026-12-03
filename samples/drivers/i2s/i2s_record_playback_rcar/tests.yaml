@@ -10,3 +10,14 @@ tests:
       type: one_line
       regex:
         - "Starting I2S record-playback sample"
+  sample.drivers.i2s.record_playback.rcar.scu:
+    tags: i2s
+    platform_allow:
+      - rcar_ironhide_x5h/r8a78000/r52
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=boards/rcar_ironhide_x5h_r8a78000_r52_scu.overlay
+    harness: console
+    harness_config:
+      type: one_line
+      regex:
+        - "Starting I2S record-playback sample"
