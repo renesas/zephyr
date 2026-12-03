@@ -7,6 +7,7 @@ config ADC_RENESAS_RH850_ADCJ
 	depends on DT_HAS_RENESAS_RH850_ADCJ_ENABLED
 	depends on ADC
 	select USE_RH850_FSP_ADCJ
+	select PINCTRL
 	help
 	  Enable the Renesas RH850 ADCJ driver.
 	  This driver uses the Renesas RH850 FSP ADCJ implementation as the

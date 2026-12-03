@@ -17,6 +17,7 @@
 #include <zephyr/rtio/rtio.h>
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/drivers/clock_control.h>
+#include <zephyr/drivers/pinctrl.h>
 
 #if defined(CONFIG_ADC_RENESAS_RH850_ADCJ_STREAM_DMA)
 #include <zephyr/drivers/dma.h>
@@ -372,6 +373,7 @@ struct adc_adcj_config {
 	const uint8_t *channel_to_vc;
 	const struct device *clock_dev;
 	clock_control_subsys_t clock_subsys;
+	const struct pinctrl_dev_config *pcfg;
 	void (*irq_config_func)(const struct device *dev);
 };
 
@@ -2304,6 +2306,14 @@ static int adc_adcj_init(const struct device *dev)
 		return err;
 	}
 
+	if (config->pcfg != NULL) {
+		err = pinctrl_apply_state(config->pcfg, PINCTRL_STATE_DEFAULT);
+		if (err < 0) {
+			LOG_ERR("ADCJ pinctrl apply failed: %d", err);
+			return err;
+		}
+	}
+
 	fsp_err = R_ADCJ_Open(&data->fsp_ctrl, config->fsp_cfg);
 	if (fsp_err != FSP_SUCCESS) {
 		LOG_ERR("R_ADCJ_Open failed: %d", fsp_err);
@@ -2407,7 +2417,7 @@ static int adc_adcj_init(const struct device *dev)
 #define ADCJ_TRIGGER_IS_TH(idx) \
 	DT_INST_ENUM_HAS_VALUE(idx, renesas_trigger_method, th_a)
 #define ADCJ0_TRIGGER_SOURCE_disabled ADCJ_ADCJ0_TRIGGER_SRC_DISABLE
-#define ADCJ0_TRIGGER_SOURCE_pic2 ADCJ_ADCJ0_TRIGGER_SRC_PIC2
+#define ADCJ0_TRIGGER_SOURCE_external_pin ((adcj_adcj0_trigger_src_t)BIT(4))
 #define ADCJ0_TRIGGER_SOURCE(idx) \
 	UTIL_CAT(ADCJ0_TRIGGER_SOURCE_, \
 		 DT_INST_STRING_TOKEN(idx, renesas_adcj0_trigger_source))
@@ -2646,6 +2656,9 @@ static int adc_adcj_init(const struct device *dev)
 			"ADCJ streaming does not support multicycle scan mode"); \
 	BUILD_ASSERT(ADCJ_START_VC(idx) <= ADCJ_END_VC(idx), \
 		"ADCJ start virtual channel must not exceed end virtual channel"); \
+	BUILD_ASSERT(DT_INST_ENUM_HAS_VALUE(idx, renesas_adcj0_trigger_source, disabled) || \
+		(DT_INST_PROP(idx, renesas_unit) == 2U), \
+		"ADCJ trigger source is supported only by ADCJ2"); \
 	BUILD_ASSERT((ADCJ_TRACK_HOLD_MASK(idx) & ~ADCJ_TRACK_HOLD_MASK_VALID) == 0U, \
 		"ADCJ track-hold mask can only enable T&H0..T&H3"); \
 	BUILD_ASSERT(!ADCJ_TRIGGER_IS_AD_TIMER(idx) || \
@@ -2902,6 +2915,13 @@ static int adc_adcj_init(const struct device *dev)
 		irq_enable(ADCJ_SELECTED_IRQ(idx)); \
 		ADCJ_CONNECT_ERROR_IRQ(idx); \
 	} \
+	BUILD_ASSERT(!DT_INST_NODE_HAS_PROP(idx, pinctrl_0) ||                                     \
+			 DT_INST_PINCTRL_HAS_NAME(idx, default),                                   \
+		     "ADCJ pinctrl-0 requires pinctrl-names = \"default\"");                       \
+	IF_ENABLED(DT_INST_PINCTRL_HAS_NAME(idx, default),                                         \
+		   (BUILD_ASSERT(DT_INST_NUM_PINCTRLS_BY_NAME(idx, default) == 1,                  \
+				 "ADCJ default pinctrl state must reference a single node");       \
+		    PINCTRL_DT_INST_DEFINE(idx);))                                                 \
 	static const struct adc_adcj_config adc_adcj_config_##idx = { \
 		.channel_available_mask = DT_INST_PROP(idx, channel_available_mask), \
 		.scan_group = DT_INST_PROP(idx, renesas_scan_group), \
@@ -2918,6 +2938,8 @@ static int adc_adcj_init(const struct device *dev)
 		.clock_dev = DEVICE_DT_GET(DT_CLOCKS_CTLR(DT_DRV_INST(idx))),			\
 		.clock_subsys = (clock_control_subsys_t)(uintptr_t)				\
 		DT_CLOCKS_CELL(DT_DRV_INST(idx), clk_id),				\
+		.pcfg = COND_CODE_1(DT_INST_PINCTRL_HAS_NAME(idx, default), \
+				    (PINCTRL_DT_INST_DEV_CONFIG_GET(idx)), (NULL)), \
 		.irq_config_func = adc_adcj_irq_config_##idx, \
 	}; \
 	static struct adc_adcj_data adc_adcj_data_##idx = { \

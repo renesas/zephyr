@@ -17,6 +17,7 @@
 #include <zephyr/rtio/rtio.h>
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/drivers/clock_control.h>
+#include <zephyr/drivers/pinctrl.h>
 #include <zephyr/dt-bindings/clock/renesas_rh850_clock_common.h>
 
 #if defined(CONFIG_ADC_RENESAS_RH850_ADCK_STREAM_DMA)
@@ -142,6 +143,7 @@ struct adc_adck_config {
 	const uint8_t *channel_to_vc;
 	const struct adc_adck_clock *clocks;
 	size_t clock_count;
+	const struct pinctrl_dev_config *pcfg;
 	void (*irq_config_func)(const struct device *dev);
 };
 
@@ -2083,6 +2085,14 @@ static int adc_adck_init(const struct device *dev)
 		}
 	}
 
+	if (config->pcfg != NULL) {
+		err = pinctrl_apply_state(config->pcfg, PINCTRL_STATE_DEFAULT);
+		if (err < 0) {
+			LOG_ERR("ADCK pinctrl apply failed: %d", err);
+			return err;
+		}
+	}
+
 	fsp_err = R_ADCK_Open(&data->fsp_ctrl, config->fsp_cfg);
 	if (fsp_err != FSP_SUCCESS) {
 		LOG_ERR("R_ADCK_Open failed: %d", fsp_err);
@@ -2266,9 +2276,10 @@ static int adc_adck_init(const struct device *dev)
 	(DT_INST_ENUM_HAS_VALUE(idx, renesas_trigger_method, th_a) ||                              \
 	 DT_INST_ENUM_HAS_VALUE(idx, renesas_trigger_method, th_b))
 
-#define ADCK_TRIGGER_SOURCE_disabled ADCK_ADCK0_TRIGGER_SRC_DISABLE
-#define ADCK_TRIGGER_SOURCE_pic2     ADCK_ADCK0_TRIGGER_SRC_PIC2
-#define ADCK_TRIGGER_SOURCE(idx)                                                                   \
+#define ADCK_TRIGGER_SOURCE_disabled     ADCK_ADCK0_TRIGGER_SRC_DISABLE
+#define ADCK_TRIGGER_SOURCE_pic2         ADCK_ADCK0_TRIGGER_SRC_PIC2
+#define ADCK_TRIGGER_SOURCE_external_pin ((adck_adck0_trigger_src_t)BIT(4))
+#define ADCK_TRIGGER_SOURCE(idx)                                                                 \
 	UTIL_CAT(ADCK_TRIGGER_SOURCE_, DT_INST_STRING_TOKEN(idx, renesas_trigger_source))
 
 #define ADCK_TRIGGER_IS_TH_B(idx) \
@@ -2637,6 +2648,10 @@ static int adc_adck_init(const struct device *dev)
 			"ADCK streaming does not support multicycle scan mode");                   \
 	BUILD_ASSERT(ADCK_START_VC(idx) <= ADCK_END_VC(idx),                                       \
 			 "ADCK start virtual channel must not exceed end virtual channel");        \
+	BUILD_ASSERT(DT_INST_ENUM_HAS_VALUE(idx, renesas_trigger_source, disabled) ||              \
+			 (IS_ENABLED(CONFIG_SOC_SERIES_RH850U2C) &&                                \
+			  (DT_INST_PROP(idx, renesas_unit) == 0U)),                                \
+			 "ADCK trigger source is supported only by ADCKA");                        \
 	BUILD_ASSERT(!ADCK_TRIGGER_IS_AD_TIMER(idx) ||                                             \
 				 (DT_INST_PROP(idx, renesas_scan_group) >= 3U),                    \
 			 "ADCK A/D timer is supported only by SG3 and SG4");                       \
@@ -2927,6 +2942,13 @@ static int adc_adck_init(const struct device *dev)
 	static const struct adc_adck_clock adc_adck_clocks_##idx[] = {	\
 		LISTIFY(DT_INST_PROP_LEN(idx, clocks), ADCK_CLOCK_INIT, (,), idx)	\
 	};	\
+	BUILD_ASSERT(!DT_INST_NODE_HAS_PROP(idx, pinctrl_0) ||                                     \
+			 DT_INST_PINCTRL_HAS_NAME(idx, default),                                   \
+		     "ADCK pinctrl-0 requires pinctrl-names = \"default\"");                       \
+	IF_ENABLED(DT_INST_PINCTRL_HAS_NAME(idx, default),                                         \
+		   (BUILD_ASSERT(DT_INST_NUM_PINCTRLS_BY_NAME(idx, default) == 1,                  \
+				 "ADCK default pinctrl state must reference a single node");       \
+		    PINCTRL_DT_INST_DEFINE(idx);))                                                 \
 	static const struct adc_adck_config adc_adck_config_##idx = {				\
 		.channel_available_mask = DT_INST_PROP(idx, channel_available_mask),		\
 		.scan_group = DT_INST_PROP(idx, renesas_scan_group),				\
@@ -2941,6 +2963,8 @@ static int adc_adck_init(const struct device *dev)
 		.channel_to_vc = adc_adck_channel_to_vc_##idx,			 \
 		.clocks = adc_adck_clocks_##idx,	\
 		.clock_count = ARRAY_SIZE(adc_adck_clocks_##idx),	\
+		.pcfg = COND_CODE_1(DT_INST_PINCTRL_HAS_NAME(idx, default),                        \
+				    (PINCTRL_DT_INST_DEV_CONFIG_GET(idx)), (NULL)),                \
 		.irq_config_func = adc_adck_irq_config_##idx,			  \
 	};											 \
 	static struct adc_adck_data adc_adck_data_##idx = {				\
