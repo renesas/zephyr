@@ -345,9 +345,11 @@ static void phy_type_setting(const struct device *dev)
 	}
 }
 
-static enum ethernet_hw_caps eth_renesas_rx_get_capabilities(const struct device *dev)
+static enum ethernet_hw_caps eth_renesas_rx_get_capabilities(const struct device *dev,
+							     struct net_if *iface)
 {
 	ARG_UNUSED(dev);
+	ARG_UNUSED(iface);
 
 	return
 #if defined(CONFIG_NET_PROMISCUOUS_MODE)
@@ -362,11 +364,14 @@ static enum ethernet_hw_caps eth_renesas_rx_get_capabilities(const struct device
 		ETHERNET_LINK_10BASE | ETHERNET_LINK_100BASE | ETHERNET_LINK_1000BASE;
 }
 
-static int eth_renesas_rx_set_config(const struct device *dev, enum ethernet_config_type type,
-				      const struct ethernet_config *config)
+static int eth_renesas_rx_set_config(const struct device *dev, struct net_if *iface,
+				     enum ethernet_config_type type,
+				     const struct ethernet_config *config)
 {
 	struct eth_renesas_rx_data *data = dev->data;
 	int ret = 0;
+
+	ARG_UNUSED(iface);
 
 	switch (type) {
 	case ETHERNET_CONFIG_TYPE_PROMISC_MODE: {
@@ -413,18 +418,23 @@ static void eth_renesas_rx_init_iface(struct net_if *iface)
 }
 
 #if defined(CONFIG_NET_STATISTICS_ETHERNET)
-static struct net_stats_eth *eth_renesas_rx_get_stats(const struct device *dev)
+static struct net_stats_eth *eth_renesas_rx_get_stats(const struct device *dev,
+						      struct net_if *iface)
 {
 	struct eth_renesas_rx_data *data = dev->data;
+
+	ARG_UNUSED(iface);
 
 	return &data->stats;
 }
 
 #endif /* CONFIG_NET_STATISTICS_ETHERNET */
 
-const struct device *eth_renesas_rx_get_phy(const struct device *dev)
+const struct device *eth_renesas_rx_get_phy(const struct device *dev, struct net_if *iface)
 {
 	const struct eth_renesas_rx_config *config = dev->config;
+
+	ARG_UNUSED(iface);
 
 	return config->phy_dev;
 }

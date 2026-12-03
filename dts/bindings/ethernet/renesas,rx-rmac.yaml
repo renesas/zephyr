@@ -17,6 +17,7 @@ properties:
 
   phy-handle:
     required: true
+    dependency-mode: normal
 
   phy-clock:
     type: phandle
