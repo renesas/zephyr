@@ -10,13 +10,12 @@
 	zephyr,user {
 		io-channels = <&adcka 0>;
 
-		reference-mv = <3300>;
+		reference-mv = <5000>;
 		expected-accuracy = <150>;
 	};
 };
 
 &adcka {
-	status = "okay";
 	vref-mv = <5000>;
 	channel-available-mask = <0x00000001>;
 
@@ -25,6 +24,7 @@
 	renesas,end-virtual-channel = <0>;
 	renesas,data-format = "12-bit-unsigned-right-justified";
 	renesas,trigger-method = "software";
+	status = "okay";
 
 	channel@0 {
 		reg = <0>;
