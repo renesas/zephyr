@@ -1,0 +1,27 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+sample:
+  name: SCU volume control sample
+  description: |
+    Interactive listening test of the Renesas R-Car SCU digital volume. A tone plays through
+    SRC0 -> CMD0 (DVC) -> Audio-DMACpp -> SSI5 -> AK4619. Build-only in Twister, run on the
+    board manually.
+common:
+  tags:
+    - drivers
+    - audio
+    - scu
+  platform_allow:
+    - rcar_ironhide_x5h/r8a78000/r52
+  filter: >-
+    dt_compat_enabled("renesas,rcar-scu") and
+    dt_compat_enabled("renesas,rcar-i2s-ssi") and
+    dt_compat_enabled("asahi-kasei,ak4619")
+  build_only: true
+tests:
+  sample.drivers.audio.rcar_scu.volume_control: {}
+  sample.drivers.audio.rcar_scu.volume_control.codec_keys:
+    extra_configs:
+      - CONFIG_SAMPLE_CODEC_KEYS=y
+      - CONFIG_AUDIO_CODEC_SHELL=y
+      - CONFIG_AUDIO_SCU_RENESAS_RCAR_SHELL=y

@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+source "Kconfig.zephyr"
+
+config SAMPLE_CODEC_KEYS
+	bool "Control the codec volume with shell keys"
+	help
+	  Start the tone right after boot and change the volume and mute of the AK4619 codec with
+	  the shell commands "+", "=", "-", "m", "um" and "s". Without this option the sample
+	  steps the digital volume (DVC) of the SCU and the "scu_live" shell command controls it.

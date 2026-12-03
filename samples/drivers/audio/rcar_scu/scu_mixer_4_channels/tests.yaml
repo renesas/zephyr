@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+sample:
+  name: SCU mixer with 4 inputs
+  description: |
+    Interactive listening test of the Renesas R-Car SCU mixer. Four 5 second clips are recorded
+    through the AK4619 and SSI5, the SCU mixes them (SRC1 to SRC4 -> CTU -> MIX -> CMD1) into
+    one stereo clip in RAM, and the result is played back through SSI5 to be heard.
+    Build-only in Twister, run on the board manually.
+tests:
+  sample.drivers.audio.rcar_scu.scu_mixer_4_channels:
+    tags:
+      - drivers
+      - audio
+      - scu
+    platform_allow:
+      - rcar_ironhide_x5h/r8a78000/r52
+    filter: >-
+      dt_compat_enabled("renesas,rcar-scu") and
+      dt_compat_enabled("renesas,rcar-i2s-ssi") and
+      dt_compat_enabled("asahi-kasei,ak4619")
+    build_only: true

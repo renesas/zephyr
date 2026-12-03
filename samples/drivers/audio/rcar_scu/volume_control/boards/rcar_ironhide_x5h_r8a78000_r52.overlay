@@ -1,0 +1,48 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	aliases {
+		scu-volume = &scu0;
+		i2s-playback = &ssi5;
+		audio-codec = &audio_codec;
+	};
+};
+
+&gpio6 {
+	status = "okay";
+};
+
+&i2c6 {
+	status = "okay";
+};
+
+&scu0 {
+	status = "okay";
+};
+
+&audio_dmac0 {
+	status = "okay";
+};
+
+&audio_dmacpp00 {
+	status = "okay";
+};
+
+/*
+ * SSI5 plays through SRC0 and CMD0 of SCU0:
+ *   RAM -> Audio-DMAC ch0 (SRC0_in) -> SRC0 -> CMD0 -> Audio-DMACpp00 -> SSI5
+ * The RX path is not used by this sample, but the dmas list needs both entries.
+ */
+&ssi5 {
+	channel = <5>;
+	renesas,scu = <&scu0 0>, <&scu0 0>, <&scu0 0>;
+	scu-names = "src_tx", "src_rx", "cmd_tx";
+	dmas = <&audio_dmac0 2 0x14>, /* SRC0_out */
+	       <&audio_dmac0 0 0x13>; /* SRC0_in */
+	dma-names = "rx", "tx";
+	status = "okay";
+};

@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+source "Kconfig.zephyr"
+
+config SAMPLE_FREQUENCY
+	int "Sample rate in Hz"
+	default 16000
+	help
+	  Rate of the recordings, of the SCU mix and of the playback. The SCU timing source clock
+	  must be divisible to this rate by one of the SCU timing dividers.
+
+config CLIP_SECONDS
+	int "Length of each recording in seconds"
+	default 5
+	range 1 10
+
+config MIX_ATTENUATION
+	int "Attenuation of each MIX input"
+	default 96
+	range 0 1023
+	help
+	  Attenuation in steps of 0.125 dB (96 is -12 dB). Four inputs of the same level
+	  need -12 dB so that the sum does not clip.
+
+config I2S_INITIAL_BUFFERS
+	int "Blocks queued before the I2S TX stream starts"
+	default 4
+	range 1 6
