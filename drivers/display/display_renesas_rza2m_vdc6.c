@@ -209,6 +209,7 @@ LOG_MODULE_REGISTER(display_renesas_rza2m_vdc6, CONFIG_DISPLAY_LOG_LEVEL);
 #define VDC6_VTOTAL_MAX         1024U
 #define VDC6_STRIDE_MAX         32767U
 #define VDC6_FB_ALIGNMENT       32U
+#define VDC6_ROW_WORDS          DIV_ROUND_UP(VDC6_VTOTAL_MAX, 32U)
 #define UPDATE_TIMEOUT_MS       100U
 #define UPDATE_POLL_INTERVAL_US 100U
 
@@ -270,6 +271,9 @@ struct vdc6_data {
 	struct k_mutex lock;
 	/* Index of the framebuffer last confirmed for scanout (0 or 1). */
 	uint8_t front;
+	/* Rows changed in the pending frame, and rows stale in the retired buffer. */
+	uint32_t changed_rows[VDC6_ROW_WORDS];
+	uint32_t stale_rows[VDC6_ROW_WORDS];
 	/* Set when a register update or CLUT bank switch times out. */
 	bool fault;
 	/* Rectangles written into the back buffer since the last flip. */
@@ -581,6 +585,29 @@ out:
 	return ret;
 }
 
+/* Repair only retired rows that the next frame did not overwrite. */
+static void vdc6_repair_rows(const struct vdc6_config *cfg, struct vdc6_data *data, uint8_t back)
+{
+	uint32_t row = 0U;
+
+	while (row < cfg->height) {
+		if ((data->stale_rows[row / 32U] & BIT(row % 32U)) == 0U) {
+			row++;
+			continue;
+		}
+		uint32_t first = row;
+
+		do {
+			row++;
+		} while (row < cfg->height && (data->stale_rows[row / 32U] & BIT(row % 32U)) != 0U);
+		size_t offset = (size_t)first * cfg->stride;
+		size_t size = (size_t)(row - first) * cfg->stride;
+
+		memcpy(cfg->buffers[back] + offset, cfg->buffers[data->front] + offset, size);
+		sys_cache_data_flush_range(cfg->buffers[back] + offset, size);
+	}
+}
+
 static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t y,
 		      const struct display_buffer_descriptor *desc, const void *buf)
 {
@@ -601,12 +628,32 @@ static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t
 		goto out;
 	}
 	uint8_t back = data->front ^ 1U;
+	bool full_clean = x == 0U && desc->width == cfg->width;
 	size_t pitch = vdc6_row_bytes(desc->pitch, cfg->input_pixel_format);
+	uint32_t bits = DISPLAY_BITS_PER_PIXEL(cfg->input_pixel_format);
+	bool contiguous = full_clean && desc->pitch == desc->width && pitch == cfg->stride &&
+			  ((size_t)desc->width * bits) % 8U == 0U;
 
 	for (uint16_t row = 0U; row < desc->height; row++) {
 		uint8_t *dst = cfg->buffers[back] + ((size_t)y + row) * cfg->stride;
 		const uint8_t *src = (const uint8_t *)buf + row * pitch;
+		uint32_t line = (uint32_t)y + row;
+		uint32_t mask = BIT(line % 32U);
 
+		if ((data->stale_rows[line / 32U] & mask) != 0U) {
+			/* A partial row needs its untouched pixels from the current front. */
+			if (x != 0U || desc->width != cfg->width) {
+				memcpy(dst, cfg->buffers[data->front] + (size_t)line * cfg->stride,
+				       cfg->stride);
+				full_clean = true;
+			}
+			data->stale_rows[line / 32U] &= ~mask;
+		}
+		data->changed_rows[line / 32U] |= mask;
+
+		if (contiguous) {
+			continue;
+		}
 		if (vdc6_is_mono(cfg->input_pixel_format)) {
 			vdc6_copy_bits(dst, x, src, 0U, desc->width);
 		} else if (cfg->input_pixel_format == PIXEL_FORMAT_I_4) {
@@ -617,16 +664,46 @@ static int vdc6_write(const struct device *dev, const uint16_t x, const uint16_t
 			vdc6_copy_buffer(dst + x * pixel_size, src, desc->width * pixel_size);
 		}
 	}
-	sys_cache_data_flush_range(cfg->buffers[back] + (size_t)y * cfg->stride,
-				   (size_t)desc->height * cfg->stride);
+	if (contiguous) {
+		vdc6_copy_buffer(cfg->buffers[back] + (size_t)y * cfg->stride, buf,
+				 (size_t)desc->height * cfg->stride);
+	}
+	if (full_clean) {
+		/* Copied front rows include pixels outside the current rectangle. */
+		ret = sys_cache_data_flush_range(cfg->buffers[back] + (size_t)y * cfg->stride,
+						 (size_t)desc->height * cfg->stride);
+	} else {
+		size_t first = (size_t)x * bits / 8U;
+		size_t end = DIV_ROUND_UP(((size_t)x + desc->width) * bits, 8U);
+
+		for (uint16_t row = 0U; row < desc->height; row++) {
+			ret = sys_cache_data_flush_range(
+				cfg->buffers[back] + ((size_t)y + row) * cfg->stride + first,
+				end - first);
+			if (ret != 0) {
+				break;
+			}
+		}
+	}
+	if (ret != 0 && (ret != -ENOTSUP || IS_ENABLED(CONFIG_DCACHE))) {
+		data->fault = true;
+		LOG_ERR("Framebuffer cache clean failed: %d", ret);
+		ret = -EIO;
+		goto out;
+	}
+	ret = 0;
 	vdc6_dirty_add(data, x, y, desc->width, desc->height);
 	if (!desc->frame_incomplete) {
+		vdc6_repair_rows(cfg, data, back);
+		barrier_dmem_fence_full();
 		vdc6_reg_write(dev, GR_FLM2, (uint32_t)(uintptr_t)cfg->buffers[back]);
 		vdc6_reg_write(dev, GR_UPDATE, GR_LATCH);
 		ret = vdc6_reg_wait_clear(dev, GR_UPDATE, GR_LATCH);
 		if (ret == 0) {
 			data->front = back;
 			vdc6_dirty_sync(cfg, data);
+			memcpy(data->stale_rows, data->changed_rows, sizeof(data->stale_rows));
+			memset(data->changed_rows, 0, sizeof(data->changed_rows));
 		}
 	}
 out:
