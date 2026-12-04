@@ -10,6 +10,9 @@
 #include "pinctrl-rh850-common.h"
 
 /* Port definition */
+#define PORT_00                                                                                \
+	(0 << RH850_PORT_PWE_POS | 0 << RH850_PORT_TYPE_POS | 0 << RH850_PORT_GROUP_POS |        \
+	 0) /* IO P Group 00 */
 #define PORT_02                                                                                \
 	(2 << RH850_PORT_PWE_POS | 0 << RH850_PORT_TYPE_POS | 2 << RH850_PORT_GROUP_POS |          \
 	 0) /* IO P Group 02 */
@@ -33,6 +36,9 @@
 	(10 << RH850_PORT_PWE_POS | 0 << RH850_PORT_TYPE_POS | 17 << RH850_PORT_GROUP_POS |        \
 	 0) /* IO P Group 17 */
 
+#define PORT_19                                                                                \
+	(11 << RH850_PORT_PWE_POS | 0 << RH850_PORT_TYPE_POS | 19 << RH850_PORT_GROUP_POS |        \
+	 0) /* IO P Group 19 */
 #define PORT_20                                                                                \
 	(12 << RH850_PORT_PWE_POS | 0 << RH850_PORT_TYPE_POS | 20 << RH850_PORT_GROUP_POS |        \
 	 0) /* IO P Group 20 */
