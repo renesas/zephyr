@@ -1,0 +1,6 @@
+board:
+  name: pb_rh850u2c_404pin
+  full_name: Piggy Board RH850 U2C 404pin
+  vendor: renesas
+  socs:
+  - name: r7f702z32afdbf-c

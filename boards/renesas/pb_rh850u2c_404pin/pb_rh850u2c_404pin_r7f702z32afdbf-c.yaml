@@ -1,0 +1,30 @@
+identifier: pb_rh850u2c_404pin/r7f702z32afdbf-c
+name: Renesas RH850 U2C 404pin
+type: mcu
+arch: rh850
+ram: 1248
+flash: 8192
+toolchain:
+  - iar
+supported:
+  - counter
+  - ethernet
+  - gpio
+  - interrupt_controller
+  - pinctrl
+  - rtc
+  - crc
+  - uart
+  - timer
+  - watchdog
+  - dma
+  - pwm
+  - pwm3p
+  - adc
+  - can
+  - clock
+  - i2c
+  - i2s
+  - sent
+  - psi5
+vendor: renesas
