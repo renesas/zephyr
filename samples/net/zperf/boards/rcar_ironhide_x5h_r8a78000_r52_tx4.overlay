@@ -1,0 +1,21 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * Four TX queues, one per traffic class, on GWCA0 ports and on TSN-ES4, with
+ * the TX slots of the default layout split between them. Applied after the
+ * default board overlay or the tsnes4 overlay.
+ */
+
+&gwca0 {
+	renesas,tx-queues = <4>;
+	renesas,tx-ring-size = <64>;
+};
+
+&tsnes4 {
+	tx-queues = <4>;
+	tx-queue-size = <64>;
+};

@@ -18,3 +18,8 @@ tests:
     extra_args:
       - EXTRA_DTC_OVERLAY_FILE=boards/rcar_ironhide_x5h_r8a78000_r52_tsnes4.overlay
       - EXTRA_CONF_FILE=boards/rcar_ironhide_x5h_r8a78000_r52_tsnes4.conf
+  sample.net.vlan.rcar_ironhide_x5h.vlan_filter:
+    build_only: true
+    platform_allow: rcar_ironhide_x5h/r8a78000/r52
+    extra_configs:
+      - CONFIG_ETH_RENESAS_RSWITCH3_VLAN_FILTER=y

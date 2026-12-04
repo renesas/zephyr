@@ -214,3 +214,22 @@ tests:
     extra_args:
       - EXTRA_DTC_OVERLAY_FILE=boards/rcar_ironhide_x5h_r8a78000_r52_tsnes4.overlay
       - EXTRA_CONF_FILE=boards/rcar_ironhide_x5h_r8a78000_r52_tsnes4.conf
+  sample.net.zperf.rcar_ironhide_x5h.port5.tx4:
+    build_only: true
+    platform_allow: rcar_ironhide_x5h/r8a78000/r52
+    required_snippets:
+      - rcar-x5h-eth-port5
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=boards/rcar_ironhide_x5h_r8a78000_r52_tx4.overlay
+    extra_configs:
+      - CONFIG_NET_TC_TX_COUNT=4
+      - CONFIG_NET_CONTEXT_PRIORITY=y
+  sample.net.zperf.rcar_ironhide_x5h.tsnes4.tx4:
+    build_only: true
+    platform_allow: rcar_ironhide_x5h/r8a78000/r52
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE="boards/rcar_ironhide_x5h_r8a78000_r52_tsnes4.overlay;boards/rcar_ironhide_x5h_r8a78000_r52_tx4.overlay"
+      - EXTRA_CONF_FILE=boards/rcar_ironhide_x5h_r8a78000_r52_tsnes4.conf
+    extra_configs:
+      - CONFIG_NET_TC_TX_COUNT=4
+      - CONFIG_NET_CONTEXT_PRIORITY=y
