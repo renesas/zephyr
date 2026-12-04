@@ -16,5 +16,9 @@
 		sram0: memory@fe000000 {
 			reg = <0xfe000000 DT_SIZE_K(1248)>;
 		};
+
+		/* Delete gpio node P00, P19 */
+		/delete-node/ gpio@ffd90000;
+		/delete-node/ gpio@ffd904c0;
 	};
 };

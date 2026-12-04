@@ -19,10 +19,6 @@
 
 / {
 	soc {
-		/* Delete gpio node P00, P19 */
-		/delete-node/ gpio@ffd90000;
-		/delete-node/ gpio@ffd904c0;
-
 		rlin315: rlin315@ff89bf00 {
 			compatible = "renesas,rh850-rlin3";
 			reg = <0xff89bf00 0x35>;
