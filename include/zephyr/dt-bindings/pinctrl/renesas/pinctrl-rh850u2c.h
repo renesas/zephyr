@@ -45,7 +45,7 @@
 #define PORT_24                                                                                \
 	(15 << RH850_PORT_PWE_POS | 0 << RH850_PORT_TYPE_POS | 24 << RH850_PORT_GROUP_POS |        \
 	 0) /* IO P Group 24 */
-#define PORT_24                                                                                \
+#define PORT_27                                                                                \
 	(16 << RH850_PORT_PWE_POS | 0 << RH850_PORT_TYPE_POS | 27 << RH850_PORT_GROUP_POS |        \
 	 0) /* IO P Group 27 */
 
