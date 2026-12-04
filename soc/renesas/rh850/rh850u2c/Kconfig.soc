@@ -70,6 +70,10 @@ config SOC_R7F702608AFAFD_C
 	bool
 	select SOC_SERIES_RH850U2C
 
+config SOC_R7F702Z32AFDBF_C
+	bool
+	select SOC_SERIES_RH850U2C
+
 config SOC_SERIES
 	default "rh850u2c" if SOC_SERIES_RH850U2C
 
@@ -90,3 +94,4 @@ config SOC
 	default "r7f702615afafm-c"   if SOC_R7F702615AFAFM_C
 	default "r7f702615afafb-c"   if SOC_R7F702615AFAFB_C
 	default "r7f702608afafd-c"   if SOC_R7F702608AFAFD_C
+	default "r7f702z32afdbf-c"   if SOC_R7F702Z32AFDBF_C
