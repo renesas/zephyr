@@ -90,6 +90,11 @@ int set_lvgl_rendering_cb(lv_display_t *display)
 		lv_display_set_flush_cb(display, lvgl_flush_cb_32bit);
 		lvgl_add_rounder_event_cb(display);
 		break;
+	case PIXEL_FORMAT_XRGB_8888:
+		lv_display_set_color_format(display, LV_COLOR_FORMAT_XRGB8888);
+		lv_display_set_flush_cb(display, lvgl_flush_cb_32bit);
+		lvgl_add_rounder_event_cb(display);
+		break;
 	case PIXEL_FORMAT_RGB_888:
 	case PIXEL_FORMAT_BGR_888:
 		lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB888);

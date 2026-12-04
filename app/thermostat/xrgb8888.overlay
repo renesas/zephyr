@@ -1,0 +1,11 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * XRGB8888 framebuffer (B G R X in memory, LVGL's XRGB8888 layout).
+ * Use together with xrgb8888.conf.
+ */
+#include <zephyr/dt-bindings/display/panel.h>
+
+&vdc6 {
+	input-pixel-format = <PANEL_PIXEL_FORMAT_XRGB_8888>;
+};
