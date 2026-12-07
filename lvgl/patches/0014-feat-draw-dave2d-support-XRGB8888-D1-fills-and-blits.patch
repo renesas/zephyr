@@ -1,0 +1,141 @@
+From 18e1ec5d5afb960ba1e89ce9d93013369ee0a6f6 Mon Sep 17 00:00:00 2001
+From: Huy Le Anh <huy.le.ud@bp.renesas.com>
+Date: Wed, 23 Dec 2026 09:41:40 +0700
+Subject: [PATCH 14/14] feat(draw/dave2d): support XRGB8888 D1 fills and blits
+
+Use format-specific pitch, color and opacity while preserving RGB565.
+Keep unsupported XRGB8888 operations on software.
+
+Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
+---
+ src/draw/renesas/dave2d/lv_draw_dave2d.c | 45 ++++++++++++++++--------
+ 1 file changed, 30 insertions(+), 15 deletions(-)
+
+diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d.c b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+index 93219afc7..2a757a8a4 100644
+--- a/src/draw/renesas/dave2d/lv_draw_dave2d.c
++++ b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+@@ -93,7 +93,8 @@ static d2_device * _d2_handle;
+ static bool dave2d_image_transform(const lv_draw_task_t * task)
+ {
+ #if LV_DAVE2D_D1_TRANSFORM
+-    return lv_draw_dave2d_image_d1_supported(task);
++    return task->target_layer->color_format == LV_COLOR_FORMAT_RGB565 &&
++           lv_draw_dave2d_image_d1_supported(task);
+ #else
+     LV_UNUSED(task);
+     return false;
+@@ -367,10 +368,12 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+     switch(t->type) {
+         case LV_DRAW_TASK_TYPE_FILL:
+         case LV_DRAW_TASK_TYPE_IMAGE:
++            break;
+ #if LV_DAVE2D_D1_LABEL
+         case LV_DRAW_TASK_TYPE_LABEL:
+-#endif
++            if(t->target_layer->color_format != LV_COLOR_FORMAT_RGB565) return 0;
+             break;
++#endif
+         default:
+             return 0;
+     }
+@@ -384,11 +387,14 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+ #endif
+     bool native_image = dave2d_image_transform(t);
+     const lv_area_t * visible = native_image ? &t->_real_area : &t->area;
+-    if(layer->color_format != LV_COLOR_FORMAT_RGB565 || !buf || !buf->data ||
++    if(layer->color_format != LV_COLOR_FORMAT_RGB565 &&
++       layer->color_format != LV_COLOR_FORMAT_XRGB8888) return 0;
++    uint32_t pixel_size = lv_color_format_get_size(layer->color_format);
++    if(!buf || !buf->data ||
+        lv_area_get_width(&layer->buf_area) > buf->header.w ||
+        lv_area_get_height(&layer->buf_area) > buf->header.h ||
+        buf->header.w < 2 || buf->header.h < 2 || buf->header.w > 1024 || buf->header.h > 1024 ||
+-       buf->header.stride < buf->header.w * 2U || (buf->header.stride & 1U) ||
++       buf->header.stride < buf->header.w * pixel_size || buf->header.stride % pixel_size != 0U ||
+        (uint64_t)buf->header.stride * buf->header.h > buf->data_size ||
+        !lv_area_intersect(&clip, visible, &t->clip_area) ||
+        !lv_area_intersect(&clip, &clip, &layer->buf_area)) return 0;
+@@ -418,12 +424,14 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+            image->bitmap_mask_src || image->colorkey || image->blend_mode != LV_BLEND_MODE_NORMAL) return 0;
+ 
+         image_src = image->src;
+-        if(!image_src->data || image_src->header.cf != LV_COLOR_FORMAT_RGB565 ||
++        /* Cross-format blits use software to preserve its channel expansion. */
++        if(!image_src->data || image_src->header.cf != layer->color_format ||
+            (image_src->header.flags & ~(LV_IMAGE_FLAGS_ALLOCATED | LV_IMAGE_FLAGS_MODIFIABLE)) ||
+            image_src->header.w != lv_area_get_width(&t->area) ||
+            image_src->header.h != lv_area_get_height(&t->area) ||
+-           image_src->header.h > 1024 || image_src->header.stride >= 4096 || (image_src->header.stride & 1U) ||
+-           image_src->header.stride < image_src->header.w * 2U || image_src->data == buf->data ||
++           image_src->header.h > 1024 || image_src->header.stride >= 4096 ||
++           image_src->header.stride % pixel_size != 0U ||
++           image_src->header.stride < image_src->header.w * pixel_size || image_src->data == buf->data ||
+            (uint64_t)image_src->header.stride * image_src->header.h > image_src->data_size) return 0;
+     }
+     else if(t->type == LV_DRAW_TASK_TYPE_FILL) {
+@@ -431,7 +439,8 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+         if(fill->grad.dir != LV_GRAD_DIR_NONE || fill->radius || fill->opa <= LV_OPA_MIN) return 0;
+ #if LV_USE_DRAW_SW && LV_USE_DRAW_SW_ASM == LV_DRAW_SW_ASM_NEON
+         /* On cached D1, NEON avoids a GPU round trip for partial-buffer alpha. */
+-        if(fill->opa < LV_OPA_MAX && lv_area_get_size(&clip) <= LV_DAVE2D_D1_NEON_ALPHA_FILL_MAX_PIXELS &&
++        if(layer->color_format == LV_COLOR_FORMAT_RGB565 &&
++           fill->opa < LV_OPA_MAX && lv_area_get_size(&clip) <= LV_DAVE2D_D1_NEON_ALPHA_FILL_MAX_PIXELS &&
+            !(d1_queryarchitecture(d2_level1interface(_d2_handle)) & d1_ma_uncached)) return 0;
+ #endif
+     }
+@@ -693,7 +702,8 @@ static void dave2d_d1_flush(const char * reason)
+ #if LV_USE_DRAW_SW && LV_USE_DRAW_SW_ASM == LV_DRAW_SW_ASM_NEON
+     /* Keep a cheap isolated fill on the CPU before transferring D1 ownership.
+      * Batches and larger fills still amortize the submission cost on the GPU. */
+-    if(count == 1 && first->type == LV_DRAW_TASK_TYPE_FILL &&
++    if(layer->color_format == LV_COLOR_FORMAT_RGB565 &&
++       count == 1 && first->type == LV_DRAW_TASK_TYPE_FILL &&
+        lv_area_get_size(&target) <= LV_DAVE2D_D1_NEON_FILL_MAX_PIXELS &&
+        (((lv_draw_fill_dsc_t *)first->draw_dsc)->opa >= LV_OPA_MAX ||
+         (LV_DAVE2D_D1_NEON_ALPHA_FILL_MAX_PIXELS > 0U &&
+@@ -708,8 +718,9 @@ static void dave2d_d1_flush(const char * reason)
+ #endif
+     if(!dave2d_unmap_target(first, buffer, &target) ||
+        d2_selectrenderbuffer(_d2_handle, _renderbuffer) != D2_OK ||
+-       d2_framebuffer(_d2_handle, buffer, dst->header.stride / 2U,
+-                      dst->header.w, dst->header.h, d2_mode_rgb565) != D2_OK ||
++       d2_framebuffer(_d2_handle, buffer, dst->header.stride / lv_color_format_get_size(layer->color_format),
++                      dst->header.w, dst->header.h,
++                      lv_draw_dave2d_lv_colour_fmt_to_d2_fmt(layer->color_format)) != D2_OK ||
+        d2_setblendmode(_d2_handle, d2_bm_one, d2_bm_zero) != D2_OK) {
+         dave2d_fail_stop("Could not prepare the D/AVE2D batch");
+     }
+@@ -749,8 +760,10 @@ static void dave2d_d1_flush(const char * reason)
+                 status = d2_setblendmode(_d2_handle, d2_bm_one, d2_bm_zero);
+             }
+             if(status == D2_OK) {
+-                status = d2_setblitsrc(_d2_handle, (void *)src->data, src->header.stride / 2U,
+-                                       src->header.w, src->header.h, d2_mode_rgb565);
++                status = d2_setblitsrc(_d2_handle, (void *)src->data,
++                                       src->header.stride / lv_color_format_get_size(src->header.cf),
++                                       src->header.w, src->header.h,
++                                       lv_draw_dave2d_lv_colour_fmt_to_d2_fmt(src->header.cf));
+             }
+             if(status == D2_OK) {
+                 status = d2_blitcopy(_d2_handle, w, h, target.x1 - task->area.x1,
+@@ -765,7 +778,8 @@ static void dave2d_d1_flush(const char * reason)
+             lv_color_t color = fill->color;
+             uint32_t alpha = 255;
+ 
+-            if(!opaque) {
++            if(!opaque && layer->color_format == LV_COLOR_FORMAT_XRGB8888) alpha = fill->opa;
++            if(!opaque && layer->color_format == LV_COLOR_FORMAT_RGB565) {
+                 /* Match the software RGB565 source and rounded five-bit opacity. */
+                 color.red &= 0xf8U;
+                 color.green &= 0xfcU;
+@@ -785,7 +799,8 @@ static void dave2d_d1_flush(const char * reason)
+             if(status == D2_OK) {
+                 status = d2_setcolor(_d2_handle, 0, lv_draw_dave2d_lv_colour_to_d2_colour(color));
+             }
+-            if(status == D2_OK && opaque && x == 0 && w == dst->header.w &&
++            if(status == D2_OK && layer->color_format == LV_COLOR_FORMAT_RGB565 &&
++               opaque && x == 0 && w == dst->header.w &&
+                (w & 3) == 0 && (dst->header.stride & 3U) == 0U &&
+                ((uintptr_t)buffer & 3U) == 0U) {
+                 /* Aligned full-width clears write two RGB565 pixels per word. */

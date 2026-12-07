@@ -7,7 +7,9 @@
 if(CONFIG_LVGL)
 
   set(ZEPHYR_CURRENT_LIBRARY lvgl)
-  set(LVGL_DIR ${ZEPHYR_LVGL_MODULE_DIR})
+  set(LVGL_DIR "${ZEPHYR_LVGL_MODULE_DIR}")
+  include("${ZEPHYR_BASE}/lvgl/patches.cmake")
+  lvgl_apply_patches("${LVGL_DIR}")
 
   zephyr_interface_library_named(LVGL)
   zephyr_library()

@@ -1,0 +1,129 @@
+From a732cb70a868aac72511fa8094c347e0a6b2537c Mon Sep 17 00:00:00 2001
+From: Huy Le Anh <huy.le.ud@bp.renesas.com>
+Date: Wed, 23 Dec 2026 09:41:40 +0700
+Subject: [PATCH 07/14] perf(draw/dave2d): select GPU or NEON for solid fills
+
+Support constant-alpha fills and restore blend state between tasks.
+Keep eligible isolated fills on NEON and tune alpha eligibility
+separately.
+
+Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
+---
+ src/draw/renesas/dave2d/lv_draw_dave2d.c | 67 +++++++++++++++++++++---
+ 1 file changed, 61 insertions(+), 6 deletions(-)
+
+diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d.c b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+index 2ef98f890..633c98f9a 100644
+--- a/src/draw/renesas/dave2d/lv_draw_dave2d.c
++++ b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+@@ -13,6 +13,9 @@
+ #include "../../../font/lv_font_private.h"
+ #include "../../../misc/lv_area_private.h"
+ #include "../../../misc/lv_text_private.h"
++#if LV_DAVE2D_USE_D1_SYNC && LV_USE_DRAW_SW && LV_USE_DRAW_SW_ASM == LV_DRAW_SW_ASM_NEON
++    #include "../../sw/lv_draw_sw.h"
++#endif
+ 
+ /*********************
+  *      DEFINES
+@@ -72,6 +75,13 @@ void dave2d_execute_dlist_and_flush(void);
+ static d2_device * _d2_handle;
+ 
+ #if LV_DAVE2D_USE_D1_SYNC
++#ifndef LV_DAVE2D_D1_NEON_FILL_MAX_PIXELS
++    #define LV_DAVE2D_D1_NEON_FILL_MAX_PIXELS 0U
++#endif
++#ifndef LV_DAVE2D_D1_NEON_ALPHA_FILL_MAX_PIXELS
++    #define LV_DAVE2D_D1_NEON_ALPHA_FILL_MAX_PIXELS 0U
++#endif
++
+ #ifndef LV_DAVE2D_D1_BATCH_TASKS
+     #define LV_DAVE2D_D1_BATCH_TASKS 32
+ #endif
+@@ -388,7 +398,12 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+     }
+     else if(t->type == LV_DRAW_TASK_TYPE_FILL) {
+         const lv_draw_fill_dsc_t * fill = t->draw_dsc;
+-        if(fill->grad.dir != LV_GRAD_DIR_NONE || fill->radius || fill->opa != LV_OPA_COVER) return 0;
++        if(fill->grad.dir != LV_GRAD_DIR_NONE || fill->radius || fill->opa <= LV_OPA_MIN) return 0;
++#if LV_USE_DRAW_SW && LV_USE_DRAW_SW_ASM == LV_DRAW_SW_ASM_NEON
++        /* On cached D1, NEON avoids a GPU round trip for partial-buffer alpha. */
++        if(fill->opa < LV_OPA_MAX && lv_area_get_size(&clip) <= LV_DAVE2D_D1_NEON_ALPHA_FILL_MAX_PIXELS &&
++           !(d1_queryarchitecture(d2_level1interface(_d2_handle)) & d1_ma_uncached)) return 0;
++#endif
+     }
+ #if LV_DAVE2D_D1_LABEL
+     else if(t->type == LV_DRAW_TASK_TYPE_LABEL) {
+@@ -635,6 +650,22 @@ static void dave2d_d1_flush(const char * reason)
+        !lv_area_intersect(&target, &target, &layer->buf_area)) {
+         dave2d_fail_stop("Queued D/AVE2D task lost its target");
+     }
++#if LV_USE_DRAW_SW && LV_USE_DRAW_SW_ASM == LV_DRAW_SW_ASM_NEON
++    /* Keep a cheap isolated fill on the CPU before transferring D1 ownership.
++     * Batches and larger fills still amortize the submission cost on the GPU. */
++    if(count == 1 && first->type == LV_DRAW_TASK_TYPE_FILL &&
++       lv_area_get_size(&target) <= LV_DAVE2D_D1_NEON_FILL_MAX_PIXELS &&
++       (((lv_draw_fill_dsc_t *)first->draw_dsc)->opa >= LV_OPA_MAX ||
++        (LV_DAVE2D_D1_NEON_ALPHA_FILL_MAX_PIXELS > 0U &&
++         !(d1_queryarchitecture(d2_level1interface(_d2_handle)) & d1_ma_uncached)))) {
++        lv_draw_sw_fill(first, first->draw_dsc, &first->area);
++        first->state = LV_DRAW_TASK_STATE_FINISHED;
++        d1_batch.count = 0;
++        d1_batch.layer = NULL;
++        lv_draw_dispatch_request();
++        return;
++    }
++#endif
+     if(!dave2d_unmap_target(first, buffer, &target) ||
+        d2_selectrenderbuffer(_d2_handle, _renderbuffer) != D2_OK ||
+        d2_framebuffer(_d2_handle, buffer, dst->header.stride / 2U,
+@@ -664,8 +695,14 @@ static void dave2d_d1_flush(const char * reason)
+             const lv_draw_image_dsc_t * image = task->draw_dsc;
+             const lv_image_dsc_t * src = image->src;
+ 
+-            status = d2_setblitsrc(_d2_handle, (void *)src->data, src->header.stride / 2U,
+-                                   src->header.w, src->header.h, d2_mode_rgb565);
++            status = d2_setalpha(_d2_handle, 255);
++            if(status == D2_OK) {
++                status = d2_setblendmode(_d2_handle, d2_bm_one, d2_bm_zero);
++            }
++            if(status == D2_OK) {
++                status = d2_setblitsrc(_d2_handle, (void *)src->data, src->header.stride / 2U,
++                                       src->header.w, src->header.h, d2_mode_rgb565);
++            }
+             if(status == D2_OK) {
+                 status = d2_blitcopy(_d2_handle, w, h, target.x1 - task->area.x1,
+                                      target.y1 - task->area.y1, D2_FIX4(w), D2_FIX4(h),
+@@ -675,11 +712,29 @@ static void dave2d_d1_flush(const char * reason)
+         else {
+             const lv_draw_fill_dsc_t * fill = task->draw_dsc;
+ 
+-            /* Restore material state after a blit in the same display list. */
++            bool opaque = fill->opa >= LV_OPA_MAX;
++            lv_color_t color = fill->color;
++            uint32_t alpha = 255;
++
++            if(!opaque) {
++                /* Match the software RGB565 source and rounded five-bit opacity. */
++                color.red &= 0xf8U;
++                color.green &= 0xfcU;
++                color.blue &= 0xf8U;
++                alpha = ((fill->opa + 4U) >> 3U) << 3U;
++                if(alpha > 255U) alpha = 255U;
++            }
++            /* Restore material and blend state after each preceding task. */
+             status = d2_setfillmode(_d2_handle, d2_fm_color);
+             if(status == D2_OK) {
+-                status = d2_setcolor(_d2_handle, 0,
+-                                     lv_draw_dave2d_lv_colour_to_d2_colour(fill->color));
++                status = d2_setalpha(_d2_handle, (d2_alpha)alpha);
++            }
++            if(status == D2_OK) {
++                status = d2_setblendmode(_d2_handle, opaque ? d2_bm_one : d2_bm_alpha,
++                                         opaque ? d2_bm_zero : d2_bm_one_minus_alpha);
++            }
++            if(status == D2_OK) {
++                status = d2_setcolor(_d2_handle, 0, lv_draw_dave2d_lv_colour_to_d2_colour(color));
+             }
+             if(status == D2_OK) {
+                 status = d2_renderbox(_d2_handle, (d2_point)(x * 16), (d2_point)(y * 16),

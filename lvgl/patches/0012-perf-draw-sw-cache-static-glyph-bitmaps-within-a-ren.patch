@@ -1,0 +1,96 @@
+From 76f6dc7841a617081baf423ad108509b5d0b9f4f Mon Sep 17 00:00:00 2001
+From: Huy Le Anh <huy.le.ud@bp.renesas.com>
+Date: Wed, 23 Dec 2026 09:41:40 +0700
+Subject: [PATCH 12/14] perf(draw/sw): cache static glyph bitmaps within a
+ render
+
+Optionally cache bounded static bitmap glyphs in the single-threaded
+renderer.
+Keep the cache disabled by default and bypass unsupported glyphs.
+
+Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
+---
+ src/draw/sw/lv_draw_sw_letter.c | 56 ++++++++++++++++++++++++++++++++-
+ 1 file changed, 55 insertions(+), 1 deletion(-)
+
+diff --git a/src/draw/sw/lv_draw_sw_letter.c b/src/draw/sw/lv_draw_sw_letter.c
+index 334f14642..d2279684b 100644
+--- a/src/draw/sw/lv_draw_sw_letter.c
++++ b/src/draw/sw/lv_draw_sw_letter.c
+@@ -22,6 +22,7 @@
+ #if LV_USE_DRAW_SW
+ 
+ #include "../../core/lv_refr_private.h"
++#include "../../display/lv_display_private.h"
+ 
+ /*********************
+  *      DEFINES
+@@ -114,6 +115,59 @@ void lv_draw_sw_label(lv_draw_task_t * t, const lv_draw_label_dsc_t * dsc, const
+  *   STATIC FUNCTIONS
+  **********************/
+ 
++#ifndef LV_DRAW_SW_GLYPH_CACHE_SIZE
++    #define LV_DRAW_SW_GLYPH_CACHE_SIZE 0
++#endif
++
++static const void * glyph_bitmap(lv_draw_task_t * t, lv_draw_glyph_dsc_t * glyph)
++{
++#if LV_DRAW_SW_GLYPH_CACHE_SIZE > 0 && LV_USE_OS == LV_OS_NONE
++    static struct {
++        const lv_font_t * font;
++        const void * font_dsc;
++        uint32_t generation;
++        uint32_t gid;
++        lv_draw_buf_t bitmap;
++        uint8_t data[512];
++    } cache[LV_DRAW_SW_GLYPH_CACHE_SIZE];
++    lv_display_t * display = lv_refr_get_disp_refreshing();
++    const lv_font_t * font = glyph->g->resolved_font;
++    uint32_t generation = lv_draw_label_cache_generation();
++    /* Font contents stay immutable during a display render; direct drawing bypasses reuse. */
++    bool cacheable = display != NULL && display->rendering_in_progress &&
++                     t->target_layer->display == display && font != NULL && font->static_bitmap &&
++                     font->release_glyph == NULL && font->get_glyph_bitmap == lv_font_get_bitmap_fmt_txt;
++    uint32_t slot = cacheable ? glyph->g->gid.index % LV_DRAW_SW_GLYPH_CACHE_SIZE : 0;
++    if(cacheable && cache[slot].font == font && cache[slot].font_dsc == font->dsc &&
++       cache[slot].generation == generation && cache[slot].gid == glyph->g->gid.index &&
++       cache[slot].bitmap.header.w == glyph->g->box_w &&
++       cache[slot].bitmap.header.h == glyph->g->box_h) {
++        return &cache[slot].bitmap;
++    }
++#else
++    LV_UNUSED(t);
++#endif
++    const lv_draw_buf_t * bitmap = lv_font_get_glyph_bitmap_internal(glyph->g, glyph->_draw_buf);
++#if LV_DRAW_SW_GLYPH_CACHE_SIZE > 0 && LV_USE_OS == LV_OS_NONE
++    if(cacheable && bitmap != NULL && bitmap->header.cf == LV_COLOR_FORMAT_A8) {
++        uint64_t bytes = (uint64_t)bitmap->header.stride * bitmap->header.h;
++        if(bytes <= sizeof(cache[slot].data) && bytes <= bitmap->data_size) {
++            cache[slot].font = font;
++            cache[slot].font_dsc = font->dsc;
++            cache[slot].generation = generation;
++            cache[slot].gid = glyph->g->gid.index;
++            cache[slot].bitmap = *bitmap;
++            lv_memcpy(cache[slot].data, bitmap->data, (size_t)bytes);
++            cache[slot].bitmap.data = cache[slot].data;
++            cache[slot].bitmap.unaligned_data = cache[slot].data;
++            cache[slot].bitmap.data_size = sizeof(cache[slot].data);
++            return &cache[slot].bitmap;
++        }
++    }
++#endif
++    return bitmap;
++}
++
+ static void LV_ATTRIBUTE_FAST_MEM draw_letter_cb(lv_draw_task_t * t, lv_draw_glyph_dsc_t * glyph_draw_dsc,
+                                                  lv_draw_fill_dsc_t * fill_draw_dsc, const lv_area_t * fill_area)
+ {
+@@ -157,7 +211,7 @@ static void LV_ATTRIBUTE_FAST_MEM draw_letter_cb(lv_draw_task_t * t, lv_draw_gly
+                             lv_draw_sw_blend(t, &blend_dsc);
+                         }
+                         else {
+-                            glyph_draw_dsc->glyph_data = lv_font_get_glyph_bitmap_internal(glyph_draw_dsc->g, glyph_draw_dsc->_draw_buf);
++                            glyph_draw_dsc->glyph_data = glyph_bitmap(t, glyph_draw_dsc);
+                             if(glyph_draw_dsc->glyph_data == NULL) {
+                                 LV_LOG_WARN("Couldn't get the bitmap of a glyph");
+                                 break;

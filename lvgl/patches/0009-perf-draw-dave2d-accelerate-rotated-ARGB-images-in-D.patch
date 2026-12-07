@@ -1,0 +1,611 @@
+From ae21d804c6307d292a5861f27dd8307ef602dc61 Mon Sep 17 00:00:00 2001
+From: Huy Le Anh <huy.le.ud@bp.renesas.com>
+Date: Wed, 23 Dec 2026 09:41:40 +0700
+Subject: [PATCH 09/14] perf(draw/dave2d): accelerate rotated ARGB images in D1
+
+Cache staged textures and correct supported RGB565 transform samples.
+Retain software fallback and release resources during device teardown.
+
+Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
+---
+ src/draw/renesas/dave2d/lv_draw_dave2d.c      |  64 +++-
+ .../renesas/dave2d/lv_draw_dave2d_image_d1.c  | 358 ++++++++++++++++++
+ .../renesas/dave2d/lv_draw_dave2d_image_d1.h  |  22 ++
+ src/draw/sw/lv_draw_sw_private.h              |   7 +
+ src/draw/sw/lv_draw_sw_transform.c            |  18 +-
+ 5 files changed, 464 insertions(+), 5 deletions(-)
+ create mode 100644 src/draw/renesas/dave2d/lv_draw_dave2d_image_d1.c
+ create mode 100644 src/draw/renesas/dave2d/lv_draw_dave2d_image_d1.h
+
+diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d.c b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+index 835ed674b..d317211a9 100644
+--- a/src/draw/renesas/dave2d/lv_draw_dave2d.c
++++ b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+@@ -7,6 +7,7 @@
+  *      INCLUDES
+  *********************/
+ #include "lv_draw_dave2d.h"
++#include "lv_draw_dave2d_image_d1.h"
+ #if LV_USE_DRAW_DAVE2D
+ #include "../../lv_draw_buf_private.h"
+ #include "../../lv_draw_label_private.h"
+@@ -89,6 +90,16 @@ static d2_device * _d2_handle;
+     #error "D1 batches must contain between 1 and 32 tasks"
+ #endif
+ 
++static bool dave2d_image_transform(const lv_draw_task_t * task)
++{
++#if LV_DAVE2D_D1_TRANSFORM
++    return lv_draw_dave2d_image_d1_supported(task);
++#else
++    LV_UNUSED(task);
++    return false;
++#endif
++}
++
+ #endif
+ 
+ #if LV_DAVE2D_USE_D1_ALLOC
+@@ -371,15 +382,23 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+ #if LV_DRAW_TRANSFORM_USE_MATRIX
+     if(!lv_matrix_is_identity(&t->matrix)) return 0;
+ #endif
++    bool native_image = dave2d_image_transform(t);
++    const lv_area_t * visible = native_image ? &t->_real_area : &t->area;
+     if(layer->color_format != LV_COLOR_FORMAT_RGB565 || !buf || !buf->data ||
+        lv_area_get_width(&layer->buf_area) > buf->header.w ||
+        lv_area_get_height(&layer->buf_area) > buf->header.h ||
+        buf->header.w < 2 || buf->header.h < 2 || buf->header.w > 1024 || buf->header.h > 1024 ||
+        buf->header.stride < buf->header.w * 2U || (buf->header.stride & 1U) ||
+        (uint64_t)buf->header.stride * buf->header.h > buf->data_size ||
+-       !lv_area_intersect(&clip, &t->area, &t->clip_area) ||
++       !lv_area_intersect(&clip, visible, &t->clip_area) ||
+        !lv_area_intersect(&clip, &clip, &layer->buf_area)) return 0;
+ 
++    if(native_image) {
++        if(d1_memsize(buf->data) < buf->data_size) return 0;
++        t->preferred_draw_unit_id = DRAW_UNIT_ID_DAVE2D;
++        t->preference_score = 0;
++        return 0;
++    }
+     /* Small static labels require bounded target transfers and a reusable mask. */
+     uint32_t min_pixels = t->type == LV_DRAW_TASK_TYPE_LABEL ? 8192U : 4096U;
+ #if LV_DAVE2D_D1_LABEL && defined(LV_DAVE2D_UNMAP_TARGET_SIZE)
+@@ -666,7 +685,8 @@ static void dave2d_d1_flush(const char * reason)
+     lv_draw_task_t * first = d1_batch.tasks[0];
+     uint32_t count = d1_batch.count;
+ 
+-    if(!lv_area_intersect(&target, &first->area, &first->clip_area) ||
++    const lv_area_t * visible = dave2d_image_transform(first) ? &first->_real_area : &first->area;
++    if(!lv_area_intersect(&target, visible, &first->clip_area) ||
+        !lv_area_intersect(&target, &target, &layer->buf_area)) {
+         dave2d_fail_stop("Queued D/AVE2D task lost its target");
+     }
+@@ -696,9 +716,18 @@ static void dave2d_d1_flush(const char * reason)
+ 
+     for(uint32_t i = 0; i < count; i++) {
+         lv_draw_task_t * task = d1_batch.tasks[i];
+-        if(!lv_area_intersect(&target, &task->area, &task->clip_area) ||
++        visible = dave2d_image_transform(task) ? &task->_real_area : &task->area;
++        if(!lv_area_intersect(&target, visible, &task->clip_area) ||
+            !lv_area_intersect(&target, &target, &layer->buf_area)) continue;
+ 
++#if LV_DAVE2D_D1_TRANSFORM
++        if(dave2d_image_transform(task)) {
++            if(lv_draw_dave2d_image_d1_encode(task, _d2_handle, &target) != D2_OK) {
++                dave2d_fail_stop("Could not encode the D1 image transform");
++            }
++            continue;
++        }
++#endif
+ #if LV_DAVE2D_D1_LABEL
+         if(task->type == LV_DRAW_TASK_TYPE_LABEL) {
+             dave2d_text_encode(task);
+@@ -769,6 +798,9 @@ static void dave2d_d1_flush(const char * reason)
+        d1_mapvidmem(d2_level1interface(_d2_handle), buffer, d1_mf_readwrite) != buffer) {
+         dave2d_fail_stop("Could not complete the D/AVE2D batch");
+     }
++#if LV_DAVE2D_D1_TRANSFORM
++    if(count == 1U && dave2d_image_transform(first)) lv_draw_dave2d_image_d1_complete(layer);
++#endif
+     for(uint32_t i = 0; i < count; i++) {
+ #if LV_DAVE2D_D1_LABEL
+         if(d1_batch.tasks[i]->type == LV_DRAW_TASK_TYPE_LABEL) dave2d_text_done();
+@@ -1233,6 +1265,17 @@ static int32_t dave2d_dispatch_d1(lv_draw_unit_t * draw_unit, lv_layer_t * layer
+     }
+ 
+     task->draw_unit = draw_unit;
++#if LV_DAVE2D_D1_TRANSFORM
++    if(dave2d_image_transform(task)) {
++        /* Mixed-alpha correction must see all preceding drawing on the CPU. */
++        dave2d_d1_flush("image_prior");
++        if(!lv_draw_dave2d_image_d1_prepare(task, _d2_handle)) {
++            task->preferred_draw_unit_id = LV_DRAW_UNIT_NONE;
++            lv_draw_dispatch_request();
++            return LV_DRAW_UNIT_IDLE;
++        }
++    }
++#endif
+ #if LV_DAVE2D_D1_LABEL
+     if(task->type == LV_DRAW_TASK_TYPE_LABEL && !dave2d_text_prepare(task)) {
+         dave2d_d1_flush("software");
+@@ -1246,7 +1289,10 @@ static int32_t dave2d_dispatch_d1(lv_draw_unit_t * draw_unit, lv_layer_t * layer
+     d1_batch.layer = layer;
+     d1_batch.tasks[d1_batch.count++] = task;
+ 
+-    if(task->type == LV_DRAW_TASK_TYPE_LABEL) {
++    if(dave2d_image_transform(task)) {
++        dave2d_d1_flush("image_transform");
++    }
++    else if(task->type == LV_DRAW_TASK_TYPE_LABEL) {
+         dave2d_d1_flush("text");
+     }
+     else if(d1_batch.count == LV_DAVE2D_D1_BATCH_TASKS) {
+@@ -1464,6 +1510,12 @@ static void dave2d_layer_event(lv_event_t * event)
+         }
+     }
+ #endif
++#if LV_DAVE2D_D1_TRANSFORM
++    if(lv_event_get_code(event) == LV_EVENT_INVALIDATE_AREA) {
++        dave2d_d1_flush("image_invalidate");
++        lv_draw_dave2d_image_d1_drop(lv_event_get_param(event), _d2_handle);
++    }
++#endif
+ }
+ 
+ static int32_t dave2d_delete(lv_draw_unit_t * draw_unit)
+@@ -1477,6 +1529,10 @@ static int32_t dave2d_delete(lv_draw_unit_t * draw_unit)
+     lv_memzero(&d1_text_cache, sizeof(d1_text_cache));
+ #endif
+ 
++#if LV_DAVE2D_D1_TRANSFORM
++    lv_draw_dave2d_image_d1_drop(NULL, _d2_handle);
++#endif
++
+     /* The SDK closes its default lists; the renderer owns these two. */
+     if(d2_freerenderbuffer(_d2_handle, _label_renderbuffer) != D2_OK ||
+        d2_freerenderbuffer(_d2_handle, _renderbuffer) != D2_OK ||
+diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d_image_d1.c b/src/draw/renesas/dave2d/lv_draw_dave2d_image_d1.c
+new file mode 100644
+index 000000000..4222a0997
+--- /dev/null
++++ b/src/draw/renesas/dave2d/lv_draw_dave2d_image_d1.c
+@@ -0,0 +1,358 @@
++/* SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors */
++/* SPDX-License-Identifier: Apache-2.0 */
++/**
++ * @file lv_draw_dave2d_image_d1.c
++ */
++
++#include "lv_draw_dave2d_image_d1.h"
++#if LV_USE_DRAW_DAVE2D && LV_DAVE2D_USE_D1_SYNC && LV_DAVE2D_D1_TRANSFORM
++#include "../../sw/lv_draw_sw_private.h"
++#include "../../sw/blend/lv_draw_sw_blend_private.h"
++#include "../../../misc/lv_area_private.h"
++
++#define IMAGE_SIDE 128U
++#define IMAGE_PAD 2U
++#define EDGE_SLOTS 3U
++#define EDGE_POINTS 4096U
++
++typedef struct {
++    int32_t xx, xy, yx, yy, x0, y0;
++} image_mapping_t;
++
++typedef struct {
++    lv_color32_t color;
++    int16_t x, y;
++} edge_point_t;
++
++typedef struct {
++    lv_area_t bounds;
++    lv_point_t pivot;
++    int32_t angle;
++    uint32_t count;
++    bool valid;
++    bool usable;
++    edge_point_t points[EDGE_POINTS];
++} edge_slot_t;
++
++/* D1 rendering is synchronous. No cached entry or patch survives a queued image. */
++static struct {
++    const lv_image_dsc_t * src;
++    const uint8_t * data;
++    void * texture;
++    lv_image_header_t header;
++    uint32_t data_size;
++    uint32_t next_slot;
++    bool ready;
++    uint8_t correction[(IMAGE_SIDE + 1U) * (IMAGE_SIDE + 1U)];
++    edge_slot_t edges[EDGE_SLOTS];
++    struct {
++        uint32_t offset;
++        uint16_t value;
++    } patches[EDGE_POINTS];
++    uint32_t patch_count;
++    const lv_draw_buf_t * target;
++    lv_area_t target_area;
++} image_cache;
++
++static bool same_source(const lv_image_dsc_t * src)
++{
++    return image_cache.src == src && image_cache.data == src->data &&
++           image_cache.data_size == src->data_size &&
++           lv_memcmp(&image_cache.header, &src->header, sizeof(src->header)) == 0;
++}
++
++static bool relative_bounds(const lv_draw_task_t * task, lv_area_t * bounds)
++{
++    int64_t x1 = (int64_t)task->_real_area.x1 - task->area.x1;
++    int64_t y1 = (int64_t)task->_real_area.y1 - task->area.y1;
++    int64_t x2 = (int64_t)task->_real_area.x2 - task->area.x1;
++    int64_t y2 = (int64_t)task->_real_area.y2 - task->area.y1;
++    if(x1 < -512 || y1 < -512 || x2 > 512 || y2 > 512 || x1 > x2 || y1 > y2) {
++        return false;
++    }
++    *bounds = (lv_area_t) {x1, y1, x2, y2};
++    return true;
++}
++
++bool lv_draw_dave2d_image_d1_supported(const lv_draw_task_t * task)
++{
++    if(task->type != LV_DRAW_TASK_TYPE_IMAGE) return false;
++    const lv_draw_image_dsc_t * d = task->draw_dsc;
++    if(d->rotation <= 0 || d->rotation >= 3600 || d->opa != LV_OPA_COVER ||
++       d->recolor_opa != 0 || d->scale_x != LV_SCALE_NONE || d->scale_y != LV_SCALE_NONE ||
++       d->skew_x != 0 || d->skew_y != 0 || d->tile || d->clip_radius != 0 ||
++       d->bitmap_mask_src != NULL || d->colorkey != NULL || !d->antialias ||
++       d->blend_mode != LV_BLEND_MODE_NORMAL || lv_image_src_get_type(d->src) != LV_IMAGE_SRC_VARIABLE) {
++        return false;
++    }
++    const lv_image_dsc_t * src = d->src;
++    uint32_t w = src->header.w, h = src->header.h;
++    if(src->header.cf != LV_COLOR_FORMAT_ARGB8888 || src->header.flags != 0 ||
++       w < 2U || h < 2U || w > IMAGE_SIDE || h > IMAGE_SIDE || w * h < 4096U ||
++       src->data == NULL || ((uintptr_t)src->data & 3U) != 0U || (src->header.stride & 3U) != 0U ||
++       src->header.stride < w * 4U || src->data_size < src->header.stride * h ||
++       lv_area_get_width(&task->area) != (int32_t)w || lv_area_get_height(&task->area) != (int32_t)h ||
++       d->pivot.x < 0 || d->pivot.x > (int32_t)w || d->pivot.y < 0 || d->pivot.y > (int32_t)h) {
++        return false;
++    }
++    const lv_draw_buf_t * target = task->target_layer->draw_buf;
++    if(target != NULL && target->data != NULL) {
++        uint64_t src_start = (uintptr_t)src->data, dst_start = (uintptr_t)target->data;
++        if(src_start < dst_start + target->data_size && dst_start < src_start + src->data_size) return false;
++    }
++    if(same_source(src) && !image_cache.ready) return false;
++    int64_t ox = (int64_t)task->area.x1 - task->target_layer->buf_area.x1;
++    int64_t oy = (int64_t)task->area.y1 - task->target_layer->buf_area.y1;
++    lv_area_t bounds;
++    return ox >= -1024 && ox <= 1023 && oy >= -1024 && oy <= 1023 && relative_bounds(task, &bounds);
++}
++
++void lv_draw_dave2d_image_d1_drop(const void * src, d2_device * device)
++{
++    if(src != NULL && src != image_cache.src) return;
++    if(image_cache.texture != NULL) {
++        /* The texture remains read-only and GPU-owned between submissions. */
++        if(d1_mapvidmem(d2_level1interface(device), image_cache.texture, d1_mf_readwrite) != image_cache.texture) {
++            LV_LOG_ERROR("Could not reclaim the D1 image texture");
++            LV_ASSERT_HANDLER
++            for(;;) {}
++        }
++        d1_freemem(image_cache.texture);
++    }
++    image_cache.texture = NULL;
++    image_cache.src = NULL;
++    image_cache.data = NULL;
++    image_cache.ready = false;
++    image_cache.target = NULL;
++    image_cache.patch_count = 0;
++    image_cache.next_slot = 0;
++    for(uint32_t i = 0; i < EDGE_SLOTS; i++) image_cache.edges[i].valid = false;
++}
++
++static uint32_t source_alpha(const lv_image_dsc_t * src, int32_t x, int32_t y)
++{
++    if(x < 0 || y < 0 || x >= (int32_t)src->header.w || y >= (int32_t)src->header.h) return 0;
++    return src->data[y * src->header.stride + x * 4 + 3];
++}
++
++static uint32_t source_color(const lv_image_dsc_t * src, int32_t x, int32_t y)
++{
++    if(x < 0 || y < 0 || x >= (int32_t)src->header.w || y >= (int32_t)src->header.h) return 0;
++    return ((const lv_draw_sw_word_t *)(src->data + y * src->header.stride + x * 4))->u32;
++}
++
++static bool prepare_source(const lv_image_dsc_t * src, d2_device * device)
++{
++    if(same_source(src)) return image_cache.ready;
++    lv_draw_dave2d_image_d1_drop(NULL, device);
++    image_cache.src = src;
++    image_cache.data = src->data;
++    image_cache.header = src->header;
++    image_cache.data_size = src->data_size;
++    uint32_t w = src->header.w, h = src->header.h;
++    /* A transparent outer border makes drawing the transformed box equivalent
++     * to drawing the image quad. Opaque borders require a different rasterizer. */
++    for(uint32_t y = 0; y < h; y++) {
++        for(uint32_t x = 0; x < w; x++) {
++            if((x == 0U || y == 0U || x == w - 1U || y == h - 1U) && source_alpha(src, x, y) != 0U) {
++                return false;
++            }
++        }
++    }
++    uint32_t pitch = (w + 2U * IMAGE_PAD) * 4U;
++    uint32_t bytes = pitch * (h + 2U * IMAGE_PAD);
++    uint8_t * texture = d1_allocmem(bytes);
++    if(texture == NULL) return false;
++    lv_memzero(texture, bytes);
++    for(uint32_t y = 0; y < h; y++) {
++        const uint8_t * row = src->data + y * src->header.stride;
++        uint8_t * dst = texture + (y + IMAGE_PAD) * pitch + IMAGE_PAD * 4U;
++        for(uint32_t x = 0; x < w; x++) {
++            uint32_t a = row[x * 4U + 3U], a256 = a + (a >> 7);
++            for(uint32_t c = 0; c < 3U; c++) {
++                /* Match source-channel quantization in the RGB565 SW blender. */
++                dst[x * 4U + c] = ((row[x * 4U + c] * a256) >> 8) & (c == 1U ? 0xfcU : 0xf8U);
++            }
++            dst[x * 4U + 3U] = a;
++        }
++    }
++    for(int32_t y = -1; y < (int32_t)h; y++) {
++        for(int32_t x = -1; x < (int32_t)w; x++) {
++            uint32_t a = source_color(src, x, y), b = source_color(src, x + 1, y);
++            uint32_t c = source_color(src, x, y + 1), d = source_color(src, x + 1, y + 1);
++            /* Hardware and SW quantize filtering differently. Only transparent
++             * neighborhoods and flat opaque colors need no correction. */
++            image_cache.correction[(y + 1) * (w + 1U) + x + 1] =
++                ((a | b | c | d) >> 24) != 0U &&
++                (((a & b & c & d) >> 24) != 255U || a != b || a != c || a != d);
++        }
++    }
++    if(d1_unmapvidmem(d2_level1interface(device), texture) == 0) {
++        LV_LOG_ERROR("Could not transfer the D1 image texture");
++        LV_ASSERT_HANDLER
++        for(;;) {}
++    }
++    image_cache.texture = texture;
++    image_cache.ready = true;
++    return true;
++}
++
++static image_mapping_t image_mapping(const lv_draw_image_dsc_t * d)
++{
++    int32_t angle = -d->rotation, low = angle / 10, rem = angle - low * 10;
++    int32_t sn = (lv_trigo_sin(low) * (10 - rem) + lv_trigo_sin(low + 1) * rem) / 10;
++    int32_t cs = (lv_trigo_sin(low + 90) * (10 - rem) + lv_trigo_sin(low + 91) * rem) / 10;
++    sn >>= LV_TRIGO_SHIFT - 10;
++    cs >>= LV_TRIGO_SHIFT - 10;
++    int64_t px = -(int64_t)d->pivot.x, py = -(int64_t)d->pivot.y;
++    image_mapping_t m = {
++        .xx = cs * 64, .xy = -sn * 64, .yx = sn * 64, .yy = cs * 64,
++        .x0 = (cs * px - sn * py) / 4 + d->pivot.x * 256 + 128,
++        .y0 = (sn * px + cs * py) / 4 + d->pivot.y * 256 + 128,
++    };
++    return m;
++}
++
++static bool mapping_safe(const lv_draw_task_t * task, const lv_area_t * target, const image_mapping_t * m)
++{
++    /* The SDK forms fixed4-coordinate products and their sum in signed32,
++     * before shifting. Bound all target corners with a two-pixel bbox margin. */
++    int64_t dx = LV_MAX(LV_ABS((int64_t)target->x1 - task->area.x1),
++                        LV_ABS((int64_t)target->x2 - task->area.x1)) + 2;
++    int64_t dy = LV_MAX(LV_ABS((int64_t)target->y1 - task->area.y1),
++                        LV_ABS((int64_t)target->y2 - task->area.y1)) + 2;
++    int64_t u = dx * 16 * LV_ABS(m->xx) + dy * 16 * LV_ABS(m->xy);
++    int64_t v = dx * 16 * LV_ABS(m->yx) + dy * 16 * LV_ABS(m->yy);
++    int64_t u0 = ((int64_t)m->x0 - 128) * 256 + IMAGE_PAD * 65536;
++    int64_t v0 = ((int64_t)m->y0 - 128) * 256 + IMAGE_PAD * 65536;
++    return u < INT32_MAX && v < INT32_MAX && u / 16 + LV_ABS(u0) < INT32_MAX &&
++           v / 16 + LV_ABS(v0) < INT32_MAX;
++}
++
++static edge_slot_t * prepare_edges(const lv_draw_task_t * task, const image_mapping_t * m)
++{
++    const lv_draw_image_dsc_t * d = task->draw_dsc;
++    lv_area_t bounds;
++    if(!relative_bounds(task, &bounds)) return NULL;
++    for(uint32_t i = 0; i < EDGE_SLOTS; i++) {
++        edge_slot_t * slot = &image_cache.edges[i];
++        if(slot->valid && slot->angle == d->rotation && slot->pivot.x == d->pivot.x &&
++           slot->pivot.y == d->pivot.y && lv_memcmp(&slot->bounds, &bounds, sizeof(bounds)) == 0) {
++            return slot->usable ? slot : NULL;
++        }
++    }
++    edge_slot_t * slot = &image_cache.edges[image_cache.next_slot];
++    image_cache.next_slot = (image_cache.next_slot + 1U) % EDGE_SLOTS;
++    slot->bounds = bounds;
++    slot->pivot = d->pivot;
++    slot->angle = d->rotation;
++    slot->count = 0;
++    slot->valid = true;
++    slot->usable = false;
++    const lv_image_dsc_t * src = d->src;
++    int32_t w = src->header.w, h = src->header.h;
++    for(int32_t y = bounds.y1; y <= bounds.y2; y++) {
++        int32_t row_x = m->x0 + ((m->xy * y) >> 8);
++        int32_t row_y = m->y0 + ((m->yy * y) >> 8);
++        int32_t u = m->xx * bounds.x1, v = m->yx * bounds.x1;
++        for(int32_t x = bounds.x1; x <= bounds.x2; x++) {
++            int32_t sx = row_x + (u >> 8), sy = row_y + (v >> 8);
++            u += m->xx;
++            v += m->yx;
++            if(sx >= 0 && sy >= 0 && sx < w * 256 && sy < h * 256) {
++                int32_t ix = ((sx - 128) >> 8) + 1, iy = ((sy - 128) >> 8) + 1;
++                if(image_cache.correction[iy * (w + 1) + ix] != 0U) {
++                    if(slot->count == EDGE_POINTS) return NULL;
++                    slot->points[slot->count++] = (edge_point_t) {
++                        .x = x, .y = y,
++                        .color = lv_draw_sw_transform_argb8888_pixel(src->data, w, h, src->header.stride, sx, sy)
++                    };
++                }
++            }
++        }
++    }
++    slot->usable = true;
++    return slot;
++}
++
++static uint16_t blend_pixel(lv_color32_t src, uint16_t dst)
++{
++    if(src.alpha == 0U) return dst;
++    uint32_t r = src.red >> 3, g = src.green >> 2, b = src.blue >> 3;
++    if(src.alpha != 255U) {
++        uint32_t inv = 255U - src.alpha;
++        r += (((dst >> 11) & 31U) * inv) >> 8;
++        g += (((dst >> 5) & 63U) * inv) >> 8;
++        b += ((dst & 31U) * inv) >> 8;
++    }
++    return (uint16_t)((r << 11) | (g << 5) | b);
++}
++
++bool lv_draw_dave2d_image_d1_prepare(const lv_draw_task_t * task, d2_device * device)
++{
++    const lv_draw_image_dsc_t * d = task->draw_dsc;
++    lv_area_t target;
++    image_mapping_t m = image_mapping(d);
++    image_cache.target = NULL;
++    image_cache.patch_count = 0;
++    if(!lv_area_intersect(&target, &task->_real_area, &task->clip_area) ||
++       !lv_area_intersect(&target, &target, &task->target_layer->buf_area) ||
++       !mapping_safe(task, &target, &m) || !prepare_source(d->src, device)) return false;
++    edge_slot_t * slot = prepare_edges(task, &m);
++    if(slot == NULL) return false;
++    const lv_layer_t * layer = task->target_layer;
++    const lv_draw_buf_t * buf = layer->draw_buf;
++    for(uint32_t i = 0; i < slot->count; i++) {
++        const edge_point_t * point = &slot->points[i];
++        int32_t x = task->area.x1 + point->x, y = task->area.y1 + point->y;
++        if(x < target.x1 || x > target.x2 || y < target.y1 || y > target.y2) continue;
++        uint32_t offset = (y - layer->buf_area.y1) * buf->header.stride + (x - layer->buf_area.x1) * 2;
++        uint16_t background = ((const lv_draw_sw_halfword_t *)(buf->data + offset))->u16;
++        uint32_t n = image_cache.patch_count++;
++        image_cache.patches[n].offset = offset;
++        image_cache.patches[n].value = blend_pixel(point->color, background);
++    }
++    image_cache.target = buf;
++    image_cache.target_area = layer->buf_area;
++    return true;
++}
++
++d2_s32 lv_draw_dave2d_image_d1_encode(const lv_draw_task_t * task, d2_device * device,
++                                      const lv_area_t * target)
++{
++    const lv_draw_image_dsc_t * d = task->draw_dsc;
++    image_mapping_t m = image_mapping(d);
++    int32_t ox = task->area.x1 - task->target_layer->buf_area.x1;
++    int32_t oy = task->area.y1 - task->target_layer->buf_area.y1;
++    lv_area_t clip = *target;
++    lv_area_move(&clip, -task->target_layer->buf_area.x1, -task->target_layer->buf_area.y1);
++    uint32_t w = image_cache.header.w + 2U * IMAGE_PAD, h = image_cache.header.h + 2U * IMAGE_PAD;
++    if(d2_setfillmode(device, d2_fm_texture) != D2_OK ||
++       d2_settexture(device, image_cache.texture, w, w, h, d2_mode_argb8888) != D2_OK ||
++       d2_settexturemode(device, d2_tm_filter) != D2_OK ||
++       d2_settextureoperation(device, d2_to_copy, d2_to_copy, d2_to_copy, d2_to_copy) != D2_OK ||
++       d2_settexelcenter(device, 0, 0) != D2_OK ||
++       d2_settexturemapping(device, ox * 16, oy * 16, (m.x0 - 128) * 256 + (int32_t)(IMAGE_PAD * 65536U),
++                           (m.y0 - 128) * 256 + (int32_t)(IMAGE_PAD * 65536U), m.xx, m.xy, m.yx, m.yy) != D2_OK ||
++       d2_setalpha(device, 255) != D2_OK || d2_setalphamode(device, d2_am_constant) != D2_OK ||
++       d2_setblendmode(device, d2_bm_one, d2_bm_one_minus_alpha) != D2_OK ||
++       d2_setantialiasing(device, 0) != D2_OK ||
++       d2_cliprect(device, clip.x1, clip.y1, clip.x2, clip.y2) != D2_OK ||
++       d2_renderbox(device, clip.x1 * 16, clip.y1 * 16, lv_area_get_width(&clip) * 16,
++                    lv_area_get_height(&clip) * 16) != D2_OK || d2_setantialiasing(device, 1) != D2_OK) {
++        return D2_INVALIDENUM;
++    }
++    return D2_OK;
++}
++
++void lv_draw_dave2d_image_d1_complete(lv_layer_t * layer)
++{
++    LV_ASSERT(image_cache.target == layer->draw_buf);
++    LV_ASSERT(lv_memcmp(&image_cache.target_area, &layer->buf_area, sizeof(layer->buf_area)) == 0);
++    for(uint32_t i = 0; i < image_cache.patch_count; i++) {
++        ((lv_draw_sw_halfword_t *)(layer->draw_buf->data + image_cache.patches[i].offset))->u16 = image_cache.patches[i].value;
++    }
++    image_cache.patch_count = 0;
++    image_cache.target = NULL;
++}
++#endif
+diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d_image_d1.h b/src/draw/renesas/dave2d/lv_draw_dave2d_image_d1.h
+new file mode 100644
+index 000000000..e3894af77
+--- /dev/null
++++ b/src/draw/renesas/dave2d/lv_draw_dave2d_image_d1.h
+@@ -0,0 +1,22 @@
++/* SPDX-FileCopyrightText: Copyright The Zephyr Project Contributors */
++/* SPDX-License-Identifier: Apache-2.0 */
++#ifndef LV_DRAW_DAVE2D_IMAGE_D1_H
++#define LV_DRAW_DAVE2D_IMAGE_D1_H
++
++#include "lv_draw_dave2d.h"
++
++#if LV_USE_DRAW_DAVE2D && LV_DAVE2D_USE_D1_SYNC
++#define LV_DAVE2D_D1_TRANSFORM (LV_USE_DRAW_SW && LV_DRAW_SW_SUPPORT_ARGB8888 && \
++                              LV_DRAW_SW_SUPPORT_ARGB8888_PREMULTIPLIED && \
++                              LV_USE_DRAW_SW_ASM == LV_DRAW_SW_ASM_NEON && LV_USE_OS == LV_OS_NONE)
++#if LV_DAVE2D_D1_TRANSFORM
++/* The caller serializes preparation, execution, completion and invalidation. */
++bool lv_draw_dave2d_image_d1_supported(const lv_draw_task_t * task);
++bool lv_draw_dave2d_image_d1_prepare(const lv_draw_task_t * task, d2_device * device);
++d2_s32 lv_draw_dave2d_image_d1_encode(const lv_draw_task_t * task, d2_device * device,
++                                      const lv_area_t * target);
++void lv_draw_dave2d_image_d1_complete(lv_layer_t * layer);
++void lv_draw_dave2d_image_d1_drop(const void * src, d2_device * device);
++#endif
++#endif
++#endif
+diff --git a/src/draw/sw/lv_draw_sw_private.h b/src/draw/sw/lv_draw_sw_private.h
+index b4c86610d..ec7a467fe 100644
+--- a/src/draw/sw/lv_draw_sw_private.h
++++ b/src/draw/sw/lv_draw_sw_private.h
+@@ -62,6 +62,13 @@ typedef struct {
+  * GLOBAL PROTOTYPES
+  **********************/
+ 
++#if LV_DRAW_SW_SUPPORT_ARGB8888
++/* Return the AA transform's premultiplied sample at a source coordinate in 24.8.
++ * Source pixels and stride must be word-aligned, as for the full SW transform. */
++lv_color32_t lv_draw_sw_transform_argb8888_pixel(const uint8_t * src, int32_t w, int32_t h,
++                                                int32_t stride, int32_t x, int32_t y);
++#endif
++
+ /**********************
+  *      MACROS
+  **********************/
+diff --git a/src/draw/sw/lv_draw_sw_transform.c b/src/draw/sw/lv_draw_sw_transform.c
+index bf2a248c9..4ab2661d9 100644
+--- a/src/draw/sw/lv_draw_sw_transform.c
++++ b/src/draw/sw/lv_draw_sw_transform.c
+@@ -6,7 +6,7 @@
+ /*********************
+  *      INCLUDES
+  *********************/
+-#include "lv_draw_sw.h"
++#include "lv_draw_sw_private.h"
+ #include "blend/lv_draw_sw_blend_private.h"
+ #if LV_USE_DRAW_SW
+ 
+@@ -1645,4 +1645,20 @@ static void transform_safe_range(int32_t xs_ups, int32_t ys_ups, int32_t xs_step
+     *res_to = xb;
+ }
+ 
++#if LV_DRAW_SW_SUPPORT_ARGB8888
++lv_color32_t lv_draw_sw_transform_argb8888_pixel(const uint8_t * src, int32_t w, int32_t h,
++                                                int32_t stride, int32_t x, int32_t y)
++{
++    lv_color32_t color = {0};
++    /* Keep the same fast/checked filter split as transform_argb8888(). */
++    if(x >= 256 && x < (w - 1) * 256 && y >= 256 && y < (h - 1) * 256) {
++        argb8888_row_fast(src, stride, x, y, 0, 0, 0, 1, 0, &color);
++    }
++    else {
++        argb8888_row_checked(src, w, h, stride, x, y, 0, 0, 0, 1, 0, INT32_MAX, &color, true);
++    }
++    return color;
++}
++#endif
++
+ #endif /*LV_USE_DRAW_SW*/

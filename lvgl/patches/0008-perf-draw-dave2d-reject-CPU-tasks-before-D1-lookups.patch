@@ -1,0 +1,92 @@
+From e97eab7e216f722d7aba455666e4e6ed0f7ac210 Mon Sep 17 00:00:00 2001
+From: Huy Le Anh <huy.le.ud@bp.renesas.com>
+Date: Wed, 23 Dec 2026 09:41:40 +0700
+Subject: [PATCH 08/14] perf(draw/dave2d): reject CPU tasks before D1 lookups
+
+Reject unsupported work early while validating every GPU candidate.
+
+Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
+---
+ src/draw/renesas/dave2d/lv_draw_dave2d.c | 40 ++++++++++++++++++------
+ 1 file changed, 30 insertions(+), 10 deletions(-)
+
+diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d.c b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+index 633c98f9a..835ed674b 100644
+--- a/src/draw/renesas/dave2d/lv_draw_dave2d.c
++++ b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+@@ -353,9 +353,21 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+         return 0;
+ 
+ #if LV_DAVE2D_USE_D1_SYNC
++    switch(t->type) {
++        case LV_DRAW_TASK_TYPE_FILL:
++        case LV_DRAW_TASK_TYPE_IMAGE:
++#if LV_DAVE2D_D1_LABEL
++        case LV_DRAW_TASK_TYPE_LABEL:
++#endif
++            break;
++        default:
++            return 0;
++    }
++
+     const lv_layer_t * layer = t->target_layer;
+     const lv_draw_buf_t * buf = layer->draw_buf;
+     lv_area_t clip;
++    const lv_image_dsc_t * image_src = NULL;
+ #if LV_DRAW_TRANSFORM_USE_MATRIX
+     if(!lv_matrix_is_identity(&t->matrix)) return 0;
+ #endif
+@@ -365,7 +377,6 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+        buf->header.w < 2 || buf->header.h < 2 || buf->header.w > 1024 || buf->header.h > 1024 ||
+        buf->header.stride < buf->header.w * 2U || (buf->header.stride & 1U) ||
+        (uint64_t)buf->header.stride * buf->header.h > buf->data_size ||
+-       d1_memsize(buf->data) < buf->data_size ||
+        !lv_area_intersect(&clip, &t->area, &t->clip_area) ||
+        !lv_area_intersect(&clip, &clip, &layer->buf_area)) return 0;
+ 
+@@ -387,14 +398,14 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+            image->skew_x || image->skew_y || image->tile || image->clip_radius ||
+            image->bitmap_mask_src || image->colorkey || image->blend_mode != LV_BLEND_MODE_NORMAL) return 0;
+ 
+-        const lv_image_dsc_t * src = image->src;
+-        if(!src->data || src->header.cf != LV_COLOR_FORMAT_RGB565 ||
+-           (src->header.flags & ~(LV_IMAGE_FLAGS_ALLOCATED | LV_IMAGE_FLAGS_MODIFIABLE)) ||
+-           src->header.w != lv_area_get_width(&t->area) || src->header.h != lv_area_get_height(&t->area) ||
+-           src->header.h > 1024 || src->header.stride >= 4096 || (src->header.stride & 1U) ||
+-           src->header.stride < src->header.w * 2U || src->data == buf->data ||
+-           (uint64_t)src->header.stride * src->header.h > src->data_size ||
+-           d1_memsize((void *)src->data) < src->data_size) return 0;
++        image_src = image->src;
++        if(!image_src->data || image_src->header.cf != LV_COLOR_FORMAT_RGB565 ||
++           (image_src->header.flags & ~(LV_IMAGE_FLAGS_ALLOCATED | LV_IMAGE_FLAGS_MODIFIABLE)) ||
++           image_src->header.w != lv_area_get_width(&t->area) ||
++           image_src->header.h != lv_area_get_height(&t->area) ||
++           image_src->header.h > 1024 || image_src->header.stride >= 4096 || (image_src->header.stride & 1U) ||
++           image_src->header.stride < image_src->header.w * 2U || image_src->data == buf->data ||
++           (uint64_t)image_src->header.stride * image_src->header.h > image_src->data_size) return 0;
+     }
+     else if(t->type == LV_DRAW_TASK_TYPE_FILL) {
+         const lv_draw_fill_dsc_t * fill = t->draw_dsc;
+@@ -415,12 +426,21 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+            label->outline_stroke_opa != LV_OPA_TRANSP ||
+            label->sel_start != LV_DRAW_LABEL_NO_TXT_SEL ||
+            label->sel_end != LV_DRAW_LABEL_NO_TXT_SEL) return 0;
++    }
++#endif
++    else return 0;
++
++    /* Reject software-only work before the locked D1 allocation lookups. */
++    if(d1_memsize(buf->data) < buf->data_size ||
++       (image_src != NULL && d1_memsize((void *)image_src->data) < image_src->data_size)) return 0;
++
++#if LV_DAVE2D_D1_LABEL
++    if(t->type == LV_DRAW_TASK_TYPE_LABEL) {
+         t->preferred_draw_unit_id = DRAW_UNIT_ID_DAVE2D;
+         t->preference_score = 0;
+         return 0;
+     }
+ #endif
+-    else return 0;
+ #endif
+ 
+     switch(t->type) {

@@ -1,0 +1,362 @@
+From a7ede97504050818b81b019fbd78ff8964462b6e Mon Sep 17 00:00:00 2001
+From: Huy Le Anh <huy.le.ud@bp.renesas.com>
+Date: Wed, 23 Dec 2026 09:41:40 +0700
+Subject: [PATCH 04/14] perf(draw/dave2d): batch D1 rendering tasks
+
+Batch ordered tasks and drain before software access or layer changes.
+Use the configured target-size ownership hook when available.
+
+Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
+---
+ src/draw/lv_draw.c                       |   8 +-
+ src/draw/renesas/dave2d/lv_draw_dave2d.c | 222 +++++++++++++++++------
+ 2 files changed, 172 insertions(+), 58 deletions(-)
+
+diff --git a/src/draw/lv_draw.c b/src/draw/lv_draw.c
+index 2524321bb..c6d9ba713 100644
+--- a/src/draw/lv_draw.c
++++ b/src/draw/lv_draw.c
+@@ -199,7 +199,8 @@ void lv_draw_finalize_task_creation(lv_layer_t * layer, lv_draw_task_t * t)
+ 
+ void lv_draw_wait_for_finish(void)
+ {
+-#if LV_USE_OS
++#if LV_USE_OS || (defined(LV_DAVE2D_USE_D1_ALLOC) && LV_DAVE2D_USE_D1_ALLOC)
++    /* D1 hardware batches also need completion without an LVGL OSAL. */
+     LV_PROFILER_DRAW_BEGIN;
+     lv_draw_unit_t * u = _draw_info.unit_head;
+     while(u) {
+@@ -353,10 +354,11 @@ lv_draw_task_t * lv_draw_get_next_available_task(lv_layer_t * layer, lv_draw_tas
+ 
+     LV_PROFILER_DRAW_BEGIN;
+ 
+-    /*If the first task covers the whole layer, there cannot be independent areas.*/
++    /*A full-layer task blocks other units, but its own queued work stays ordered.*/
+     if(layer->draw_task_head) {
+         lv_draw_task_t * t = layer->draw_task_head;
+         if(t->state != LV_DRAW_TASK_STATE_WAITING &&
++           !(t->state == LV_DRAW_TASK_STATE_QUEUED && t->preferred_draw_unit_id == draw_unit_id) &&
+            t->area.x1 <= layer->buf_area.x1 && t->area.x2 >= layer->buf_area.x2 &&
+            t->area.y1 <= layer->buf_area.y1 && t->area.y2 >= layer->buf_area.y2) {
+             LV_PROFILER_DRAW_END;
+@@ -626,7 +628,7 @@ void lv_draw_layer_deinit(lv_layer_t * layer)
+ 
+     lv_draw_task_t * t = layer->draw_task_head;
+     while(t) {
+-        if(t->state == LV_DRAW_TASK_STATE_IN_PROGRESS) {
++        if(t->state == LV_DRAW_TASK_STATE_IN_PROGRESS || t->state == LV_DRAW_TASK_STATE_QUEUED) {
+             LV_LOG_WARN("Deiniting a layer with a task in progress, waiting for the draw units");
+             lv_draw_wait_for_finish();
+             break;
+diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d.c b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+index 3ee217238..57a489bbf 100644
+--- a/src/draw/renesas/dave2d/lv_draw_dave2d.c
++++ b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+@@ -67,6 +67,16 @@ void dave2d_execute_dlist_and_flush(void);
+ 
+ static d2_device * _d2_handle;
+ 
++#if LV_DAVE2D_USE_D1_SYNC
++#ifndef LV_DAVE2D_D1_BATCH_TASKS
++    #define LV_DAVE2D_D1_BATCH_TASKS 32
++#endif
++#if LV_DAVE2D_D1_BATCH_TASKS < 1 || LV_DAVE2D_D1_BATCH_TASKS > 32
++    #error "D1 batches must contain between 1 and 32 tasks"
++#endif
++
++#endif
++
+ #if LV_DAVE2D_USE_D1_ALLOC
+ static void * dave2d_buf_malloc(size_t size, lv_color_format_t cf)
+ {
+@@ -87,8 +97,22 @@ static d2_renderbuffer * _renderbuffer;
+ /* Label dedicated render buffer, used to carry only label related dave commands */
+ static d2_renderbuffer * _label_renderbuffer;
+ 
++#if LV_DAVE2D_USE_D1_SYNC
++static struct {
++    lv_layer_t * layer;
++    lv_draw_task_t * tasks[LV_DAVE2D_D1_BATCH_TASKS];
++    uint32_t count;
++} d1_batch;
++#ifndef LV_DAVE2D_D1_BATCH_DONE
++    #define LV_DAVE2D_D1_BATCH_DONE(count, reason) do { LV_UNUSED(count); LV_UNUSED(reason); } while(0)
++#endif
++static void dave2d_d1_flush(const char * reason);
++#endif
++
+ static lv_ll_t  draw_tasks_on_dlist;
++#if !LV_DAVE2D_USE_D1_SYNC
+ static uint32_t draw_pressure = 0;
++#endif
+ 
+ #if LV_USE_OS
+     lv_mutex_t xd2Semaphore;
+@@ -293,7 +317,7 @@ static bool lv_draw_dave2d_image_color_format_supported(lv_color_format_t color_
+ 
+ #define USE_D2 (1)
+ 
+-static int32_t _dave2d_evaluate(lv_draw_unit_t * u, lv_draw_task_t * t)
++static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+ {
+     LV_UNUSED(u);
+     int32_t ret = 0;
+@@ -468,10 +492,27 @@ static int32_t _dave2d_evaluate(lv_draw_unit_t * u, lv_draw_task_t * t)
+ }
+ 
+ 
++static int32_t _dave2d_evaluate(lv_draw_unit_t * unit, lv_draw_task_t * task)
++{
++    int32_t result = dave2d_evaluate_task(unit, task);
++#if LV_DAVE2D_USE_D1_SYNC
++    /* Drain before a software task can read or write any pending target. */
++    if(task->preferred_draw_unit_id != DRAW_UNIT_ID_DAVE2D) {
++        dave2d_d1_flush("software");
++    }
++#endif
++    return result;
++}
++
+ #if LV_DAVE2D_USE_D1_SYNC
+ static int dave2d_unmap_target(const lv_draw_task_t * task, void * buffer, const lv_area_t * clip)
+ {
+-#if defined(LV_DAVE2D_UNMAP_TARGET_RANGE)
++#if defined(LV_DAVE2D_UNMAP_TARGET_SIZE)
++    const lv_draw_buf_t * draw_buf = task->target_layer->draw_buf;
++    LV_UNUSED(clip);
++    return LV_DAVE2D_UNMAP_TARGET_SIZE(buffer, draw_buf->header.stride * draw_buf->header.h);
++#else
++#if defined(LV_DAVE2D_UNMAP_TARGET_RANGE) && LV_DAVE2D_D1_BATCH_TASKS == 1
+     const lv_layer_t * layer = task->target_layer;
+     const lv_draw_buf_t * draw_buf = layer->draw_buf;
+ 
+@@ -523,6 +564,7 @@ static int dave2d_unmap_target(const lv_draw_task_t * task, void * buffer, const
+ #endif
+ 
+     return d1_unmapvidmem(d2_level1interface(_d2_handle), buffer);
++#endif
+ }
+ #endif
+ 
+@@ -538,8 +580,121 @@ static LV_NORETURN void dave2d_fail_stop(const char * message)
+ }
+ #endif
+ 
++#if LV_DAVE2D_USE_D1_SYNC
++/* Descriptors stay queued until the entire batch is visible to the CPU. */
++static void dave2d_d1_flush(const char * reason)
++{
++    if(d1_batch.count == 0) return;
++
++    lv_layer_t * layer = d1_batch.layer;
++    const lv_draw_buf_t * dst = layer->draw_buf;
++    void * buffer = dst->data;
++    lv_area_t target;
++    lv_draw_task_t * first = d1_batch.tasks[0];
++    uint32_t count = d1_batch.count;
++
++    if(!lv_area_intersect(&target, &first->area, &first->clip_area) ||
++       !lv_area_intersect(&target, &target, &layer->buf_area)) {
++        dave2d_fail_stop("Queued D/AVE2D task lost its target");
++    }
++    if(!dave2d_unmap_target(first, buffer, &target) ||
++       d2_selectrenderbuffer(_d2_handle, _renderbuffer) != D2_OK ||
++       d2_framebuffer(_d2_handle, buffer, dst->header.stride / 2U,
++                      dst->header.w, dst->header.h, d2_mode_rgb565) != D2_OK ||
++       d2_setblendmode(_d2_handle, d2_bm_one, d2_bm_zero) != D2_OK) {
++        dave2d_fail_stop("Could not prepare the D/AVE2D batch");
++    }
++
++    for(uint32_t i = 0; i < count; i++) {
++        lv_draw_task_t * task = d1_batch.tasks[i];
++        if(!lv_area_intersect(&target, &task->area, &task->clip_area) ||
++           !lv_area_intersect(&target, &target, &layer->buf_area)) continue;
++
++        int32_t x = target.x1 - layer->buf_area.x1;
++        int32_t y = target.y1 - layer->buf_area.y1;
++        int32_t w = lv_area_get_width(&target);
++        int32_t h = lv_area_get_height(&target);
++        d2_s32 status;
++
++        if(task->type == LV_DRAW_TASK_TYPE_IMAGE) {
++            const lv_draw_image_dsc_t * image = task->draw_dsc;
++            const lv_image_dsc_t * src = image->src;
++
++            status = d2_setblitsrc(_d2_handle, (void *)src->data, src->header.stride / 2U,
++                                   src->header.w, src->header.h, d2_mode_rgb565);
++            if(status == D2_OK) {
++                status = d2_blitcopy(_d2_handle, w, h, target.x1 - task->area.x1,
++                                     target.y1 - task->area.y1, D2_FIX4(w), D2_FIX4(h),
++                                     (d2_point)(x * 16), (d2_point)(y * 16), 0);
++            }
++        }
++        else {
++            const lv_draw_fill_dsc_t * fill = task->draw_dsc;
++
++            /* Restore material state after a blit in the same display list. */
++            status = d2_setfillmode(_d2_handle, d2_fm_color);
++            if(status == D2_OK) {
++                status = d2_setcolor(_d2_handle, 0,
++                                     lv_draw_dave2d_lv_colour_to_d2_colour(fill->color));
++            }
++            if(status == D2_OK) {
++                status = d2_renderbox(_d2_handle, (d2_point)(x * 16), (d2_point)(y * 16),
++                                      D2_FIX4(w), D2_FIX4(h));
++            }
++        }
++        if(status != D2_OK) dave2d_fail_stop("Could not encode the D/AVE2D batch");
++    }
++
++    if(d2_executerenderbuffer(_d2_handle, _renderbuffer, 0) != D2_OK ||
++       d2_flushframe(_d2_handle) != D2_OK ||
++       d1_mapvidmem(d2_level1interface(_d2_handle), buffer, d1_mf_readwrite) != buffer) {
++        dave2d_fail_stop("Could not complete the D/AVE2D batch");
++    }
++    for(uint32_t i = 0; i < count; i++) {
++        d1_batch.tasks[i]->state = LV_DRAW_TASK_STATE_FINISHED;
++    }
++    d1_batch.count = 0;
++    d1_batch.layer = NULL;
++    LV_DAVE2D_D1_BATCH_DONE(count, reason);
++    lv_draw_dispatch_request();
++}
++
++
++
++static int32_t dave2d_dispatch_d1(lv_draw_unit_t * draw_unit, lv_layer_t * layer)
++{
++    if(d1_batch.count != 0 && d1_batch.layer != layer) {
++        dave2d_d1_flush("target");
++    }
++
++    lv_draw_task_t * task = lv_draw_get_next_available_task(layer, NULL, DRAW_UNIT_ID_DAVE2D);
++    if(task == NULL || task->preferred_draw_unit_id != DRAW_UNIT_ID_DAVE2D) {
++        return LV_DRAW_UNIT_IDLE;
++    }
++    if(lv_draw_layer_alloc_buf(layer) == NULL) {
++        task->state = LV_DRAW_TASK_STATE_FAILED;
++        return LV_DRAW_UNIT_IDLE;
++    }
++
++    task->draw_unit = draw_unit;
++    task->state = LV_DRAW_TASK_STATE_QUEUED;
++    d1_batch.layer = layer;
++    d1_batch.tasks[d1_batch.count++] = task;
++
++    if(d1_batch.count == LV_DAVE2D_D1_BATCH_TASKS) {
++        dave2d_d1_flush("limit");
++    }
++    lv_draw_dispatch_request();
++    return 1;
++}
++#endif
++
+ static int32_t lv_draw_dave2d_dispatch(lv_draw_unit_t * draw_unit, lv_layer_t * layer)
+ {
++#if LV_DAVE2D_USE_D1_SYNC
++    return dave2d_dispatch_d1(draw_unit, layer);
++#else
++
+     lv_draw_dave2d_unit_t * draw_dave2d_unit = (lv_draw_dave2d_unit_t *) draw_unit;
+ 
+     if(draw_dave2d_unit->task_act) {
+@@ -609,64 +764,12 @@ static int32_t lv_draw_dave2d_dispatch(lv_draw_unit_t * draw_unit, lv_layer_t *
+          */
+         draw_dave2d_unit->task_act = t;
+         draw_dave2d_unit->task_act->state = LV_DRAW_TASK_STATE_IN_PROGRESS;
+-#if LV_DAVE2D_USE_D1_SYNC
+-        if(d2_selectrenderbuffer(_d2_handle, _renderbuffer) != D2_OK) {
+-            dave2d_fail_stop("Could not select the D/AVE2D render buffer");
+-        }
+-
+-        /* Transfer complete owned lines before generating hardware addresses. */
+-        lv_area_t target;
+-        if(!lv_area_intersect(&target, &t->area, &t->clip_area) ||
+-           !lv_area_intersect(&target, &target, &layer->buf_area)) {
+-            t->state = LV_DRAW_TASK_STATE_FINISHED;
+-            draw_dave2d_unit->task_act = NULL;
+-            lv_draw_dispatch_request();
+-            return 1;
+-        }
+-        if(!dave2d_unmap_target(t, buf, &target)) {
+-            dave2d_fail_stop("Could not transfer the draw buffer to D/AVE2D");
+-        }
+-        const lv_draw_buf_t * dst = layer->draw_buf;
+-        int32_t x = target.x1 - layer->buf_area.x1;
+-        int32_t y = target.y1 - layer->buf_area.y1;
+-        int32_t w = lv_area_get_width(&target);
+-        int32_t h = lv_area_get_height(&target);
+-        d2_s32 status = d2_framebuffer(_d2_handle, buf, dst->header.stride / 2U,
+-                                       dst->header.w, dst->header.h, d2_mode_rgb565);
+-        if(status == D2_OK && t->type == LV_DRAW_TASK_TYPE_IMAGE) {
+-            const lv_draw_image_dsc_t * image = t->draw_dsc;
+-            const lv_image_dsc_t * src = image->src;
+-            status = d2_setblitsrc(_d2_handle, (void *)src->data, src->header.stride / 2U,
+-                                   src->header.w, src->header.h, d2_mode_rgb565);
+-            if(status == D2_OK)
+-                status = d2_blitcopy(_d2_handle, w, h, target.x1 - t->area.x1, target.y1 - t->area.y1,
+-                                     D2_FIX4(w), D2_FIX4(h), D2_FIX4(x), D2_FIX4(y), 0);
+-        }
+-        else if(status == D2_OK) {
+-            const lv_draw_fill_dsc_t * fill = t->draw_dsc;
+-            status = d2_setcolor(_d2_handle, 0, lv_draw_dave2d_lv_colour_to_d2_colour(fill->color));
+-            if(status == D2_OK)
+-                status = d2_renderbox(_d2_handle, D2_FIX4(x), D2_FIX4(y), D2_FIX4(w), D2_FIX4(h));
+-        }
+-        if(status != D2_OK) dave2d_fail_stop("Could not encode RGB565 draw task");
+-
+-        if(d2_executerenderbuffer(_d2_handle, _renderbuffer, 0) != D2_OK) {
+-            dave2d_fail_stop("Could not submit the D/AVE2D display list");
+-        }
+-        if(d2_flushframe(_d2_handle) != D2_OK) {
+-            dave2d_fail_stop("D/AVE2D did not complete the display list");
+-        }
+ 
+-        /* Software fallback and flush may read the target only after completion. */
+-        if(d1_mapvidmem(d2_level1interface(_d2_handle), buf, d1_mf_readwrite) != buf) {
+-            dave2d_fail_stop("Could not return the D/AVE2D draw buffer to the CPU");
+-        }
+-#else
+         d2_selectrenderbuffer(_d2_handle, _renderbuffer);
+         execute_drawing(draw_dave2d_unit);
+         d2_executerenderbuffer(_d2_handle, _renderbuffer, 0);
+         d2_flushframe(_d2_handle);
+-#endif
++
+ 
+         draw_dave2d_unit->task_act->state = LV_DRAW_TASK_STATE_FINISHED;
+         draw_dave2d_unit->task_act = NULL;
+@@ -674,10 +777,16 @@ static int32_t lv_draw_dave2d_dispatch(lv_draw_unit_t * draw_unit, lv_layer_t *
+ 
+         return 1;
+     }
++#endif
+ }
+ 
+ static int32_t _dave2d_wait_finish(lv_draw_unit_t * draw_unit)
+ {
++#if LV_DAVE2D_USE_D1_SYNC
++    LV_UNUSED(draw_unit);
++    dave2d_d1_flush("wait");
++    return 0;
++#else
+     /* If the drawing pipeline is waiting it means the pressure for drawing
+      * has been maxed out, defer the block of tasks to be rendered by the
+      * Dave and wait for its interrupt. (Dave2D driver is RTOS aware, no need for semaphores);
+@@ -695,6 +804,7 @@ static int32_t _dave2d_wait_finish(lv_draw_unit_t * draw_unit)
+     draw_pressure = 0;
+ 
+     return 0;
++#endif
+ }
+ 
+ #if !LV_DAVE2D_USE_D1_SYNC
+@@ -778,6 +888,8 @@ static void execute_drawing(lv_draw_dave2d_unit_t * u)
+ static int32_t dave2d_delete(lv_draw_unit_t * draw_unit)
+ {
+     LV_UNUSED(draw_unit);
++    dave2d_d1_flush("delete");
++
+ 
+     /* The SDK closes its default lists; the renderer owns these two. */
+     if(d2_freerenderbuffer(_d2_handle, _label_renderbuffer) != D2_OK ||

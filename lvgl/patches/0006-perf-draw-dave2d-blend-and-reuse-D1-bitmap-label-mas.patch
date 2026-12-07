@@ -1,0 +1,624 @@
+From 728ca4c80fdd4dd27916884201a6bb4be7b25292 Mon Sep 17 00:00:00 2001
+From: Huy Le Anh <huy.le.ud@bp.renesas.com>
+Date: Wed, 23 Dec 2026 09:41:40 +0700
+Subject: [PATCH 06/14] perf(draw/dave2d): blend and reuse D1 bitmap-label
+ masks
+
+Build masks directly in D1 memory and reuse eligible static-label
+masks.
+Keep expensive one-shot labels on software and release temporary
+masks.
+
+Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
+---
+ src/draw/renesas/dave2d/lv_draw_dave2d.c | 517 ++++++++++++++++++++++-
+ 1 file changed, 514 insertions(+), 3 deletions(-)
+
+diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d.c b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+index 57a489bbf..2ef98f890 100644
+--- a/src/draw/renesas/dave2d/lv_draw_dave2d.c
++++ b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+@@ -9,7 +9,10 @@
+ #include "lv_draw_dave2d.h"
+ #if LV_USE_DRAW_DAVE2D
+ #include "../../lv_draw_buf_private.h"
++#include "../../lv_draw_label_private.h"
++#include "../../../font/lv_font_private.h"
+ #include "../../../misc/lv_area_private.h"
++#include "../../../misc/lv_text_private.h"
+ 
+ /*********************
+  *      DEFINES
+@@ -52,6 +55,7 @@ static void lv_draw_buf_dave2d_init_handlers(void);
+ #if LV_DAVE2D_USE_D1_SYNC
+ static LV_NORETURN void dave2d_fail_stop(const char * message);
+ static int32_t dave2d_delete(lv_draw_unit_t * draw_unit);
++static void dave2d_layer_event(lv_event_t * event);
+ #endif
+ 
+ static bool lv_draw_dave2d_image_color_format_supported(lv_color_format_t color_format);
+@@ -107,6 +111,16 @@ static struct {
+     #define LV_DAVE2D_D1_BATCH_DONE(count, reason) do { LV_UNUSED(count); LV_UNUSED(reason); } while(0)
+ #endif
+ static void dave2d_d1_flush(const char * reason);
++#if LV_DAVE2D_D1_LABEL
++static bool dave2d_text_static(const lv_draw_label_dsc_t * label)
++{
++    return label->text_static && !label->text_local && label->hint == NULL &&
++           label->text_length == LV_TEXT_LEN_MAX && (label->flag & ~LV_TEXT_FLAG_FIT) == 0;
++}
++
++static void dave2d_text_encode(lv_draw_task_t * task);
++static void dave2d_text_done(void);
++#endif
+ #endif
+ 
+ static lv_ll_t  draw_tasks_on_dlist;
+@@ -164,6 +178,7 @@ void lv_draw_dave2d_init(void)
+     draw_dave2d_unit->base_unit.wait_for_finish_cb = _dave2d_wait_finish;
+ #if LV_DAVE2D_USE_D1_SYNC
+     draw_dave2d_unit->base_unit.delete_cb = dave2d_delete;
++    draw_dave2d_unit->base_unit.event_cb = dave2d_layer_event;
+ #endif
+     draw_dave2d_unit->base_unit.name = "DAVE2D";
+     draw_dave2d_unit->idx = DRAW_UNIT_ID_DAVE2D;
+@@ -344,8 +359,16 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+        !lv_area_intersect(&clip, &t->area, &t->clip_area) ||
+        !lv_area_intersect(&clip, &clip, &layer->buf_area)) return 0;
+ 
+-    /* A separate synchronous submission costs more than software on small areas. */
+-    if(lv_area_get_size(&clip) < 4096U) return 0;
++    /* Small static labels require bounded target transfers and a reusable mask. */
++    uint32_t min_pixels = t->type == LV_DRAW_TASK_TYPE_LABEL ? 8192U : 4096U;
++#if LV_DAVE2D_D1_LABEL && defined(LV_DAVE2D_UNMAP_TARGET_SIZE)
++    if(t->type == LV_DRAW_TASK_TYPE_LABEL && lv_area_get_size(&t->area) < 4096U &&
++       dave2d_text_static(t->draw_dsc)) {
++        uint32_t pitch = ((uint32_t)lv_area_get_width(&clip) + 31U) & ~31U;
++        if((uint64_t)pitch * (uint32_t)lv_area_get_height(&clip) <= 4096U) min_pixels = 512U;
++    }
++#endif
++    if(lv_area_get_size(&clip) < min_pixels) return 0;
+     if(t->type == LV_DRAW_TASK_TYPE_IMAGE) {
+         const lv_draw_image_dsc_t * image = t->draw_dsc;
+         if(lv_image_src_get_type(image->src) != LV_IMAGE_SRC_VARIABLE ||
+@@ -367,6 +390,21 @@ static int32_t dave2d_evaluate_task(lv_draw_unit_t * u, lv_draw_task_t * t)
+         const lv_draw_fill_dsc_t * fill = t->draw_dsc;
+         if(fill->grad.dir != LV_GRAD_DIR_NONE || fill->radius || fill->opa != LV_OPA_COVER) return 0;
+     }
++#if LV_DAVE2D_D1_LABEL
++    else if(t->type == LV_DRAW_TASK_TYPE_LABEL) {
++        const lv_draw_label_dsc_t * label = t->draw_dsc;
++        if(label->font == NULL || !label->font->static_bitmap ||
++           label->font->get_glyph_bitmap != lv_font_get_bitmap_fmt_txt ||
++           (label->flag & LV_TEXT_FLAG_RECOLOR) != 0 ||
++           label->opa != LV_OPA_COVER || label->rotation != 0 || label->decor != LV_TEXT_DECOR_NONE ||
++           label->outline_stroke_opa != LV_OPA_TRANSP ||
++           label->sel_start != LV_DRAW_LABEL_NO_TXT_SEL ||
++           label->sel_end != LV_DRAW_LABEL_NO_TXT_SEL) return 0;
++        t->preferred_draw_unit_id = DRAW_UNIT_ID_DAVE2D;
++        t->preference_score = 0;
++        return 0;
++    }
++#endif
+     else return 0;
+ #endif
+ 
+@@ -610,6 +648,12 @@ static void dave2d_d1_flush(const char * reason)
+         if(!lv_area_intersect(&target, &task->area, &task->clip_area) ||
+            !lv_area_intersect(&target, &target, &layer->buf_area)) continue;
+ 
++#if LV_DAVE2D_D1_LABEL
++        if(task->type == LV_DRAW_TASK_TYPE_LABEL) {
++            dave2d_text_encode(task);
++            continue;
++        }
++#endif
+         int32_t x = target.x1 - layer->buf_area.x1;
+         int32_t y = target.y1 - layer->buf_area.y1;
+         int32_t w = lv_area_get_width(&target);
+@@ -651,6 +695,9 @@ static void dave2d_d1_flush(const char * reason)
+         dave2d_fail_stop("Could not complete the D/AVE2D batch");
+     }
+     for(uint32_t i = 0; i < count; i++) {
++#if LV_DAVE2D_D1_LABEL
++        if(d1_batch.tasks[i]->type == LV_DRAW_TASK_TYPE_LABEL) dave2d_text_done();
++#endif
+         d1_batch.tasks[i]->state = LV_DRAW_TASK_STATE_FINISHED;
+     }
+     d1_batch.count = 0;
+@@ -659,6 +706,440 @@ static void dave2d_d1_flush(const char * reason)
+     lv_draw_dispatch_request();
+ }
+ 
++#if LV_DAVE2D_D1_LABEL
++#if LV_USE_DRAW_SW_ASM == LV_DRAW_SW_ASM_NEON
++#include <arm_neon.h>
++#endif
++
++#define D1_GLYPH_SLOTS 96U
++#define D1_GLYPH_SIDE 32U
++#define D1_LABEL_GLYPHS 512U
++#define D1_TEXT_MASK_BYTES 65536U
++#define D1_TEXT_OVERLAP_PIXELS 1024U
++
++static struct {
++    uint8_t glyph_data[D1_GLYPH_SLOTS][D1_GLYPH_SIDE * D1_GLYPH_SIDE];
++    uint8_t * mask;
++    uint8_t * gpu_mask;
++    uint8_t * gpu_overlap;
++    uint32_t overlap_count;
++    uint32_t overlap_pitch;
++    lv_area_t overlap_area;
++    struct {
++        uint16_t offset;
++        uint8_t alpha;
++    } overlap_pixels[D1_TEXT_OVERLAP_PIXELS];
++    bool failed;
++    bool overlap;
++    bool tight;
++    uint32_t count;
++    uint32_t misses;
++    uint32_t generation;
++    uint32_t pitch;
++    int32_t row_right[1024];
++    lv_area_t clip;
++    lv_area_t ink;
++    struct {
++        const lv_font_t * font;
++        const void * font_dsc;
++        uint32_t glyph;
++        uint16_t w;
++        uint16_t h;
++        bool valid;
++    } slots[D1_GLYPH_SLOTS];
++} d1_text;
++
++typedef struct {
++    const char * text;
++    const lv_font_t * font;
++    const void * font_dsc;
++    lv_area_t clip;
++    lv_point_t size;
++    int32_t letter_space, line_space, ofs_x, ofs_y;
++    lv_text_align_t align;
++    lv_base_dir_t bidi;
++    uint8_t flag, kerning, has_bided;
++} d1_text_key_t;
++
++static struct {
++    d1_text_key_t key;
++    lv_area_t ink;
++    uint32_t generation;
++    bool valid;
++    bool probed;
++    uint32_t probe_generation;
++    const lv_layer_t * probe_layer;
++} d1_text_cache;
++
++
++#ifndef LV_DAVE2D_D1_TEXT_DONE
++    #define LV_DAVE2D_D1_TEXT_DONE(glyphs, misses) do { LV_UNUSED(glyphs); LV_UNUSED(misses); } while(0)
++#endif
++#ifndef LV_DAVE2D_D1_TEXT_SKIP
++    #define LV_DAVE2D_D1_TEXT_SKIP(reason) LV_UNUSED((reason))
++#endif
++
++static inline void dave2d_glyph_row_copy(uint8_t * dst, const uint8_t * src, uint32_t size)
++{
++#if LV_USE_DRAW_SW_ASM == LV_DRAW_SW_ASM_NEON
++    if(size >= 8U) {
++        uint32_t end = size - 8U;
++        for(uint32_t x = 0; x < end; x += 8U) vst1_u8(dst + x, vld1_u8(src + x));
++        vst1_u8(dst + end, vld1_u8(src + end));
++    }
++    else {
++        for(uint32_t x = 0; x < size; x++) dst[x] = src[x];
++    }
++#else
++    lv_memcpy(dst, src, size);
++#endif
++}
++
++static void dave2d_text_glyph(lv_draw_task_t * task, lv_draw_glyph_dsc_t * glyph,
++                             lv_draw_fill_dsc_t * fill, const lv_area_t * area)
++{
++    LV_UNUSED(task);
++    LV_UNUSED(area);
++    if(d1_text.failed) return;
++    if(fill != NULL || glyph == NULL) {
++        d1_text.failed = true;
++        return;
++    }
++    lv_area_t clipped;
++    if(d1_text.tight && !lv_area_is_in(glyph->letter_coords, &d1_text.clip, 0)) {
++        lv_area_t visible;
++        if(!lv_area_intersect(&visible, glyph->letter_coords, &task->clip_area) ||
++           !lv_area_intersect(&visible, &visible, &task->target_layer->buf_area)) return;
++        /* Glyph overhang must retain software clipping semantics. */
++        if(!lv_area_is_in(&visible, &d1_text.clip, 0)) {
++            d1_text.failed = true;
++            return;
++        }
++    }
++    if(!lv_area_intersect(&clipped, glyph->letter_coords, &d1_text.clip)) return;
++
++    const lv_font_glyph_dsc_t * g = glyph->g;
++    const lv_font_t * font = g->resolved_font;
++    if(font == NULL || !font->static_bitmap || font->get_glyph_bitmap != lv_font_get_bitmap_fmt_txt ||
++       (glyph->format != LV_FONT_GLYPH_FORMAT_A1 && glyph->format != LV_FONT_GLYPH_FORMAT_A2 &&
++        glyph->format != LV_FONT_GLYPH_FORMAT_A4 && glyph->format != LV_FONT_GLYPH_FORMAT_A8) ||
++       glyph->rotation != 0 || glyph->opa != LV_OPA_COVER || g->box_w == 0 || g->box_h == 0 ||
++       g->box_w > D1_GLYPH_SIDE || g->box_h > D1_GLYPH_SIDE ||
++       d1_text.count == D1_LABEL_GLYPHS) {
++        d1_text.failed = true;
++        return;
++    }
++    /* A bounded direct-mapped cache avoids a linear search for every visible glyph. */
++    uint32_t slot = g->gid.index % D1_GLYPH_SLOTS;
++    if(!d1_text.slots[slot].valid || d1_text.slots[slot].font != font ||
++       d1_text.slots[slot].font_dsc != font->dsc || d1_text.slots[slot].glyph != g->gid.index ||
++       d1_text.slots[slot].w != g->box_w || d1_text.slots[slot].h != g->box_h) {
++        const lv_draw_buf_t * bitmap = lv_font_get_glyph_bitmap_internal(glyph->g, glyph->_draw_buf);
++        if(bitmap == NULL || bitmap->header.cf != LV_COLOR_FORMAT_A8 ||
++           bitmap->header.stride < g->box_w || bitmap->header.h < g->box_h ||
++           (uint64_t)bitmap->header.stride * g->box_h > bitmap->data_size) {
++            d1_text.failed = true;
++            return;
++        }
++        for(uint32_t y = 0; y < g->box_h; y++) {
++            /* Match the RGB565 software blend's rounded five-bit alpha. */
++            for(uint32_t x = 0; x < g->box_w; x++) {
++                uint32_t alpha = bitmap->data[y * bitmap->header.stride + x];
++                alpha = ((alpha + 4U) >> 3U) << 3U;
++                d1_text.glyph_data[slot][y * D1_GLYPH_SIDE + x] =
++                    alpha > 255U ? 255U : (uint8_t)alpha;
++            }
++        }
++        d1_text.slots[slot].font = font;
++        d1_text.slots[slot].font_dsc = font->dsc;
++        d1_text.slots[slot].glyph = g->gid.index;
++        d1_text.slots[slot].w = g->box_w;
++        d1_text.slots[slot].h = g->box_h;
++        d1_text.slots[slot].valid = true;
++        d1_text.misses++;
++    }
++    for(int32_t y = clipped.y1; y <= clipped.y2; y++) {
++        uint8_t * dst = d1_text.mask + (y - d1_text.clip.y1) * d1_text.pitch;
++        const uint8_t * src = d1_text.glyph_data[slot] +
++                             (y - glyph->letter_coords->y1) * D1_GLYPH_SIDE;
++        int32_t row = y - d1_text.clip.y1;
++        int32_t left = clipped.x1 - d1_text.clip.x1;
++        int32_t right = clipped.x2 - d1_text.clip.x1;
++        if(left > d1_text.row_right[row]) {
++            /* Glyph boxes normally advance left to right; no previous mask needs preserving. */
++            dave2d_glyph_row_copy(dst + left, src + clipped.x1 - glyph->letter_coords->x1,
++                      (uint32_t)(right - left + 1));
++        }
++        else {
++            for(int32_t x = clipped.x1; x <= clipped.x2; x++) {
++                uint8_t alpha = src[x - glyph->letter_coords->x1];
++                if(alpha == 0) continue;
++                uint32_t at = (uint32_t)(x - d1_text.clip.x1);
++                if(dst[at] == 0) {
++                    dst[at] = alpha;
++                    continue;
++                }
++                if(dst[at] == 255) continue;
++                uint32_t offset = (uint32_t)row * d1_text.pitch + at;
++                uint32_t i;
++                for(i = 0; i < d1_text.overlap_count; i++) {
++                    if(d1_text.overlap_pixels[i].offset == offset) break;
++                }
++                if(alpha == 255) {
++                    /* An opaque glyph of the same color replaces all earlier coverage. */
++                    dst[at] = 255;
++                    if(i < d1_text.overlap_count) d1_text.overlap_pixels[i].alpha = 0;
++                    continue;
++                }
++                /* Keep two partial blends separate; a third needs software. */
++                if(i == d1_text.overlap_count) {
++                    if(i == D1_TEXT_OVERLAP_PIXELS) {
++                        d1_text.overlap = true;
++                        d1_text.failed = true;
++                        return;
++                    }
++                    d1_text.overlap_count++;
++                    d1_text.overlap_pixels[i].offset = (uint16_t)offset;
++                    d1_text.overlap_pixels[i].alpha = alpha;
++                }
++                else if(d1_text.overlap_pixels[i].alpha == 0) {
++                    d1_text.overlap_pixels[i].alpha = alpha;
++                }
++                else {
++                    d1_text.overlap = true;
++                    d1_text.failed = true;
++                    return;
++                }
++            }
++        }
++        if(right > d1_text.row_right[row]) d1_text.row_right[row] = right;
++    }
++    if(d1_text.count == 0) d1_text.ink = clipped;
++    else lv_area_join(&d1_text.ink, &d1_text.ink, &clipped);
++    d1_text.count++;
++}
++
++static void dave2d_text_release(void)
++{
++    d1_text_cache.valid = false;
++    if(d1_text.gpu_mask != NULL) {
++        d1_freevidmem(d2_level1interface(_d2_handle), d1_mem_display, d1_text.gpu_mask);
++        d1_text.gpu_mask = NULL;
++        d1_text.mask = NULL;
++    }
++    if(d1_text.gpu_overlap != NULL) {
++        d1_freevidmem(d2_level1interface(_d2_handle), d1_mem_display, d1_text.gpu_overlap);
++        d1_text.gpu_overlap = NULL;
++    }
++}
++
++static bool dave2d_text_build_mask(lv_draw_task_t * task)
++{
++    const lv_draw_label_dsc_t * label = task->draw_dsc;
++    d1_text.count = 0;
++    d1_text.misses = 0;
++    d1_text.failed = false;
++    d1_text.overlap = false;
++    d1_text.overlap_count = 0;
++    d1_text.overlap_pitch = 0;
++    if(!lv_area_intersect(&d1_text.clip, &task->clip_area, &task->target_layer->buf_area)) return true;
++    d1_text.tight = lv_area_get_size(&task->area) < 4096U;
++    if(d1_text.tight && !lv_area_intersect(&d1_text.clip, &d1_text.clip, &task->area)) return false;
++    uint32_t width = (uint32_t)lv_area_get_width(&d1_text.clip);
++    uint32_t height = (uint32_t)lv_area_get_height(&d1_text.clip);
++    d1_text.pitch = (width + 31U) & ~31U;
++    if((uint64_t)d1_text.pitch * height > D1_TEXT_MASK_BYTES) {
++        LV_DAVE2D_D1_TEXT_SKIP(2);
++        return false;
++    }
++    uint32_t generation = lv_draw_label_cache_generation();
++    if(d1_text.generation != generation) {
++        /* Font data can change or disappear between rendering passes. */
++        for(uint32_t i = 0; i < D1_GLYPH_SLOTS; i++) d1_text.slots[i].valid = false;
++        d1_text.generation = generation;
++    }
++    uint32_t size = d1_text.pitch * height;
++    d1_text.gpu_mask = d1_allocvidmem(d2_level1interface(_d2_handle), d1_mem_display, size);
++    if(d1_text.gpu_mask == NULL) {
++        LV_DAVE2D_D1_TEXT_SKIP(4);
++        return false;
++    }
++    d1_text.mask = d1_text.gpu_mask;
++    lv_memzero(d1_text.mask, size);
++    for(uint32_t y = 0; y < height; y++) d1_text.row_right[y] = -1;
++    lv_draw_label_iterate_characters(task, label, &task->area, dave2d_text_glyph);
++    if(d1_text.failed) {
++        dave2d_text_release();
++        LV_DAVE2D_D1_TEXT_SKIP(d1_text.overlap ? 1 : 3);
++        return false;
++    }
++    if(d1_text.count == 0) {
++        dave2d_text_release();
++        return true;
++    }
++    /* Validate and reserve both sources before any command can touch the destination. */
++    lv_area_set(&d1_text.overlap_area, (int32_t)width, (int32_t)height, -1, -1);
++    for(uint32_t i = 0; i < d1_text.overlap_count; i++) {
++        if(d1_text.overlap_pixels[i].alpha == 0) continue;
++        int32_t x = d1_text.overlap_pixels[i].offset % d1_text.pitch;
++        int32_t y = d1_text.overlap_pixels[i].offset / d1_text.pitch;
++        d1_text.overlap_area.x1 = LV_MIN(d1_text.overlap_area.x1, x);
++        d1_text.overlap_area.y1 = LV_MIN(d1_text.overlap_area.y1, y);
++        d1_text.overlap_area.x2 = LV_MAX(d1_text.overlap_area.x2, x);
++        d1_text.overlap_area.y2 = LV_MAX(d1_text.overlap_area.y2, y);
++    }
++    uint32_t overlap_size = 0;
++    if(d1_text.overlap_area.x2 >= 0) {
++        d1_text.overlap_pitch = ((uint32_t)lv_area_get_width(&d1_text.overlap_area) + 31U) & ~31U;
++        overlap_size = d1_text.overlap_pitch * (uint32_t)lv_area_get_height(&d1_text.overlap_area);
++    }
++    if(overlap_size != 0) {
++        d1_text.gpu_overlap = d1_allocvidmem(d2_level1interface(_d2_handle), d1_mem_display, overlap_size);
++    }
++    if(d1_text.gpu_mask == NULL || (overlap_size != 0 && d1_text.gpu_overlap == NULL)) {
++        dave2d_text_release();
++        LV_DAVE2D_D1_TEXT_SKIP(4);
++        return false;
++    }
++    /* Fresh allocations are CPU owned; clean only the bytes used by this label. */
++    if(!d1_unmapvidmem(d2_level1interface(_d2_handle), d1_text.gpu_mask)) {
++        dave2d_fail_stop("Could not transfer the label mask");
++    }
++    if(d1_text.overlap_pitch != 0) {
++        size = d1_text.overlap_pitch * (uint32_t)lv_area_get_height(&d1_text.overlap_area);
++        lv_memzero(d1_text.gpu_overlap, size);
++        for(uint32_t i = 0; i < d1_text.overlap_count; i++) {
++            if(d1_text.overlap_pixels[i].alpha == 0) continue;
++            uint32_t x = d1_text.overlap_pixels[i].offset % d1_text.pitch;
++            uint32_t y = d1_text.overlap_pixels[i].offset / d1_text.pitch;
++            d1_text.gpu_overlap[(y - d1_text.overlap_area.y1) * d1_text.overlap_pitch +
++                         x - d1_text.overlap_area.x1] = d1_text.overlap_pixels[i].alpha;
++        }
++        if(!d1_unmapvidmem(d2_level1interface(_d2_handle), d1_text.gpu_overlap)) {
++            dave2d_fail_stop("Could not transfer the overlapping label mask");
++        }
++    }
++    return true;
++}
++
++static bool dave2d_text_prepare(lv_draw_task_t * task)
++{
++    const lv_draw_label_dsc_t * label = task->draw_dsc;
++    d1_text_key_t key;
++    lv_area_t clip;
++    uint32_t generation = lv_draw_label_cache_generation();
++    bool cacheable = lv_area_get_size(&task->area) < 4096U && dave2d_text_static(label) &&
++                     lv_area_intersect(&clip, &task->clip_area, &task->target_layer->buf_area) &&
++                     lv_area_intersect(&clip, &clip, &task->area);
++    if(cacheable) {
++        uint32_t pitch = ((uint32_t)lv_area_get_width(&clip) + 31U) & ~31U;
++        cacheable = (uint64_t)pitch * (uint32_t)lv_area_get_height(&clip) <= 4096U;
++    }
++    if(cacheable) {
++        lv_memzero(&key, sizeof(key));
++        key.text = label->text;
++        key.font = label->font;
++        key.font_dsc = label->font->dsc;
++        key.size = (lv_point_t) {lv_area_get_width(&task->area), lv_area_get_height(&task->area)};
++        key.clip = (lv_area_t) {clip.x1 - task->area.x1, clip.y1 - task->area.y1,
++                               clip.x2 - task->area.x1, clip.y2 - task->area.y1};
++        key.letter_space = label->letter_space;
++        key.line_space = label->line_space;
++        key.ofs_x = label->ofs_x;
++        key.ofs_y = label->ofs_y;
++        key.align = label->align;
++        key.bidi = label->bidi_dir;
++        key.flag = label->flag;
++        key.kerning = label->font->kerning;
++        key.has_bided = label->has_bided;
++        if(d1_text_cache.valid && d1_text_cache.generation == generation &&
++           d1_text_cache.probe_layer == task->target_layer && lv_memcmp(&key, &d1_text_cache.key, sizeof(key)) == 0) {
++            d1_text.clip = clip;
++            d1_text.ink = d1_text_cache.ink;
++            lv_area_move(&d1_text.ink, clip.x1, clip.y1);
++            d1_text.misses = 0;
++            return true;
++        }
++        /* Probe only one key per layer and generation; unique small labels stay on software. */
++        if(d1_text_cache.probed && d1_text_cache.probe_generation == generation &&
++           d1_text_cache.probe_layer == task->target_layer) return false;
++        d1_text_cache.probed = true;
++        d1_text_cache.probe_generation = generation;
++        d1_text_cache.probe_layer = task->target_layer;
++    }
++    /* Labels complete synchronously, so no queued task references this entry. */
++    dave2d_text_release();
++    bool ready = dave2d_text_build_mask(task);
++    if(ready && cacheable && d1_text.count > 0) {
++        d1_text_cache.key = key;
++        d1_text_cache.generation = generation;
++        d1_text_cache.ink = d1_text.ink;
++        d1_text_cache.ink.x1 -= d1_text.clip.x1;
++        d1_text_cache.ink.x2 -= d1_text.clip.x1;
++        d1_text_cache.ink.y1 -= d1_text.clip.y1;
++        d1_text_cache.ink.y2 -= d1_text.clip.y1;
++        d1_text_cache.valid = true;
++    }
++    /* The first occurrence warms the cache while software draws the destination. */
++    return ready && !cacheable;
++}
++
++static void dave2d_text_mask(lv_draw_task_t * task, void * mask, uint32_t pitch,
++                            const lv_area_t * bounds, const lv_area_t * ink)
++{
++    lv_layer_t * layer = task->target_layer;
++    int32_t x = bounds->x1 - layer->buf_area.x1;
++    int32_t y = bounds->y1 - layer->buf_area.y1;
++    uint32_t w = (uint32_t)lv_area_get_width(bounds);
++    uint32_t h = (uint32_t)lv_area_get_height(bounds);
++    if(d2_settexture(_d2_handle, mask, pitch, w, h, d2_mode_alpha8) != D2_OK ||
++       d2_settexturemapping(_d2_handle, (d2_point)(x * 16), (d2_point)(y * 16),
++                            0, 0, D2_FIX16(1), 0, 0, D2_FIX16(1)) != D2_OK ||
++       d2_renderbox(_d2_handle, (d2_point)((ink->x1 - layer->buf_area.x1) * 16),
++                     (d2_point)((ink->y1 - layer->buf_area.y1) * 16),
++                     D2_FIX4(lv_area_get_width(ink)), D2_FIX4(lv_area_get_height(ink))) != D2_OK) {
++        dave2d_fail_stop("Could not encode the label mask");
++    }
++}
++
++static void dave2d_text_encode(lv_draw_task_t * task)
++{
++    if(d1_text.count == 0) return;
++    const lv_draw_label_dsc_t * label = task->draw_dsc;
++    lv_layer_t * layer = task->target_layer;
++    int32_t x = d1_text.clip.x1 - layer->buf_area.x1;
++    int32_t y = d1_text.clip.y1 - layer->buf_area.y1;
++    uint32_t w = (uint32_t)lv_area_get_width(&d1_text.clip);
++    uint32_t h = (uint32_t)lv_area_get_height(&d1_text.clip);
++    lv_color_t color = label->color;
++
++    if(d2_cliprect(_d2_handle, x, y, x + w - 1, y + h - 1) != D2_OK ||
++       d2_setblendmode(_d2_handle, d2_bm_alpha, d2_bm_one_minus_alpha) != D2_OK ||
++       d2_setalpha(_d2_handle, 255) != D2_OK ||
++       d2_settexturemode(_d2_handle, 0) != D2_OK ||
++       d2_setfillmode(_d2_handle, d2_fm_texture) != D2_OK ||
++       d2_settextureoperation(_d2_handle, d2_to_copy, d2_to_replace,
++                              d2_to_replace, d2_to_replace) != D2_OK ||
++       d2_settexopparam(_d2_handle, d2_cc_red, color.red & 0xF8U, 0) != D2_OK ||
++       d2_settexopparam(_d2_handle, d2_cc_green, color.green & 0xFCU, 0) != D2_OK ||
++       d2_settexopparam(_d2_handle, d2_cc_blue, color.blue & 0xF8U, 0) != D2_OK) {
++        dave2d_fail_stop("Could not set the label color");
++    }
++    dave2d_text_mask(task, d1_text.gpu_mask, d1_text.pitch, &d1_text.clip, &d1_text.ink);
++    if(d1_text.overlap_pitch != 0) {
++        lv_area_t bounds = d1_text.overlap_area;
++        lv_area_move(&bounds, d1_text.clip.x1, d1_text.clip.y1);
++        dave2d_text_mask(task, d1_text.gpu_overlap, d1_text.overlap_pitch, &bounds, &bounds);
++    }
++}
++
++static void dave2d_text_done(void)
++{
++    if(d1_text.count > 0) LV_DAVE2D_D1_TEXT_DONE(d1_text.count, d1_text.misses);
++    /* Static masks remain read-only within the current rendering generation. */
++    if(!d1_text_cache.valid) dave2d_text_release();
++}
++#endif
+ 
+ 
+ static int32_t dave2d_dispatch_d1(lv_draw_unit_t * draw_unit, lv_layer_t * layer)
+@@ -677,11 +1158,23 @@ static int32_t dave2d_dispatch_d1(lv_draw_unit_t * draw_unit, lv_layer_t * layer
+     }
+ 
+     task->draw_unit = draw_unit;
++#if LV_DAVE2D_D1_LABEL
++    if(task->type == LV_DRAW_TASK_TYPE_LABEL && !dave2d_text_prepare(task)) {
++        dave2d_d1_flush("software");
++        /* Planning has not touched the destination; let software take the whole task. */
++        task->preferred_draw_unit_id = LV_DRAW_UNIT_NONE;
++        lv_draw_dispatch_request();
++        return LV_DRAW_UNIT_IDLE;
++    }
++#endif
+     task->state = LV_DRAW_TASK_STATE_QUEUED;
+     d1_batch.layer = layer;
+     d1_batch.tasks[d1_batch.count++] = task;
+ 
+-    if(d1_batch.count == LV_DAVE2D_D1_BATCH_TASKS) {
++    if(task->type == LV_DRAW_TASK_TYPE_LABEL) {
++        dave2d_d1_flush("text");
++    }
++    else if(d1_batch.count == LV_DAVE2D_D1_BATCH_TASKS) {
+         dave2d_d1_flush("limit");
+     }
+     lv_draw_dispatch_request();
+@@ -885,11 +1378,29 @@ static void execute_drawing(lv_draw_dave2d_unit_t * u)
+ #endif
+ 
+ #if LV_DAVE2D_USE_D1_SYNC
++static void dave2d_layer_event(lv_event_t * event)
++{
++#if LV_DAVE2D_D1_LABEL
++    if(lv_event_get_code(event) == LV_EVENT_CHILD_DELETED) {
++        if(d1_text_cache.valid) dave2d_text_release();
++        if(d1_text_cache.probe_layer == lv_event_get_param(event)) {
++            d1_text_cache.probed = false;
++            d1_text_cache.probe_layer = NULL;
++        }
++    }
++#endif
++}
++
+ static int32_t dave2d_delete(lv_draw_unit_t * draw_unit)
+ {
+     LV_UNUSED(draw_unit);
+     dave2d_d1_flush("delete");
+ 
++#if LV_DAVE2D_D1_LABEL
++    dave2d_text_release();
++    lv_memzero(&d1_text, sizeof(d1_text));
++    lv_memzero(&d1_text_cache, sizeof(d1_text_cache));
++#endif
+ 
+     /* The SDK closes its default lists; the renderer owns these two. */
+     if(d2_freerenderbuffer(_d2_handle, _label_renderbuffer) != D2_OK ||

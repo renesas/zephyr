@@ -1,0 +1,25 @@
+From d063bfca857946a823c9a577b0052e43ffc3b30e Mon Sep 17 00:00:00 2001
+From: Huy Le Anh <huy.le.ud@bp.renesas.com>
+Date: Wed, 23 Dec 2026 09:41:40 +0700
+Subject: [PATCH 03/14] fix(stdlib): handle empty ranges in lv_memcmp
+
+Return equality before checking pointers for a zero-length comparison.
+
+Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
+---
+ src/stdlib/builtin/lv_string_builtin.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/stdlib/builtin/lv_string_builtin.c b/src/stdlib/builtin/lv_string_builtin.c
+index 3df98ce8a..e84e37e4c 100644
+--- a/src/stdlib/builtin/lv_string_builtin.c
++++ b/src/stdlib/builtin/lv_string_builtin.c
+@@ -206,6 +206,8 @@ void * LV_ATTRIBUTE_FAST_MEM lv_memmove(void * dst, const void * src, size_t len
+ 
+ int lv_memcmp(const void * p1, const void * p2, size_t len)
+ {
++    if(len == 0) return 0;
++
+     LV_ASSERT(p1 != NULL);
+     LV_ASSERT(p2 != NULL);
+ 

@@ -1,0 +1,189 @@
+From c63ca653128ec5a5cf59884fa478d7e6bee2dee8 Mon Sep 17 00:00:00 2001
+From: Huy Le Anh <huy.le.ud@bp.renesas.com>
+Date: Wed, 23 Dec 2026 09:41:40 +0700
+Subject: [PATCH 05/14] perf(draw/label): reuse line breaks across partial
+ buffers
+
+Reuse bounded static-text layout within a render and expose its
+lifetime.
+
+Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
+---
+ src/core/lv_refr.c               |  3 ++
+ src/draw/lv_draw.c               |  2 +
+ src/draw/lv_draw_label.c         | 85 ++++++++++++++++++++++++++++++--
+ src/draw/lv_draw_label_private.h |  4 ++
+ 4 files changed, 91 insertions(+), 3 deletions(-)
+
+diff --git a/src/core/lv_refr.c b/src/core/lv_refr.c
+index c718a7bbc..d4b203319 100644
+--- a/src/core/lv_refr.c
++++ b/src/core/lv_refr.c
+@@ -15,6 +15,7 @@
+ #include "../display/lv_display_private.h"
+ #include "../misc/lv_timer_private.h"
+ #include "../draw/lv_draw_private.h"
++#include "../draw/lv_draw_label_private.h"
+ #include "lv_global.h"
+ #include "../lvgl_public.h"
+ #include "lv_obj_style_internal.h"
+@@ -798,6 +799,8 @@ static void refr_invalid_areas(void)
+     if(disp_refr->inv_p == 0) return;
+     LV_PROFILER_REFR_BEGIN;
+ 
++    lv_draw_label_cache_clear();
++
+     /*Notify the display driven rendering has started*/
+     lv_display_send_event(disp_refr, LV_EVENT_RENDER_START, NULL);
+ 
+diff --git a/src/draw/lv_draw.c b/src/draw/lv_draw.c
+index c6d9ba713..a30aca2aa 100644
+--- a/src/draw/lv_draw.c
++++ b/src/draw/lv_draw.c
+@@ -10,6 +10,7 @@
+ #include "../misc/lv_area_private.h"
+ #include "../misc/lv_event_private.h"
+ #include "lv_draw_private.h"
++#include "lv_draw_label_private.h"
+ #include "lv_draw_vector_private.h"
+ #include "../display/lv_display_private.h"
+ #include "../core/lv_global.h"
+@@ -52,6 +53,7 @@ static inline uint32_t get_layer_size_kb(uint32_t size_byte)
+ 
+ void lv_draw_init(void)
+ {
++    lv_draw_label_cache_clear();
+ #if LV_USE_OS
+     lv_thread_sync_init(&_draw_info.sync);
+ #endif
+diff --git a/src/draw/lv_draw_label.c b/src/draw/lv_draw_label.c
+index 7269e7ce1..122b22764 100644
+--- a/src/draw/lv_draw_label.c
++++ b/src/draw/lv_draw_label.c
+@@ -55,6 +55,85 @@ static uint8_t hex_char_to_num(char hex);
+  *   GLOBAL FUNCTIONS
+  **********************/
+ 
++#ifndef LV_DRAW_LABEL_LINE_CACHE_SIZE
++    #define LV_DRAW_LABEL_LINE_CACHE_SIZE 0
++#endif
++
++#if LV_DRAW_LABEL_LINE_CACHE_SIZE > 0
++#define LABEL_CACHED_LINES 128
++static struct {
++    const char * text;
++    const lv_font_t * font;
++    const void * font_dsc;
++    int32_t width;
++    int32_t letter_space;
++    uint32_t count;
++    uint8_t kerning;
++    struct {
++        uint32_t start;
++        uint32_t length;
++    } lines[LABEL_CACHED_LINES];
++} line_cache[LV_DRAW_LABEL_LINE_CACHE_SIZE];
++static uint32_t line_cache_next;
++#endif
++
++static uint32_t label_render_generation;
++
++uint32_t lv_draw_label_cache_generation(void)
++{
++    return label_render_generation;
++}
++
++void lv_draw_label_cache_clear(void)
++{
++    label_render_generation++;
++#if LV_DRAW_LABEL_LINE_CACHE_SIZE > 0
++    for(uint32_t i = 0; i < LV_DRAW_LABEL_LINE_CACHE_SIZE; i++) line_cache[i].text = NULL;
++    line_cache_next = 0;
++#endif
++}
++
++static uint32_t label_next_line(const lv_draw_label_dsc_t * dsc, const char * text, uint32_t length,
++                                lv_text_attributes_t * attributes)
++{
++#if LV_DRAW_LABEL_LINE_CACHE_SIZE > 0
++    /* Static text and font metrics remain valid for the current rendering pass only. */
++    if(dsc->text_static && !dsc->text_local && dsc->text_length == LV_TEXT_LEN_MAX &&
++       dsc->flag == LV_TEXT_FLAG_NONE && dsc->font->static_bitmap) {
++        uint32_t slot;
++        for(slot = 0; slot < LV_DRAW_LABEL_LINE_CACHE_SIZE; slot++) {
++            if(line_cache[slot].text == dsc->text && line_cache[slot].font == dsc->font &&
++               line_cache[slot].font_dsc == dsc->font->dsc &&
++               line_cache[slot].width == attributes->max_width &&
++               line_cache[slot].letter_space == attributes->letter_space &&
++               line_cache[slot].kerning == dsc->font->kerning) break;
++        }
++        if(slot == LV_DRAW_LABEL_LINE_CACHE_SIZE) {
++            slot = line_cache_next++ % LV_DRAW_LABEL_LINE_CACHE_SIZE;
++            line_cache[slot].text = dsc->text;
++            line_cache[slot].font = dsc->font;
++            line_cache[slot].font_dsc = dsc->font->dsc;
++            line_cache[slot].width = attributes->max_width;
++            line_cache[slot].letter_space = attributes->letter_space;
++            line_cache[slot].kerning = dsc->font->kerning;
++            line_cache[slot].count = 0;
++        }
++        uint32_t start = (uint32_t)(text - dsc->text);
++        for(uint32_t i = 0; i < line_cache[slot].count; i++) {
++            if(line_cache[slot].lines[i].start == start) return line_cache[slot].lines[i].length;
++        }
++        uint32_t result = lv_text_get_next_line(text, length, dsc->font, NULL, attributes);
++        if(line_cache[slot].count < LABEL_CACHED_LINES) {
++            uint32_t i = line_cache[slot].count++;
++            line_cache[slot].lines[i].start = start;
++            line_cache[slot].lines[i].length = result;
++        }
++        return result;
++    }
++#endif
++    return lv_text_get_next_line(text, length, dsc->font, NULL, attributes);
++}
++
+ void lv_draw_letter_dsc_init(lv_draw_letter_dsc_t * dsc)
+ {
+     LV_CHECK_ARG(dsc != NULL, return);
+@@ -309,14 +388,14 @@ void lv_draw_label_iterate_characters(lv_draw_task_t * t, const lv_draw_label_ds
+     attributes.text_flags = dsc->flag;
+     attributes.max_width = w;
+ 
+-    uint32_t line_end = line_start + lv_text_get_next_line(&dsc->text[line_start], remaining_len, font, NULL, &attributes);
++    uint32_t line_end = line_start + label_next_line(dsc, &dsc->text[line_start], remaining_len, &attributes);
+ 
+     /*Go the first visible line*/
+     while(pos.y + line_height_font < t->clip_area.y1) {
+         /*Go to next line*/
+         remaining_len -= line_end - line_start;
+         line_start = line_end;
+-        line_end += lv_text_get_next_line(&dsc->text[line_start], remaining_len, font, NULL, &attributes);
++        line_end += label_next_line(dsc, &dsc->text[line_start], remaining_len, &attributes);
+         pos.y += line_height;
+ 
+         /*Save at the threshold coordinate*/
+@@ -577,7 +656,7 @@ void lv_draw_label_iterate_characters(lv_draw_task_t * t, const lv_draw_label_ds
+         remaining_len -= line_end - line_start;
+         line_start = line_end;
+         if(remaining_len) {
+-            line_end += lv_text_get_next_line(&dsc->text[line_start], remaining_len, font, NULL, &text_attributes);
++            line_end += label_next_line(dsc, &dsc->text[line_start], remaining_len, &text_attributes);
+         }
+ 
+         pos.x = coords->x1;
+diff --git a/src/draw/lv_draw_label_private.h b/src/draw/lv_draw_label_private.h
+index 1a30b031d..c961dcd16 100644
+--- a/src/draw/lv_draw_label_private.h
++++ b/src/draw/lv_draw_label_private.h
+@@ -63,6 +63,10 @@ struct _lv_draw_glyph_dsc_t {
+  * GLOBAL PROTOTYPES
+  **********************/
+ 
++/* Clear references to static text before a new render or LVGL initialization. */
++void lv_draw_label_cache_clear(void);
++uint32_t lv_draw_label_cache_generation(void);
++
+ void lv_draw_unit_draw_letter_internal(lv_draw_task_t * t, lv_draw_glyph_dsc_t * dsc,  const lv_point_t * pos,
+                                        const lv_font_t * font, uint32_t letter, lv_draw_glyph_cb_t cb);
+ 

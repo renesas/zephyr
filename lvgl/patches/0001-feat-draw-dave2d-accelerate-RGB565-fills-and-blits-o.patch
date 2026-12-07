@@ -1,0 +1,546 @@
+From a8afa43c62ab0a3e1f137d89f049abbada822a14 Mon Sep 17 00:00:00 2001
+From: Huy Le Anh <huy.le.ud@bp.renesas.com>
+Date: Wed, 23 Dec 2026 09:41:40 +0700
+Subject: [PATCH 01/14] feat(draw/dave2d): accelerate RGB565 fills and blits on
+ RZ/A2M
+
+Use synchronous D1 rendering with validated buffers and software
+fallback.
+
+Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
+---
+ lv_conf_template.h                            |  14 +
+ src/draw/renesas/dave2d/lv_draw_dave2d.c      | 312 ++++++++++++++++--
+ src/draw/renesas/dave2d/lv_draw_dave2d.h      |  15 +-
+ src/draw/renesas/dave2d/lv_draw_dave2d_line.c |   2 -
+ 4 files changed, 315 insertions(+), 28 deletions(-)
+
+diff --git a/lv_conf_template.h b/lv_conf_template.h
+index 20cae19b1..1e54f04ac 100644
+--- a/lv_conf_template.h
++++ b/lv_conf_template.h
+@@ -415,6 +415,20 @@
+ /** Accelerate drawing with the Dave2D GPU found on Renesas RA platforms. */
+ #define LV_USE_DRAW_DAVE2D 0
+ 
++/** Allocate draw buffers through the D1 video-memory interface. */
++#define LV_DAVE2D_USE_D1_ALLOC 0
++
++/** Use synchronous D1 rendering with batched RGB565 tasks. Requires D1 allocation. */
++#define LV_DAVE2D_USE_D1_SYNC 0
++
++/** Override the default BSP header with a platform integration header. */
++/* #define LV_DAVE2D_PLATFORM_INCLUDE "dave2d_platform.h" */
++
++/** With D1-allocated targets, optionally hand off only the bytes used by the GPU.
++ *  The hook has the form int unmap(void * buffer, uint32_t offset, uint32_t size).
++ *  Return nonzero on success, with the complete allocation owned by the GPU until mapped. */
++/* #define LV_DAVE2D_UNMAP_TARGET_RANGE unmap */
++
+ /** Accelerate drawing with the Think Silicon (TSi) NemaGFX GPU library. */
+ #define LV_USE_NEMA_GFX 0
+ 
+diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d.c b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+index b2cc57399..3ee217238 100644
+--- a/src/draw/renesas/dave2d/lv_draw_dave2d.c
++++ b/src/draw/renesas/dave2d/lv_draw_dave2d.c
+@@ -33,7 +33,9 @@
+  *  STATIC PROTOTYPES
+  **********************/
+ 
++#if !LV_DAVE2D_USE_D1_SYNC
+ static void execute_drawing(lv_draw_dave2d_unit_t * u);
++#endif
+ #if defined(RENESAS_CORTEX_M85) || defined(_RENESAS_RZA_)
+     #if (BSP_CFG_DCACHE_ENABLED) || defined(_RENESAS_RZA_)
+         static void _dave2d_buf_invalidate_cache_cb(const lv_draw_buf_t * draw_buf, const lv_area_t * area);
+@@ -46,6 +48,12 @@ static int32_t lv_draw_dave2d_dispatch(lv_draw_unit_t * draw_unit, lv_layer_t *
+ 
+ static d2_s32 lv_dave2d_init(void);
+ static void lv_draw_buf_dave2d_init_handlers(void);
++
++#if LV_DAVE2D_USE_D1_SYNC
++static LV_NORETURN void dave2d_fail_stop(const char * message);
++static int32_t dave2d_delete(lv_draw_unit_t * draw_unit);
++#endif
++
+ static bool lv_draw_dave2d_image_color_format_supported(lv_color_format_t color_format);
+ void dave2d_execute_dlist_and_flush(void);
+ 
+@@ -59,6 +67,20 @@ void dave2d_execute_dlist_and_flush(void);
+ 
+ static d2_device * _d2_handle;
+ 
++#if LV_DAVE2D_USE_D1_ALLOC
++static void * dave2d_buf_malloc(size_t size, lv_color_format_t cf)
++{
++    LV_UNUSED(cf);
++    return size <= UINT32_MAX ? d1_allocvidmem(d2_level1interface(_d2_handle),
++                                             d1_mem_display, (unsigned int)size) : NULL;
++}
++
++static void dave2d_buf_free(void * ptr)
++{
++    d1_freevidmem(d2_level1interface(_d2_handle), d1_mem_display, ptr);
++}
++#endif
++
+ /* Main render buffer, used to carry the block of dave commands for any shape */
+ static d2_renderbuffer * _renderbuffer;
+ 
+@@ -82,7 +104,33 @@ static uint32_t draw_pressure = 0;
+ 
+ void lv_draw_dave2d_init(void)
+ {
+-    d2_s32 result = D2_OK;
++    d2_s32 result = lv_dave2d_init();
++#if LV_DAVE2D_USE_D1_SYNC
++    if(result != D2_OK) {
++        LV_LOG_WARN("D/AVE2D initialization failed (%d)", (int)result);
++        return;
++    }
++#else
++    LV_ASSERT(D2_OK == result);
++    LV_UNUSED(result);
++#endif
++
++#if LV_USE_OS
++    lv_result_t res = lv_mutex_init(&xd2Semaphore);
++#if LV_DAVE2D_USE_D1_SYNC
++    if(res != LV_RESULT_OK) {
++        d2_freerenderbuffer(_d2_handle, _label_renderbuffer);
++        d2_freerenderbuffer(_d2_handle, _renderbuffer);
++        d2_closedevice(_d2_handle);
++        _d2_handle = NULL;
++        LV_LOG_WARN("Could not initialize the D/AVE2D mutex");
++        return;
++    }
++#else
++    LV_ASSERT(LV_RESULT_OK == res);
++    LV_UNUSED(res);
++#endif
++#endif
+ 
+     lv_draw_buf_dave2d_init_handlers();
+ 
+@@ -90,17 +138,14 @@ void lv_draw_dave2d_init(void)
+     draw_dave2d_unit->base_unit.dispatch_cb = lv_draw_dave2d_dispatch;
+     draw_dave2d_unit->base_unit.evaluate_cb = _dave2d_evaluate;
+     draw_dave2d_unit->base_unit.wait_for_finish_cb = _dave2d_wait_finish;
++#if LV_DAVE2D_USE_D1_SYNC
++    draw_dave2d_unit->base_unit.delete_cb = dave2d_delete;
++#endif
+     draw_dave2d_unit->base_unit.name = "DAVE2D";
+     draw_dave2d_unit->idx = DRAW_UNIT_ID_DAVE2D;
+ 
+-    result = lv_dave2d_init();
+-    LV_ASSERT(D2_OK == result);
+-
+ #if LV_USE_OS
+-    lv_result_t res;
+-    res =  lv_mutex_init(&xd2Semaphore);
+-    LV_ASSERT(LV_RESULT_OK == res);
+-    draw_dave2d_unit->pd2Mutex    = &xd2Semaphore;
++    draw_dave2d_unit->pd2Mutex = &xd2Semaphore;
+ #endif
+ 
+     draw_dave2d_unit->d2_handle = _d2_handle;
+@@ -115,10 +160,17 @@ void lv_draw_dave2d_init(void)
+ 
+ static void lv_draw_buf_dave2d_init_handlers(void)
+ {
++#if LV_DAVE2D_USE_D1_ALLOC
++    lv_draw_buf_handlers_t * handlers = lv_draw_buf_get_handlers();
++    handlers->buf_malloc_cb = dave2d_buf_malloc;
++    handlers->buf_free_cb = dave2d_buf_free;
++#endif
+ 
+ #if defined(RENESAS_CORTEX_M85) || defined(_RENESAS_RZA_)
+ #if (BSP_CFG_DCACHE_ENABLED) || defined(_RENESAS_RZA_)
++#if !LV_DAVE2D_USE_D1_ALLOC
+     lv_draw_buf_handlers_t * handlers = lv_draw_buf_get_handlers();
++#endif
+     handlers->invalidate_cache_cb = _dave2d_buf_invalidate_cache_cb;
+ #endif
+ #endif
+@@ -251,6 +303,49 @@ static int32_t _dave2d_evaluate(lv_draw_unit_t * u, lv_draw_task_t * t)
+     if(!lv_draw_dave2d_is_dest_cf_supported(draw_dsc_base->layer->color_format))
+         return 0;
+ 
++#if LV_DAVE2D_USE_D1_SYNC
++    const lv_layer_t * layer = t->target_layer;
++    const lv_draw_buf_t * buf = layer->draw_buf;
++    lv_area_t clip;
++#if LV_DRAW_TRANSFORM_USE_MATRIX
++    if(!lv_matrix_is_identity(&t->matrix)) return 0;
++#endif
++    if(layer->color_format != LV_COLOR_FORMAT_RGB565 || !buf || !buf->data ||
++       lv_area_get_width(&layer->buf_area) > buf->header.w ||
++       lv_area_get_height(&layer->buf_area) > buf->header.h ||
++       buf->header.w < 2 || buf->header.h < 2 || buf->header.w > 1024 || buf->header.h > 1024 ||
++       buf->header.stride < buf->header.w * 2U || (buf->header.stride & 1U) ||
++       (uint64_t)buf->header.stride * buf->header.h > buf->data_size ||
++       d1_memsize(buf->data) < buf->data_size ||
++       !lv_area_intersect(&clip, &t->area, &t->clip_area) ||
++       !lv_area_intersect(&clip, &clip, &layer->buf_area)) return 0;
++
++    /* A separate synchronous submission costs more than software on small areas. */
++    if(lv_area_get_size(&clip) < 4096U) return 0;
++    if(t->type == LV_DRAW_TASK_TYPE_IMAGE) {
++        const lv_draw_image_dsc_t * image = t->draw_dsc;
++        if(lv_image_src_get_type(image->src) != LV_IMAGE_SRC_VARIABLE ||
++           image->opa != LV_OPA_COVER || image->recolor_opa || image->rotation ||
++           image->scale_x != LV_SCALE_NONE || image->scale_y != LV_SCALE_NONE ||
++           image->skew_x || image->skew_y || image->tile || image->clip_radius ||
++           image->bitmap_mask_src || image->colorkey || image->blend_mode != LV_BLEND_MODE_NORMAL) return 0;
++
++        const lv_image_dsc_t * src = image->src;
++        if(!src->data || src->header.cf != LV_COLOR_FORMAT_RGB565 ||
++           (src->header.flags & ~(LV_IMAGE_FLAGS_ALLOCATED | LV_IMAGE_FLAGS_MODIFIABLE)) ||
++           src->header.w != lv_area_get_width(&t->area) || src->header.h != lv_area_get_height(&t->area) ||
++           src->header.h > 1024 || src->header.stride >= 4096 || (src->header.stride & 1U) ||
++           src->header.stride < src->header.w * 2U || src->data == buf->data ||
++           (uint64_t)src->header.stride * src->header.h > src->data_size ||
++           d1_memsize((void *)src->data) < src->data_size) return 0;
++    }
++    else if(t->type == LV_DRAW_TASK_TYPE_FILL) {
++        const lv_draw_fill_dsc_t * fill = t->draw_dsc;
++        if(fill->grad.dir != LV_GRAD_DIR_NONE || fill->radius || fill->opa != LV_OPA_COVER) return 0;
++    }
++    else return 0;
++#endif
++
+     switch(t->type) {
+         case LV_DRAW_TASK_TYPE_FILL: {
+ #if USE_D2
+@@ -334,7 +429,7 @@ static int32_t _dave2d_evaluate(lv_draw_unit_t * u, lv_draw_task_t * t)
+ 
+         case LV_DRAW_TASK_TYPE_TRIANGLE: {
+ #if USE_D2
+-                lv_draw_fill_dsc_t * dsc = t->draw_dsc;
++                lv_draw_triangle_dsc_t * dsc = t->draw_dsc;
+                 if(dsc->grad.dir == LV_GRAD_DIR_NONE
+                    || ((dsc->grad.dir != LV_GRAD_DIR_NONE)
+                        && ((dsc->grad.stops[0].color.blue == dsc->grad.stops[dsc->grad.stops_count - 1].color.blue)
+@@ -373,10 +468,79 @@ static int32_t _dave2d_evaluate(lv_draw_unit_t * u, lv_draw_task_t * t)
+ }
+ 
+ 
++#if LV_DAVE2D_USE_D1_SYNC
++static int dave2d_unmap_target(const lv_draw_task_t * task, void * buffer, const lv_area_t * clip)
++{
++#if defined(LV_DAVE2D_UNMAP_TARGET_RANGE)
++    const lv_layer_t * layer = task->target_layer;
++    const lv_draw_buf_t * draw_buf = layer->draw_buf;
++
++    if(layer->color_format == LV_COLOR_FORMAT_RGB565) {
++        bool span = false;
++        bool rows = true;
++
++        switch(task->type) {
++            case LV_DRAW_TASK_TYPE_FILL: {
++                    const lv_draw_fill_dsc_t * fill = task->draw_dsc;
++                    span = fill->grad.dir == LV_GRAD_DIR_NONE;
++                    rows = fill->radius != 0;
++                    break;
++                }
++            case LV_DRAW_TASK_TYPE_BORDER:
++                span = true;
++                break;
++            case LV_DRAW_TASK_TYPE_ARC: {
++                    const lv_draw_arc_dsc_t * arc = task->draw_dsc;
++                    span = arc->img_src == NULL && arc->start_angle != arc->end_angle;
++                    break;
++                }
++            default:
++                break;
++        }
++
++        if(span) {
++            uint32_t stride = draw_buf->header.stride;
++            uint32_t top = (uint32_t)clip->y1 - (uint32_t)layer->buf_area.y1;
++            uint32_t bottom = (uint32_t)clip->y2 - (uint32_t)layer->buf_area.y1;
++            uint32_t left = (uint32_t)clip->x1 - (uint32_t)layer->buf_area.x1;
++            uint32_t right = (uint32_t)clip->x2 - (uint32_t)layer->buf_area.x1;
++
++            if(left <= right && right < draw_buf->header.w && top <= bottom &&
++               bottom < draw_buf->header.h && (right + 1U) * 2U <= stride) {
++                /* Rounded primitives use the hardware clip, so retain complete rows. */
++                uint32_t start = top * stride + (rows ? 0U : left * 2U);
++                uint32_t end = bottom * stride + (rows ? stride : (right + 1U) * 2U);
++
++                if(end <= draw_buf->data_size && (start != 0U || end < draw_buf->data_size)) {
++                    return LV_DAVE2D_UNMAP_TARGET_RANGE(buffer, start, end - start);
++                }
++            }
++        }
++    }
++#else
++    LV_UNUSED(task);
++    LV_UNUSED(clip);
++#endif
++
++    return d1_unmapvidmem(d2_level1interface(_d2_handle), buffer);
++}
++#endif
++
++#if LV_DAVE2D_USE_D1_SYNC
++static LV_NORETURN void dave2d_fail_stop(const char * message)
++{
++    LV_LOG_ERROR("%s", message);
++    LV_UNUSED(message);
++
++    /* Rendering requires a valid D1 device and CPU-owned draw buffers. */
++    LV_ASSERT_HANDLER
++    for(;;) {}
++}
++#endif
++
+ static int32_t lv_draw_dave2d_dispatch(lv_draw_unit_t * draw_unit, lv_layer_t * layer)
+ {
+     lv_draw_dave2d_unit_t * draw_dave2d_unit = (lv_draw_dave2d_unit_t *) draw_unit;
+-    uint32_t deps = 0;
+ 
+     if(draw_dave2d_unit->task_act) {
+         /* Return immediately if it's busy with draw task */
+@@ -407,7 +571,7 @@ static int32_t lv_draw_dave2d_dispatch(lv_draw_unit_t * draw_unit, lv_layer_t *
+ 
+     /*Disable the command buffer as a temporary fix to rendering issues. */
+ #if 0
+-    deps = lv_draw_get_dependent_count(t);
++    uint32_t deps = lv_draw_get_dependent_count(t);
+     if(deps > 0 || draw_pressure > 0) {
+         draw_pressure += deps;
+         if(draw_pressure < LV_DAVE2D_MAX_DRAW_PRESSURE) {
+@@ -445,10 +609,64 @@ static int32_t lv_draw_dave2d_dispatch(lv_draw_unit_t * draw_unit, lv_layer_t *
+          */
+         draw_dave2d_unit->task_act = t;
+         draw_dave2d_unit->task_act->state = LV_DRAW_TASK_STATE_IN_PROGRESS;
++#if LV_DAVE2D_USE_D1_SYNC
++        if(d2_selectrenderbuffer(_d2_handle, _renderbuffer) != D2_OK) {
++            dave2d_fail_stop("Could not select the D/AVE2D render buffer");
++        }
++
++        /* Transfer complete owned lines before generating hardware addresses. */
++        lv_area_t target;
++        if(!lv_area_intersect(&target, &t->area, &t->clip_area) ||
++           !lv_area_intersect(&target, &target, &layer->buf_area)) {
++            t->state = LV_DRAW_TASK_STATE_FINISHED;
++            draw_dave2d_unit->task_act = NULL;
++            lv_draw_dispatch_request();
++            return 1;
++        }
++        if(!dave2d_unmap_target(t, buf, &target)) {
++            dave2d_fail_stop("Could not transfer the draw buffer to D/AVE2D");
++        }
++        const lv_draw_buf_t * dst = layer->draw_buf;
++        int32_t x = target.x1 - layer->buf_area.x1;
++        int32_t y = target.y1 - layer->buf_area.y1;
++        int32_t w = lv_area_get_width(&target);
++        int32_t h = lv_area_get_height(&target);
++        d2_s32 status = d2_framebuffer(_d2_handle, buf, dst->header.stride / 2U,
++                                       dst->header.w, dst->header.h, d2_mode_rgb565);
++        if(status == D2_OK && t->type == LV_DRAW_TASK_TYPE_IMAGE) {
++            const lv_draw_image_dsc_t * image = t->draw_dsc;
++            const lv_image_dsc_t * src = image->src;
++            status = d2_setblitsrc(_d2_handle, (void *)src->data, src->header.stride / 2U,
++                                   src->header.w, src->header.h, d2_mode_rgb565);
++            if(status == D2_OK)
++                status = d2_blitcopy(_d2_handle, w, h, target.x1 - t->area.x1, target.y1 - t->area.y1,
++                                     D2_FIX4(w), D2_FIX4(h), D2_FIX4(x), D2_FIX4(y), 0);
++        }
++        else if(status == D2_OK) {
++            const lv_draw_fill_dsc_t * fill = t->draw_dsc;
++            status = d2_setcolor(_d2_handle, 0, lv_draw_dave2d_lv_colour_to_d2_colour(fill->color));
++            if(status == D2_OK)
++                status = d2_renderbox(_d2_handle, D2_FIX4(x), D2_FIX4(y), D2_FIX4(w), D2_FIX4(h));
++        }
++        if(status != D2_OK) dave2d_fail_stop("Could not encode RGB565 draw task");
++
++        if(d2_executerenderbuffer(_d2_handle, _renderbuffer, 0) != D2_OK) {
++            dave2d_fail_stop("Could not submit the D/AVE2D display list");
++        }
++        if(d2_flushframe(_d2_handle) != D2_OK) {
++            dave2d_fail_stop("D/AVE2D did not complete the display list");
++        }
++
++        /* Software fallback and flush may read the target only after completion. */
++        if(d1_mapvidmem(d2_level1interface(_d2_handle), buf, d1_mf_readwrite) != buf) {
++            dave2d_fail_stop("Could not return the D/AVE2D draw buffer to the CPU");
++        }
++#else
+         d2_selectrenderbuffer(_d2_handle, _renderbuffer);
+         execute_drawing(draw_dave2d_unit);
+         d2_executerenderbuffer(_d2_handle, _renderbuffer, 0);
+         d2_flushframe(_d2_handle);
++#endif
+ 
+         draw_dave2d_unit->task_act->state = LV_DRAW_TASK_STATE_FINISHED;
+         draw_dave2d_unit->task_act = NULL;
+@@ -464,7 +682,7 @@ static int32_t _dave2d_wait_finish(lv_draw_unit_t * draw_unit)
+      * has been maxed out, defer the block of tasks to be rendered by the
+      * Dave and wait for its interrupt. (Dave2D driver is RTOS aware, no need for semaphores);
+      */
+-    lv_draw_dave2d_unit_t * draw_dave2d_unit = (lv_draw_dave2d_unit_t *) draw_unit;
++    LV_UNUSED(draw_unit);
+ 
+     if(!draw_pressure) {
+         /* It reached here because Dave2D Draw Unit was not suitable to take a task
+@@ -479,6 +697,7 @@ static int32_t _dave2d_wait_finish(lv_draw_unit_t * draw_unit)
+     return 0;
+ }
+ 
++#if !LV_DAVE2D_USE_D1_SYNC
+ static void execute_drawing(lv_draw_dave2d_unit_t * u)
+ {
+     /*Render the draw task*/
+@@ -553,6 +772,34 @@ static void execute_drawing(lv_draw_dave2d_unit_t * u)
+ #endif
+ }
+ 
++#endif
++
++#if LV_DAVE2D_USE_D1_SYNC
++static int32_t dave2d_delete(lv_draw_unit_t * draw_unit)
++{
++    LV_UNUSED(draw_unit);
++
++    /* The SDK closes its default lists; the renderer owns these two. */
++    if(d2_freerenderbuffer(_d2_handle, _label_renderbuffer) != D2_OK ||
++       d2_freerenderbuffer(_d2_handle, _renderbuffer) != D2_OK ||
++       d2_closedevice(_d2_handle) != D2_OK) {
++        dave2d_fail_stop("Could not release the D/AVE2D renderer");
++    }
++
++    _label_renderbuffer = NULL;
++    _renderbuffer = NULL;
++    _d2_handle = NULL;
++
++#if LV_USE_OS
++    if(lv_mutex_delete(&xd2Semaphore) != LV_RESULT_OK) {
++        dave2d_fail_stop("Could not release the D/AVE2D mutex");
++    }
++#endif
++
++    return 0;
++}
++#endif
++
+ static d2_s32 lv_dave2d_init(void)
+ {
+     d2_s32 result = D2_OK;
+@@ -571,24 +818,33 @@ static d2_s32 lv_dave2d_init(void)
+     if(result != D2_OK) {
+         LV_LOG_ERROR("Could NOT d2_inithw");
+         d2_closedevice(_d2_handle);
++        _d2_handle = NULL;
+         return result;
+     }
+ 
+-    //
+-    // Set various D2 parameters
+-    //
+     result = d2_setblendmode(_d2_handle, d2_bm_alpha, d2_bm_one_minus_alpha);
+-    result = d2_setalphamode(_d2_handle, d2_am_constant);
+-    result = d2_setalpha(_d2_handle, UINT8_MAX);
+-    result = d2_setantialiasing(_d2_handle, 1);
+-    result = d2_setlinecap(_d2_handle, d2_lc_butt);
+-    result = d2_setlinejoin(_d2_handle, d2_lj_miter);
+-
+-    /* set blocksize for default displaylist */
+-    result = d2_setdlistblocksize(_d2_handle, 20);
+-    if(D2_OK != result) {
+-        LV_LOG_ERROR("Could NOT d2_setdlistblocksize");
++    if(result == D2_OK) {
++        result = d2_setalphamode(_d2_handle, d2_am_constant);
++    }
++    if(result == D2_OK) {
++        result = d2_setalpha(_d2_handle, UINT8_MAX);
++    }
++    if(result == D2_OK) {
++        result = d2_setantialiasing(_d2_handle, 1);
++    }
++    if(result == D2_OK) {
++        result = d2_setlinecap(_d2_handle, d2_lc_butt);
++    }
++    if(result == D2_OK) {
++        result = d2_setlinejoin(_d2_handle, d2_lj_miter);
++    }
++    if(result == D2_OK) {
++        result = d2_setdlistblocksize(_d2_handle, 20);
++    }
++    if(result != D2_OK) {
++        LV_LOG_ERROR("Could not configure D/AVE2D");
+         d2_closedevice(_d2_handle);
++        _d2_handle = NULL;
+         return result;
+     }
+ 
+@@ -596,6 +852,7 @@ static d2_s32 lv_dave2d_init(void)
+     if(!_renderbuffer) {
+         LV_LOG_ERROR("NO renderbuffer");
+         d2_closedevice(_d2_handle);
++        _d2_handle = NULL;
+ 
+         return D2_NOMEMORY;
+     }
+@@ -603,7 +860,9 @@ static d2_s32 lv_dave2d_init(void)
+     _label_renderbuffer = d2_newrenderbuffer(_d2_handle, 250, 25);
+     if(!_label_renderbuffer) {
+         LV_LOG_ERROR("NO renderbuffer");
++        d2_freerenderbuffer(_d2_handle, _renderbuffer);
+         d2_closedevice(_d2_handle);
++        _d2_handle = NULL;
+ 
+         return D2_NOMEMORY;
+     }
+@@ -611,7 +870,10 @@ static d2_s32 lv_dave2d_init(void)
+     result = d2_selectrenderbuffer(_d2_handle, _renderbuffer);
+     if(D2_OK != result) {
+         LV_LOG_ERROR("Could NOT d2_selectrenderbuffer");
++        d2_freerenderbuffer(_d2_handle, _label_renderbuffer);
++        d2_freerenderbuffer(_d2_handle, _renderbuffer);
+         d2_closedevice(_d2_handle);
++        _d2_handle = NULL;
+     }
+ 
+     return result;
+diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d.h b/src/draw/renesas/dave2d/lv_draw_dave2d.h
+index a46900b33..e448c93e1 100644
+--- a/src/draw/renesas/dave2d/lv_draw_dave2d.h
++++ b/src/draw/renesas/dave2d/lv_draw_dave2d.h
+@@ -16,7 +16,20 @@ extern "C" {
+ #include "../../../lvgl_public.h"
+ #if LV_USE_DRAW_DAVE2D
+ #include "../../lv_draw_private.h"
+-#include <bsp_api.h>
++#ifndef LV_DAVE2D_USE_D1_ALLOC
++    #define LV_DAVE2D_USE_D1_ALLOC 0
++#endif
++#ifndef LV_DAVE2D_USE_D1_SYNC
++    #define LV_DAVE2D_USE_D1_SYNC 0
++#endif
++#if LV_DAVE2D_USE_D1_SYNC && !LV_DAVE2D_USE_D1_ALLOC
++    #error "Synchronous D1 rendering requires D1 draw-buffer allocation"
++#endif
++#ifdef LV_DAVE2D_PLATFORM_INCLUDE
++    #include LV_DAVE2D_PLATFORM_INCLUDE
++#else
++    #include <bsp_api.h>
++#endif
+ #include <dave_driver.h>
+ 
+ #if LV_USE_FLOAT
+diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d_line.c b/src/draw/renesas/dave2d/lv_draw_dave2d_line.c
+index 60af61ef6..7df3d5967 100644
+--- a/src/draw/renesas/dave2d/lv_draw_dave2d_line.c
++++ b/src/draw/renesas/dave2d/lv_draw_dave2d_line.c
+@@ -46,8 +46,6 @@ void lv_draw_dave2d_line(lv_draw_task_t * t, const lv_draw_line_dsc_t * dsc)
+     lv_area_move(&clip_line, x, y);
+     lv_area_move(&buffer_area, x, y);
+ 
+-    bool dashed = dsc->dash_gap && dsc->dash_width;
+-
+     //
+     // Generate render operations
+     //

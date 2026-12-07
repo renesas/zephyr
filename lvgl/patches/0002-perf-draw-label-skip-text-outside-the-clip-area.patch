@@ -1,0 +1,54 @@
+From 1d72a3b2bd3148a67ad17d22982ad5d8af1df518 Mon Sep 17 00:00:00 2001
+From: Huy Le Anh <huy.le.ud@bp.renesas.com>
+Date: Wed, 23 Dec 2026 09:41:40 +0700
+Subject: [PATCH 02/14] perf(draw/label): skip text outside the clip area
+
+Skip line layout and unrotated glyph preparation outside the task
+clip.
+
+Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
+---
+ src/draw/lv_draw_label.c | 16 ++++++++--------
+ 1 file changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/src/draw/lv_draw_label.c b/src/draw/lv_draw_label.c
+index e468f3c78..7269e7ce1 100644
+--- a/src/draw/lv_draw_label.c
++++ b/src/draw/lv_draw_label.c
+@@ -563,6 +563,11 @@ void lv_draw_label_iterate_characters(lv_draw_task_t * t, const lv_draw_label_ds
+         bidi_txt = NULL;
+ #endif
+ 
++        /*Go the next line position*/
++        pos.y += line_height;
++
++        if(pos.y > t->clip_area.y2) break;
++
+         lv_text_attributes_t text_attributes = {0};
+         text_attributes.letter_space = dsc->letter_space;
+         text_attributes.text_flags = dsc->flag;
+@@ -589,11 +594,6 @@ void lv_draw_label_iterate_characters(lv_draw_task_t * t, const lv_draw_label_ds
+                 lv_text_get_line_width(&dsc->text[line_start], line_end - line_start, font, &text_attributes);
+             pos.x += lv_area_get_width(coords) - line_width;
+         }
+-
+-        /*Go the next line position*/
+-        pos.y += line_height;
+-
+-        if(pos.y > t->clip_area.y2) break;
+     }
+ 
+     if(draw_letter_dsc._draw_buf) lv_draw_buf_destroy(draw_letter_dsc._draw_buf);
+@@ -673,9 +673,9 @@ void lv_draw_unit_draw_letter_internal(lv_draw_task_t * t, lv_draw_glyph_dsc_t *
+     lv_area_move(&letter_coords, -dsc->pivot.x, -dsc->pivot.y);
+ 
+     /*If the letter is completely out of mask don't draw it*/
+-    if(lv_area_is_out(&letter_coords, &t->clip_area, 0) &&
+-       dsc->bg_coords &&
+-       lv_area_is_out(dsc->bg_coords, &t->clip_area, 0)) {
++    if(dsc->rotation % 3600 == 0 &&
++       lv_area_is_out(&letter_coords, &t->clip_area, 0) &&
++       (dsc->bg_coords == NULL || lv_area_is_out(dsc->bg_coords, &t->clip_area, 0))) {
+         goto exit;
+     }
+ 
