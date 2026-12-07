@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "PWM Event Callback Test"
+
+source "Kconfig.zephyr"
+
+config DEFAULT_PWM_PORT
+	int "Default PWM port/channel"
+	default 1 if PWM_RENESAS_RH850
+	default 0
+	help
+	  PWM port matching the channel associated with PWM pin.

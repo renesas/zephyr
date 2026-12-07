@@ -1,0 +1,18 @@
+tests:
+  pwm.event:
+    tags:
+      - pwm
+      - event
+      - callback
+    timeout: 30
+    depends_on: pwm
+    filter: dt_alias_exists("pwm-event")
+    extra_dtc_overlay_files:
+      - boards/rh850.overlay
+    platform_allow:
+      # U2A variants
+      - pb_rh850u2a_516pin/r7f702300bebbc-c
+      # U2B variants
+      - pb_rh850u2b_468pin/r7f70254xafabg-c
+      # U2C variants
+      - pb_rh850u2c_292pin/r7f702600afabb-c
