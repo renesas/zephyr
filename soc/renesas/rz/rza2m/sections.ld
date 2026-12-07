@@ -10,4 +10,9 @@ SECTION_PROLOGUE(.loader, DT_REG_ADDR(DT_CHOSEN(zephyr_flash)),)
 	__loader_program_start = .;
 	KEEP(*(.loader_text.*))
 	__loader_program_end = .;
-} GROUP_LINK_IN(FLASH)
+}
+#if defined(CONFIG_XIP)
+GROUP_LINK_IN(FLASH_LOADER)
+#else
+GROUP_LINK_IN(FLASH)
+#endif

@@ -111,10 +111,10 @@
 				#size-cells = <1>;
 
 				loader_program: partition@0 {
-					compatible = "zephyr,mapped-partition";
+					compatible = "zephyr,memory-region", "zephyr,mapped-partition";
 					reg = <0x00000000 DT_SIZE_K(56)>;
 					label = "loader-program";
-					read-only;
+					zephyr,memory-region = "FLASH_LOADER";
 				};
 
 				slot0_partition: partition@e000 {

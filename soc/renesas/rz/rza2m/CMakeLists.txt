@@ -3,7 +3,7 @@
 
 zephyr_sources(
   soc.c
-  ../common/loader_program.S
+  loader_program.S
 )
 
 zephyr_library_sources_ifdef(CONFIG_ARM_AARCH32_MMU mmu_regions.c)

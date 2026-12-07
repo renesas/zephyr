@@ -11,8 +11,6 @@ _ASM_FILE_PROLOGUE
 
 GTEXT(loader_program)
 
-#if defined(CONFIG_SOC_FAMILY_RENESAS_RZ_TCM_LOADER)
-
 /*
  * Loader program for soc/renesas/rz/scripts/linker.ld
  *
@@ -67,37 +65,3 @@ copy_done:
 	dsb	sy
 	isb
 	ldr	pc, =__start
-
-#else /* CONFIG_SOC_FAMILY_RENESAS_RZ_TCM_LOADER */
-
-/* Require CONFIG_XIP=n */
-#define ROM_START	DT_REG_ADDR(DT_CHOSEN(zephyr_code_partition))
-#define APP_SIZE	_flash_used
-
-#define RAM_START DT_CHOSEN_SRAM_ADDR
-
-/*
- * Loader program
- */
-SECTION_FUNC(loader_text, loader_program)
-	ldr r0, =ROM_START         // Src in ROM
-	ldr r1, =RAM_START         // Des in RAM
-	ldr r2, =APP_SIZE
-
-	cmp r2, #0
-	beq exit
-
-loop:
-	ldrb r3, [r0], #1    // Load byte from src and increment src pointer
-	strb r3, [r1], #1    // Store byte to des and increment des pointer
-	subs r2, r2, #1      // Decrement size and updates the condition flags
-	bne loop             // If size is not 0, repeat loop
-
-done:
-	dsb sy
-	ldr pc, =__start
-
-exit:
-	wfi
-
-#endif /* CONFIG_SOC_FAMILY_RENESAS_RZ_TCM_LOADER */

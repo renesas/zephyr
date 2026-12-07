@@ -24,11 +24,17 @@ config FLASH_BASE_ADDRESS
 DT_CHOSEN_IMAGE_ZEPHYR = zephyr,code-partition
 DT_CHOSEN_Z_SRAM = zephyr,sram
 
-config BUILD_OUTPUT_ADJUST_LMA
+configdefault BUILD_OUTPUT_ADJUST_LMA
 	default "$(sub_hex, $(dt_chosen_reg_addr_hex,$(DT_CHOSEN_IMAGE_ZEPHYR)), \
-	$(dt_chosen_reg_addr_hex,$(DT_CHOSEN_Z_SRAM)))"
+	$(dt_chosen_reg_addr_hex,$(DT_CHOSEN_Z_SRAM)))" if !XIP
 
-config BUILD_OUTPUT_ADJUST_LMA_SECTIONS
-	default "*;!.loader"
+configdefault BUILD_OUTPUT_ADJUST_LMA_SECTIONS
+	default "*;!.loader" if !XIP
+
+configdefault USE_DT_CODE_PARTITION
+	default y if XIP
+
+configdefault BUILD_OUTPUT_HEX
+	default y
 
 endif # SOC_SERIES_RZA2M
