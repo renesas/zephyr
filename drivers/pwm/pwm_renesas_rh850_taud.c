@@ -66,6 +66,9 @@ struct pwm_rh850_channel_config {
 	/* Pin control configuration */
 	const struct pinctrl_dev_config *pinctrl_dev;
 
+	/* Indexed by TAUD channel, NULL for children whose own pinctrl state is not applied */
+	const struct pinctrl_dev_config *const *child_pinctrl;
+
 	/* FSP synchronized channel list */
 	const timer_instance_t **synchronized_instances;
 
@@ -190,6 +193,18 @@ static int pwm_rh850_channel_init(const struct device *dev)
 	if (ret < 0 && ret != -ENOENT) {
 		LOG_ERR("%s: pinctrl failed: %d.", dev->name, ret);
 		return ret;
+	}
+
+	for (uint8_t i = 0U; i < TAUD_MAX_NUM_CHANNELS; i++) {
+		if (cfg->child_pinctrl[i] == NULL) {
+			continue;
+		}
+
+		ret = pinctrl_apply_state(cfg->child_pinctrl[i], PINCTRL_STATE_DEFAULT);
+		if (ret < 0 && ret != -ENOENT) {
+			LOG_ERR("%s: pinctrl failed for channel %u: %d.", dev->name, i, ret);
+			return ret;
+		}
 	}
 
 	/* Configure noise filter BEFORE opening FSP channel */
@@ -747,16 +762,40 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 #define PWM_RH850_PRIMARY_INTSEL_ASSERT(n)
 #endif /* CONFIG_PWM_EVENT */
 
+/* A child pinctrl state is used only when the parent has none, so that a parent state selects the
+ * complete set of pins. Capture inputs are left alone when capture support is disabled.
+ */
+#define PWM_RH850_CHILD_USES_PINCTRL(child)                                                        \
+	UTIL_AND(DT_PINCTRL_HAS_NAME(child, default),                                              \
+		 UTIL_AND(UTIL_NOT(DT_PINCTRL_HAS_NAME(DT_PARENT(child), default)),                \
+			  UTIL_OR(IS_ENABLED(CONFIG_PWM_CAPTURE),                                  \
+				  UTIL_NOT(PWM_RH850_IS_INDEPENDENT(child)))))
+
 #define PWM_RH850_CHILD_DEFINE(child, n)                                                           \
 	BUILD_ASSERT(DT_REG_ADDR(child) < TAUD_MAX_NUM_CHANNELS, "TAUD channel out of range");     \
 	BUILD_ASSERT(DT_REG_ADDR(child) != DT_INST_PROP(n, channel),                               \
 		     "TAUD child channel must differ from primary channel");                       \
+	BUILD_ASSERT(!DT_PINCTRL_HAS_IDX(child, 0) || DT_PINCTRL_HAS_NAME(child, default),         \
+		     "TAUD child with pinctrl-0 must set pinctrl-names = \"default\"");            \
+	IF_ENABLED(PWM_RH850_CHILD_USES_PINCTRL(child), (PINCTRL_DT_DEFINE(child);))               \
 	COND_CODE_1(PWM_RH850_IS_INDEPENDENT(child), (PWM_RH850_INDEPENDENT_DEFINE(child, n)),     \
 		    (PWM_RH850_SYNCHRONIZED_DEFINE(child, n)))
 
 #define PWM_RH850_SYNCHRONIZED_ENTRY(child)                                                        \
 	COND_CODE_1(PWM_RH850_IS_INDEPENDENT(child), (),                                           \
 		    (&PWM_RH850_CHILD_SYM(pwm_rh850_sync_inst_, child),))
+
+#define PWM_RH850_CHILD_PINCTRL_ENTRY(child)                                                       \
+	IF_ENABLED(PWM_RH850_CHILD_USES_PINCTRL(child),                                            \
+		   ([DT_REG_ADDR(child)] = PINCTRL_DT_DEV_CONFIG_GET(child),))
+
+/* The extra trailing entry keeps the initializer non-empty when no child state is used */
+#define PWM_RH850_CHILD_PINCTRL_TABLE_DEFINE(n)                                                    \
+	static const struct pinctrl_dev_config *const                                              \
+		pwm_rh850_child_pinctrl_##n[TAUD_MAX_NUM_CHANNELS + 1] = {                         \
+			DT_INST_FOREACH_CHILD_STATUS_OKAY(                                         \
+				n, PWM_RH850_CHILD_PINCTRL_ENTRY)[TAUD_MAX_NUM_CHANNELS] = NULL,   \
+	};
 
 /* Accumulate DNFA enable bits (one per channel) from child nodes with noise-filter-enable=true.
  * BIT(channel_reg) sets the corresponding bit in DNFAENn register.
@@ -795,6 +834,7 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 	PINCTRL_DT_INST_DEFINE(n);                                                                 \
 	DT_INST_FOREACH_CHILD_STATUS_OKAY_VARGS(n, PWM_RH850_CHILD_DEFINE, n)                      \
 	PWM_RH850_CAPTURE_TABLE_DEFINE(n)                                                          \
+	PWM_RH850_CHILD_PINCTRL_TABLE_DEFINE(n)                                                    \
 	static taud_instance_ctrl_t g_ctrl_##n;                                                    \
 	static taud_extended_cfg_t g_ext_cfg_##n = {                                               \
 		.taud_function = TAUD_FUNCTION_PWM_OUTPUT,                                         \
@@ -828,6 +868,7 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 		.clock_dev = DEVICE_DT_GET(DT_INST_CLOCKS_CTLR(n)),                                \
 		.clock_subsys = (clock_control_subsys_t)(uintptr_t)DT_INST_CLOCKS_CELL(n, clk_id), \
 		.pinctrl_dev = PINCTRL_DT_INST_DEV_CONFIG_GET(n),                                  \
+		.child_pinctrl = pwm_rh850_child_pinctrl_##n,                                      \
 		.synchronized_instances = g_ext_cfg_##n.p_slave_channel_instances,                 \
 		.noise_filter_prescaler = DT_INST_PROP(n, noise_filter_prescaler),                 \
 		.noise_filter_mask = (DT_INST_FOREACH_CHILD_STATUS_OKAY(n, PWM_RH850_NF_MASK) 0U), \
