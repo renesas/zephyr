@@ -128,14 +128,16 @@ BUILD_ASSERT((DT_REG_ADDR(DTCM_NODE) % TCM_BANK_SIZE) == 0U, "TCM base must be s
 	DT_NODE_HAS_STATUS_OKAY(DT_CHOSEN(zephyr_dtcm))
 /*
  * With ECC, a TCM chunk must be written whole by an aligned 64-bit store before
- * any narrower access (Cortex-R52 TRM, "Preloading TCMs with ECC").
+ * any narrower access (Cortex-R52 TRM, "Preloading TCMs with ECC"). STRD is
+ * issued explicitly since the FPU is not init yet.
  */
 static ALWAYS_INLINE void tcm_zero(uintptr_t base, size_t size)
 {
-	volatile uint64_t *dst = (volatile uint64_t *)base;
+	const uint64_t zero = 0U;
+	uint64_t *dst = (uint64_t *)base;
 
 	for (size_t i = 0; i < size / sizeof(uint64_t); i++) {
-		dst[i] = 0U;
+		__asm__ volatile("strd %0, %H0, [%1]\n" : : "r"(zero), "r"(&dst[i]) : "memory");
 	}
 }
 
