@@ -603,4 +603,9 @@ config USE_RCARSOC_DRV_TAUD
 	help
 	  Enable RCAR hal TAUD driver
 
+config USE_RCARSOC_DRV_CRC
+	bool
+	help
+	  Enable RCAR hal CRC driver
+
 endif # HAS_RENESAS_RCARSOC_DRV

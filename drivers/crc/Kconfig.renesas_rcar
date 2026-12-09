@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+config CRC_DRIVER_RENESAS_RCAR
+	bool "Renesas R-Car KCRC driver"
+	depends on DT_HAS_RENESAS_RCAR_KCRC_ENABLED
+	default y
+	select CRC_DRIVER_HAS_CRC8
+	select CRC_DRIVER_HAS_CRC8_ROHC
+	select CRC_DRIVER_HAS_CRC8_CCITT
+	select CRC_DRIVER_HAS_CRC16
+	select CRC_DRIVER_HAS_CRC16_CCITT
+	select CRC_DRIVER_HAS_CRC16_ANSI
+	select CRC_DRIVER_HAS_CRC16_ITU_T
+	select CRC_DRIVER_HAS_CRC16_REFLECT
+	select CRC_DRIVER_HAS_CRC32_C
+	select CRC_DRIVER_HAS_CRC32_IEEE
+	select USE_RCARSOC_DRV_CRC
+	help
+	  Enable the KCRC driver implementation for Renesas R-Car
+	  Note: CRC polynomials 0x07 and 0x8005 have been verified to
+	  work on silicon but are not listed as supported in the
+	  R-Car X5H hardware manual.

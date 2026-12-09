@@ -1,0 +1,26 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+title: Renesas R-Car KCRC (Cyclic Redundancy Check function K) device
+
+description: |
+  Binding Renesas R-Car KCRC (Cyclic Redundancy Check function K) on R-Car
+
+compatible: "renesas,rcar-kcrc"
+
+include: [base.yaml]
+
+properties:
+  reg:
+    required: true
+
+  channel:
+    type: int
+    required: true
+    min: 0
+    max: 10
+    description: |
+      Channel number of KCRC node
+
+  clocks:
+    required: true
