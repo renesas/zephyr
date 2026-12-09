@@ -9,6 +9,7 @@
 /* Keep the SDK BIT macro out of the Zephyr port. */
 #undef BIT
 #include <zephyr/cache.h>
+#include <zephyr/drivers/misc/renesas_rza2m_drw.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/atomic.h>
@@ -62,6 +63,7 @@ BUILD_ASSERT(sizeof(uintptr_t) == sizeof(uint32_t), "D1 requires 32-bit addresse
 struct d1_block {
 	sys_snode_t node;
 	uint32_t size;
+	uint32_t gpu_size;
 	bool gpu_owned;
 } __aligned(D1_MEM_ALIGNMENT);
 
@@ -131,7 +133,7 @@ static bool d1_transfer(struct d1_block *block, bool to_gpu)
 {
 	if (block->gpu_owned != to_gpu) {
 		void *ptr = block + 1;
-		size_t len = ROUND_UP(block->size, D1_MEM_ALIGNMENT);
+		size_t len = ROUND_UP(block->gpu_size, D1_MEM_ALIGNMENT);
 		int ret = to_gpu ? sys_cache_data_flush_and_invd_range(ptr, len)
 				 : sys_cache_data_invd_range(ptr, len);
 
@@ -141,6 +143,9 @@ static bool d1_transfer(struct d1_block *block, bool to_gpu)
 		}
 		barrier_dsync_fence_full();
 		block->gpu_owned = to_gpu;
+	}
+	if (!to_gpu) {
+		block->gpu_size = block->size;
 	}
 	return true;
 }
@@ -485,6 +490,7 @@ void *d1_allocmem(unsigned int size)
 		if (sys_mem_blocks_alloc_contiguous(&rza2m_drw_d1_mem, count, &mem) == 0) {
 			block = mem;
 			block->size = size;
+			block->gpu_size = size;
 			block->gpu_owned = false;
 			sys_slist_append(&blocks, &block->node);
 		}
@@ -588,6 +594,25 @@ void *d1_mapvidmem(d1_device *handle, void *ptr, int flags)
 int d1_unmapvidmem(d1_device *handle, void *ptr)
 {
 	return d1_map(handle, ptr, true) != NULL;
+}
+
+bool rza2m_drw_d1_unmap_target(void *ptr, uint32_t size)
+{
+	struct d1_block *block;
+	bool transferred = false;
+
+	k_mutex_lock(&rza2m_drw_d1_lock, K_FOREVER);
+	block = d1_find(ptr, 1U);
+	if (d1_valid(&port) && d1_idle() && block != NULL && ptr == block + 1 &&
+	    !block->gpu_owned && size > 0U && size <= block->size) {
+		block->gpu_size = size;
+		transferred = d1_transfer(block, true);
+		if (!transferred) {
+			block->gpu_size = block->size;
+		}
+	}
+	k_mutex_unlock(&rza2m_drw_d1_lock);
+	return transferred;
 }
 
 static int d1_copy(d1_device *handle, void *dst, const void *src, unsigned int size, bool to_gpu)

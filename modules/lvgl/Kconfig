@@ -245,9 +245,10 @@ config LV_Z_RZA2M_DAVE2D_LABEL
 	bool "Render bitmap labels through the RZ/A2M D1 port"
 	depends on LV_Z_RZA2M_DRAW_DAVE2D && LV_USE_LABEL
 	help
-	  Cache small bitmap glyphs in CPU memory, compose an alpha mask,
-	  and let D/AVE blend it from D1. Requires about 170 KiB of CPU
-	  memory and up to 128 KiB temporarily from the D1 pool.
+	  Cache bitmap glyphs in CPU memory and blend alpha masks from D1.
+	  Repeated small static labels can reuse a mask within a render.
+	  Uses about 106 KiB of CPU memory and up to 128 KiB temporarily
+	  from the D1 pool. Small masks may retain up to 8 KiB between tasks.
 	  Unsupported labels use the software renderer.
 
 config LV_Z_USE_OSAL
