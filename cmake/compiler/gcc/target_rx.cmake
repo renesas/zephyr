@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 list(APPEND TOOLCHAIN_C_FLAGS)
-list(APPEND TOOLCHAIN_C_FLAGS  -mlittle-endian-data -ffunction-sections -fdata-sections -m64bit-doubles -mjsr)
+list(APPEND TOOLCHAIN_C_FLAGS  -mlittle-endian-data -ffunction-sections -fdata-sections -m64bit-doubles)
 
 list(APPEND TOOLCHAIN_LD_FLAGS)
-list(APPEND TOOLCHAIN_LD_FLAGS -mlittle-endian-data -ffunction-sections -fdata-sections -m64bit-doubles -mjsr)
+list(APPEND TOOLCHAIN_LD_FLAGS -mlittle-endian-data -ffunction-sections -fdata-sections -m64bit-doubles)
 
 if(NOT CONFIG_PICOLIBC)
   list(APPEND TOOLCHAIN_LD_FLAGS -lm)
 endif()
 
 if(CONFIG_FPU)
-  list(APPEND TOOLCHAIN_C_FLAGS -fpu)
-  list(APPEND TOOLCHAIN_LD_FLAGS -fpu)
-  if(CONFIG_DFPU)
+  if(CONFIG_CPU_HAS_FPU_DOUBLE_PRECISION)
     list(APPEND TOOLCHAIN_C_FLAGS -mdfpu)
     list(APPEND TOOLCHAIN_LD_FLAGS -mdfpu)
   endif()
@@ -32,11 +30,3 @@ else()
   list(APPEND TOOLCHAIN_C_FLAGS -misa=v3)
   list(APPEND TOOLCHAIN_LD_FLAGS -misa=v3)
 endif()
-
-# Flags not supported by llext linker
-# (regexps are supported and match whole word)
-set(LLEXT_REMOVE_FLAGS
-	-ffunction-sections
-	-fdata-sections
-	-Os
-)
