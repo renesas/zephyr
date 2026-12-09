@@ -25,6 +25,7 @@
 		zephyr,canbus = &can0;
 		zephyr,itcm = &itcm;
 		zephyr,dtcm = &btcm;
+		zephyr,crc = &kcrc0;
 	};
 
 	aliases {
@@ -357,4 +358,8 @@
 	pinctrl-0 = <&taud1_ch7_default>;
 	pinctrl-names = "default";
 	status = "disabled";
+};
+
+&kcrc0 {
+	status = "okay";
 };
