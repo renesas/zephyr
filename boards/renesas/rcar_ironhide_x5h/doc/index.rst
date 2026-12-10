@@ -108,11 +108,11 @@ Configuring a Console
 =====================
 
 Connect a USB cable from your PC to CN44 USB port of your Ironhide board.
-The Zephyr console output is assigned to HSCIF1.
+The Zephyr console output is assigned to SCIF1.
 
 Open your serial terminal (minicom, putty, etc.). Use the following settings:
 
-- Speed: 1843200
+- Speed: 115200
 - Data: 8 bits
 - Parity: None
 - Stop bits: 1

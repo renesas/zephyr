@@ -1,6 +1,7 @@
 # SCMI-related configurations
 CONFIG_MBOX=y
 CONFIG_ARM_SCMI=y
+CONFIG_PINCTRL_RCAR_SCMI=n
 
 # Clock-related configurations
 CONFIG_CLOCK_CONTROL=y

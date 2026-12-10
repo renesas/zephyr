@@ -10,7 +10,9 @@
 #include "pfc_rcar.h"
 #include <zephyr/arch/cpu.h>
 #include <zephyr/devicetree.h>
+#ifdef CONFIG_PINCTRL_RCAR_SCMI
 #include <zephyr/drivers/firmware/scmi/pinctrl.h>
+#endif
 #include <zephyr/drivers/pinctrl.h>
 #include <zephyr/dt-bindings/pinctrl/renesas/pinctrl-rcar-common.h>
 #include <zephyr/init.h>

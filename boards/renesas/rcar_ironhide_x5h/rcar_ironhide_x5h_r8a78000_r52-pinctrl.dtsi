@@ -23,6 +23,14 @@
 		pin = <PIN_HRX1 FUNC_HRX1>;
 	};
 
+	scif1_data_tx_default: scif1_data_tx_default {
+		pin = <PIN_HTX1 FUNC_TX1>;
+	};
+
+	scif1_data_rx_default: scif1_data_rx_default {
+		pin = <PIN_HRX1 FUNC_RX1>;
+	};
+
 	hscif2_a_data_tx_default: hscif2_a_data_tx_default {
 		pin = <PIN_SCL3 FUNC_HTX2_A>;
 	};

@@ -16,8 +16,8 @@
 
 	chosen {
 		zephyr,sram = &sram0;
-		zephyr,console = &hscif1;
-		zephyr,shell-uart = &hscif1;
+		zephyr,console = &scif1;
+		zephyr,shell-uart = &scif1;
 		zephyr,canbus = &can0;
 	};
 
@@ -79,9 +79,9 @@
 	};
 };
 
-&hscif1 {
-	pinctrl-0 = <&hscif1_data_tx_default
-		     &hscif1_data_rx_default>;
+&scif1 {
+	pinctrl-0 = <&scif1_data_tx_default
+		     &scif1_data_rx_default>;
 	pinctrl-names = "default";
 	status = "okay";
 };
