@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Renesas Electronics Corporation
+ * Copyright (c) 2025-2026 Renesas Electronics Corporation
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -9,10 +9,13 @@
 #include <zephyr/cache.h>
 #include <zephyr/device.h>
 #include <zephyr/kernel.h>
+#include <zephyr/linker/linker-defs.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/barrier.h>
 #include <zephyr/sys/mem_manage.h>
 #include <zephyr/drivers/pinctrl.h>
 #include <zephyr/drivers/flash.h>
+#include <cmsis_core.h>
 #include "spi_nor.h"
 #include "flash_renesas_rza2m_qspi.h"
 
@@ -58,7 +61,7 @@ struct flash_rza2m_data {
 
 K_MUTEX_DEFINE(lock);
 
-static uint8_t write_tmp_buf[QSPI_MAX_BUFFER_SIZE];
+static uint8_t write_tmp_buf[QSPI_MAX_BUFFER_SIZE] __aligned(4);
 
 struct spibsc_reg {
 	uint32_t smenr_cdb;   /* bit-width : command */
@@ -645,6 +648,275 @@ static void spi_mode(const struct device *dev)
 	spi_timing_adjustment(dev);
 }
 
+/*
+ * With XIP the CPU fetches code and rodata from this flash through the SPIBSC
+ * external address space, which is unavailable while the controller is in SPI
+ * operating mode. The xip_* helpers below run from RAM with interrupts locked by
+ * the caller, and touch only SPIBSC registers, their arguments and the stack:
+ * no flash-resident code or rodata, no struct device and no logging. The
+ * external address space read settings are left untouched and the SPIBSC read
+ * cache is flushed when leaving SPI operating mode.
+ */
+#define XIP_SMENR_CMD    (SPI_OUTPUT_ENABLE << SPI_SMENR_CDE_SHIFT)
+#define XIP_SMENR_ADDR24 (SPI_OUTPUT_ADDR_24 << SPI_SMENR_ADE_SHIFT)
+#define XIP_SMENR_ADDR32 (SPI_OUTPUT_ADDR_32 << SPI_SMENR_ADE_SHIFT)
+#define XIP_SMENR_DUMMY  (SPI_DUMMY_CYC_ENABLE << SPI_SMENR_DME_SHIFT)
+#define XIP_SMENR_DATA8  (SPI_OUTPUT_SPID_8 << SPI_SMENR_SPIDE_SHIFT)
+#define XIP_SMENR_DATA16 (SPI_OUTPUT_SPID_16 << SPI_SMENR_SPIDE_SHIFT)
+#define XIP_SMENR_DATA32 (SPI_OUTPUT_SPID_32 << SPI_SMENR_SPIDE_SHIFT)
+
+/* L1 and L2 cache line size of the Cortex-A9 and PL310 */
+#define XIP_CACHE_LINE_SIZE 32U
+
+/* Bounded polls for CMNSR.TEND to drop after SMCR.SPIE is set */
+#define XIP_TEND_CLEAR_POLLS 64U
+
+struct xip_spibsc_ctx {
+	uint32_t cmncr;
+	uint32_t ssldr;
+	uint32_t phycnt;
+	uint32_t phyoffset1;
+};
+
+static ALWAYS_INLINE void xip_wait_tend(mm_reg_t base)
+{
+	while ((sys_read32(base + CMNSR_OFF) & SPI_CMNSR_TEND) == 0U) {
+		/* Wait for transfer to end */
+	}
+}
+
+static ALWAYS_INLINE void xip_enter_spi_mode(mm_reg_t base, struct xip_spibsc_ctx *ctx)
+{
+	uint32_t drcr;
+	uint32_t cmncr;
+
+	/*
+	 * Complete every access issued from flash before the call, including
+	 * instruction prefetches, before the external address space goes away.
+	 */
+	barrier_dsync_fence_full();
+	barrier_isync_fence_full();
+
+	drcr = sys_read32(base + DRCR_OFF);
+
+	/* SSL may be kept asserted by the read burst of the last external access */
+	if ((drcr & (SPI_DRCR_RBE | SPI_DRCR_SSLE)) == (SPI_DRCR_RBE | SPI_DRCR_SSLE)) {
+		sys_write32(drcr | SPI_DRCR_SSLN, base + DRCR_OFF);
+	}
+
+	while ((sys_read32(base + CMNSR_OFF) & SPI_CMNSR_SSLF) != 0U) {
+		/* Wait for SSL to be negated */
+	}
+
+	xip_wait_tend(base);
+
+	ctx->cmncr = sys_read32(base + CMNCR_OFF);
+	ctx->ssldr = sys_read32(base + SSLDR_OFF);
+	ctx->phycnt = sys_read32(base + PHYCNT_OFF);
+	ctx->phyoffset1 = sys_read32(base + PHYOFFSET1_OFF);
+
+	/* Same settings as flash_rza2m_manual_mode() */
+	sys_write32((ctx->phycnt & ~SPI_PHYCNT_PHYMEM) |
+			    (SPI_PHYMEM_SDR << SPI_PHYCNT_PHYMEM_SHIFT),
+		    base + PHYCNT_OFF);
+	sys_write32((ctx->phyoffset1 & ~SPI_PHYOFFSET1_DDRTMG) |
+			    (SPI_PHYOFFSET1_SDR << SPI_PHYOFFSET1_DDRTMG_SHIFT),
+		    base + PHYOFFSET1_OFF);
+
+	cmncr = ctx->cmncr & ~(SPI_CMNCR_MD | SPI_CMNCR_MOIIO3 | SPI_CMNCR_MOIIO2 |
+			       SPI_CMNCR_MOIIO1 | SPI_CMNCR_MOIIO0 | SPI_CMNCR_BSZ);
+	cmncr |= (SPI_CMNCR_MD_SPI << SPI_CMNCR_MD_SHIFT) |
+		 (SPI_CMNCR_IO_HIGH << SPI_CMNCR_MOIIO3_SHIFT) |
+		 (SPI_CMNCR_IO_HIGH << SPI_CMNCR_MOIIO2_SHIFT) |
+		 (SPI_CMNCR_IO_HIGH << SPI_CMNCR_MOIIO1_SHIFT) |
+		 (SPI_CMNCR_IO_HIGH << SPI_CMNCR_MOIIO0_SHIFT) |
+		 (SPI_CMNCR_BSZ_SINGLE << SPI_CMNCR_BSZ_SHIFT);
+	sys_write32(cmncr, base + CMNCR_OFF);
+	sys_write32(SPI_SSLDR_DEFAULT, base + SSLDR_OFF);
+	(void)sys_read32(base + CMNCR_OFF);
+}
+
+static ALWAYS_INLINE void xip_exit_spi_mode(mm_reg_t base, const struct xip_spibsc_ctx *ctx)
+{
+	xip_wait_tend(base);
+
+	sys_write32(ctx->ssldr, base + SSLDR_OFF);
+	sys_write32(ctx->phycnt, base + PHYCNT_OFF);
+	sys_write32(ctx->phyoffset1, base + PHYOFFSET1_OFF);
+	sys_write32(ctx->cmncr, base + CMNCR_OFF);
+	(void)sys_read32(base + CMNCR_OFF);
+
+	/* Drop data the read cache holds from before the flash was modified */
+	sys_write32(sys_read32(base + DRCR_OFF) | SPI_DRCR_RCF, base + DRCR_OFF);
+	(void)sys_read32(base + DRCR_OFF);
+
+	/* Make sure the controller is back in external read mode before going on */
+	barrier_dsync_fence_full();
+	barrier_isync_fence_full();
+}
+
+/*
+ * Cache prefetches (PL310 prefetch, L1 instruction prefetch) issued for the XIP
+ * image while the controller was in SPI operating mode returned garbage that is
+ * now cached. The image is read-only, so drop all its cached lines: L2 first,
+ * then L1, so L1 cannot be refilled from stale L2 lines.
+ */
+static ALWAYS_INLINE void xip_discard_cached_image(void)
+{
+	uintptr_t start = ROUND_DOWN(POINTER_TO_UINT(__rom_region_start), XIP_CACHE_LINE_SIZE);
+	uintptr_t end = POINTER_TO_UINT(__rom_region_end);
+
+	for (uintptr_t addr = start; addr < end; addr += XIP_CACHE_LINE_SIZE) {
+		L2C_310->INV_LINE_PA = addr;
+	}
+
+	L2C_310->CACHE_SYNC = 0U;
+	while ((L2C_310->CACHE_SYNC & BIT(0)) != 0U) {
+		/* Wait for the L2 maintenance to complete */
+	}
+
+	for (uintptr_t addr = start; addr < end; addr += XIP_CACHE_LINE_SIZE) {
+		__set_DCIMVAC(addr);
+	}
+
+	__set_ICIALLU(0U);
+	__set_BPIALL(0U);
+	barrier_dsync_fence_full();
+	barrier_isync_fence_full();
+}
+
+/* One SPI operating mode transfer, returns SMRDR0 */
+static ALWAYS_INLINE uint32_t xip_xfer(mm_reg_t base, uint32_t smcr, uint32_t smenr, uint8_t cmd,
+				       uint32_t addr, uint32_t wdata, uint32_t dmcyc)
+{
+	uint32_t spide = smenr & SPI_SMENR_SPIDE;
+
+	sys_write32((uint32_t)cmd << SPI_SMCMR_CMD_SHIFT, base + SMCMR_OFF);
+	sys_write32(addr, base + SMADR_OFF);
+	sys_write32(dmcyc << SPI_SMDMCR_DMCYC_SHIFT, base + SMDMCR_OFF);
+	sys_write32(smenr, base + SMENR_OFF);
+	sys_write32(SPI_SDR_TRANS, base + SMDRENR_OFF);
+
+	if (spide == XIP_SMENR_DATA8) {
+		sys_write8((uint8_t)wdata, base + SMWDR0_OFF);
+	} else if (spide == XIP_SMENR_DATA16) {
+		sys_write16((uint16_t)wdata, base + SMWDR0_OFF);
+	} else if (spide == XIP_SMENR_DATA32) {
+		sys_write32(wdata, base + SMWDR0_OFF);
+	} else {
+		/* No data section */
+	}
+
+	sys_write32(smcr | SPI_SMCR_SPIE, base + SMCR_OFF);
+	(void)sys_read32(base + SMCR_OFF);
+
+	/*
+	 * TEND may still read 1 from the previous transfer right after SPIE is
+	 * set. Give it a bounded time to drop, so the wait below covers this
+	 * transfer and not the previous one.
+	 */
+	for (uint32_t i = 0U; i < XIP_TEND_CLEAR_POLLS; i++) {
+		if ((sys_read32(base + CMNSR_OFF) & SPI_CMNSR_TEND) == 0U) {
+			break;
+		}
+	}
+
+	xip_wait_tend(base);
+
+	return sys_read32(base + SMRDR0_OFF);
+}
+
+static ALWAYS_INLINE void xip_write_enable(mm_reg_t base)
+{
+	(void)xip_xfer(base, 0U, XIP_SMENR_CMD, SPI_NOR_CMD_WREN, 0U, 0U, 0U);
+}
+
+static ALWAYS_INLINE void xip_wait_ready(mm_reg_t base)
+{
+	uint32_t status;
+
+	do {
+		status = xip_xfer(base, SPI_SMCR_SPIRE | SPI_SMCR_SPIWE,
+				  XIP_SMENR_CMD | XIP_SMENR_DATA8, SPI_NOR_CMD_RDSR, 0U, 0U, 0U);
+	} while ((status & SPI_NOR_WIP_BIT) != 0U);
+}
+
+static __ramfunc void xip_sector_erase(mm_reg_t base, uint32_t offset)
+{
+	struct xip_spibsc_ctx ctx;
+
+	xip_enter_spi_mode(base, &ctx);
+	xip_write_enable(base);
+	(void)xip_xfer(base, 0U, XIP_SMENR_CMD | XIP_SMENR_ADDR32, SPI_NOR_CMD_SE_4B, offset, 0U,
+		       0U);
+	xip_wait_ready(base);
+	xip_exit_spi_mode(base, &ctx);
+	xip_discard_cached_image();
+}
+
+/* buf must be in RAM and 4-byte aligned, size at most one flash page */
+static __ramfunc void xip_page_program(mm_reg_t base, uint32_t offset, const uint8_t *buf,
+				       uint32_t size)
+{
+	struct xip_spibsc_ctx ctx;
+	uint32_t smenr;
+	uint32_t unit;
+	uint32_t wdata;
+
+	if ((size & 0x3U) == 0U) {
+		smenr = XIP_SMENR_DATA32;
+		unit = 4U;
+	} else if ((size & 0x1U) == 0U) {
+		smenr = XIP_SMENR_DATA16;
+		unit = 2U;
+	} else {
+		smenr = XIP_SMENR_DATA8;
+		unit = 1U;
+	}
+
+	xip_enter_spi_mode(base, &ctx);
+	xip_write_enable(base);
+	(void)xip_xfer(base, SPI_SMCR_SSLKP, XIP_SMENR_CMD | XIP_SMENR_ADDR32, SPI_NOR_CMD_PP_4B,
+		       offset, 0U, 0U);
+
+	while (size > 0U) {
+		if (unit == 4U) {
+			wdata = *(const uint32_t *)buf;
+		} else if (unit == 2U) {
+			wdata = *(const uint16_t *)buf;
+		} else {
+			wdata = *buf;
+		}
+
+		buf += unit;
+		size -= unit;
+
+		/* Keep SSL asserted until the last unit of the page */
+		(void)xip_xfer(base, SPI_SMCR_SPIWE | ((size > 0U) ? SPI_SMCR_SSLKP : 0U), smenr,
+			       0U, 0U, wdata, 0U);
+	}
+
+	xip_wait_ready(base);
+	xip_exit_spi_mode(base, &ctx);
+	xip_discard_cached_image();
+}
+
+#if defined(CONFIG_FLASH_JESD216_API)
+static __ramfunc uint32_t xip_read_reg32(mm_reg_t base, uint8_t cmd, uint32_t smenr,
+					 uint32_t addr, uint32_t dmcyc)
+{
+	struct xip_spibsc_ctx ctx;
+	uint32_t value;
+
+	xip_enter_spi_mode(base, &ctx);
+	value = xip_xfer(base, SPI_SMCR_SPIRE, smenr, cmd, addr, 0U, dmcyc);
+	xip_exit_spi_mode(base, &ctx);
+	xip_discard_cached_image();
+
+	return value;
+}
+#endif /* CONFIG_FLASH_JESD216_API */
+
 static int data_send(const struct device *dev, uint32_t bit_width, uint32_t spbssl_level,
 		     const uint8_t *buf, int size)
 {
@@ -703,6 +975,47 @@ static int data_send(const struct device *dev, uint32_t bit_width, uint32_t spbs
 	return ret;
 }
 
+/* Program size bytes of write_tmp_buf, within one flash page */
+static int page_program_spi_mode(const struct device *dev, uint32_t offset, int32_t size)
+{
+	int ret;
+	struct spibsc_reg spimd_reg;
+
+	sys_cache_data_flush_range((void *)write_tmp_buf, size);
+
+	ret = flash_rza2m_write_enable(dev);
+	if (ret < 0) {
+		return ret;
+	}
+
+	clear_spi_reg(&spimd_reg);
+
+	spimd_reg.smenr_cde = SPI_OUTPUT_ENABLE;
+	spimd_reg.smenr_cdb = SPI_1BIT;
+	spimd_reg.smcmr_cmd = SPI_NOR_CMD_PP_4B;
+
+	spimd_reg.smenr_ade = SPI_OUTPUT_ADDR_32;
+	spimd_reg.smdrenr_addre = SPI_SDR_TRANS;
+	spimd_reg.smenr_adb = SPI_1BIT;
+	spimd_reg.smadr_addr = offset;
+
+	spimd_reg.smcr_sslkp = SPI_SPISSL_KEEP;
+
+	ret = spi_xfer(dev, &spimd_reg);
+	if (ret < 0) {
+		LOG_ERR("Failed to send Program Page Command");
+		return ret;
+	}
+
+	ret = data_send(dev, SPI_1BIT, SPI_SPISSL_NEGATE, write_tmp_buf, size);
+	if (ret < 0) {
+		LOG_ERR("Failed to send data to flash");
+		return ret;
+	}
+
+	return wait_status_from_flash(dev);
+}
+
 int flash_rza2m_page_program(const struct device *dev, uint32_t offset, const uint8_t *buf,
 			     uint32_t size)
 {
@@ -710,7 +1023,6 @@ int flash_rza2m_page_program(const struct device *dev, uint32_t offset, const ui
 	int32_t program_size;
 	int32_t remainder;
 	int32_t idx = 0;
-	struct spibsc_reg spimd_reg;
 
 	while (size > 0) {
 		program_size = MIN(size, QSPI_MAX_BUFFER_SIZE);
@@ -722,41 +1034,14 @@ int flash_rza2m_page_program(const struct device *dev, uint32_t offset, const ui
 
 		memcpy(write_tmp_buf, &buf[idx], program_size);
 
-		sys_cache_data_flush_range((void *)write_tmp_buf, program_size);
-
-		ret = flash_rza2m_write_enable(dev);
-		if (ret < 0) {
-			return ret;
-		}
-
-		clear_spi_reg(&spimd_reg);
-
-		spimd_reg.smenr_cde = SPI_OUTPUT_ENABLE;
-		spimd_reg.smenr_cdb = SPI_1BIT;
-		spimd_reg.smcmr_cmd = SPI_NOR_CMD_PP_4B;
-
-		spimd_reg.smenr_ade = SPI_OUTPUT_ADDR_32;
-		spimd_reg.smdrenr_addre = SPI_SDR_TRANS;
-		spimd_reg.smenr_adb = SPI_1BIT;
-		spimd_reg.smadr_addr = offset;
-
-		spimd_reg.smcr_sslkp = SPI_SPISSL_KEEP;
-
-		ret = spi_xfer(dev, &spimd_reg);
-		if (ret < 0) {
-			LOG_ERR("Failed to send Program Page Command");
-			return ret;
-		}
-
-		ret = data_send(dev, SPI_1BIT, SPI_SPISSL_NEGATE, write_tmp_buf, program_size);
-		if (ret < 0) {
-			LOG_ERR("Failed to send data to flash");
-			return ret;
-		}
-
-		ret = wait_status_from_flash(dev);
-		if (ret < 0) {
-			return ret;
+		if (IS_ENABLED(CONFIG_XIP)) {
+			xip_page_program(DEVICE_MMIO_GET(dev), offset, write_tmp_buf,
+					 program_size);
+		} else {
+			ret = page_program_spi_mode(dev, offset, program_size);
+			if (ret < 0) {
+				return ret;
+			}
 		}
 
 		offset += program_size;
@@ -800,7 +1085,10 @@ static int flash_rza2m_read(const struct device *dev, off_t offset, void *data, 
 
 	k_mutex_lock(&lock, K_FOREVER);
 
-	mmap_mode(dev);
+	/* With XIP the controller always stays in external address space read mode */
+	if (!IS_ENABLED(CONFIG_XIP)) {
+		mmap_mode(dev);
+	}
 
 	k_mem_map_phys_bare(&virt, (CONFIG_FLASH_BASE_ADDRESS + offset), aligned_size,
 			    K_MEM_CACHE_NONE);
@@ -809,7 +1097,9 @@ static int flash_rza2m_read(const struct device *dev, off_t offset, void *data, 
 
 	k_mem_unmap_phys_bare(virt, aligned_size);
 
-	spi_mode(dev);
+	if (!IS_ENABLED(CONFIG_XIP)) {
+		spi_mode(dev);
+	}
 
 	k_mutex_unlock(&lock);
 
@@ -854,6 +1144,11 @@ static int sector_erase_serial(const struct device *dev, uint32_t offset)
 {
 	int ret;
 	struct spibsc_reg spimd_reg;
+
+	if (IS_ENABLED(CONFIG_XIP)) {
+		xip_sector_erase(DEVICE_MMIO_GET(dev), offset);
+		return 0;
+	}
 
 	ret = flash_rza2m_write_enable(dev); /* WREN Command */
 	if (ret < 0) {
@@ -951,6 +1246,17 @@ static int flash_rza2m_read_jedec_id(const struct device *dev, uint8_t *id)
 		return -EINVAL;
 	}
 
+	if (IS_ENABLED(CONFIG_XIP)) {
+		uint32_t key = irq_lock();
+		uint32_t value = xip_read_reg32(DEVICE_MMIO_GET(dev), SPI_NOR_CMD_RDID,
+						XIP_SMENR_CMD | XIP_SMENR_DATA32, 0U, 0U);
+
+		irq_unlock(key);
+		memcpy(id, &value, SPI_NOR_MAX_ID_LEN);
+
+		return 0;
+	}
+
 	ret = flash_rza2m_write_enable(dev);
 	if (ret < 0) {
 		return ret;
@@ -987,13 +1293,29 @@ static int flash_rza2m_sfdp_read(const struct device *dev, off_t addr, void *dat
 	struct spibsc_reg spimd_reg;
 
 	while (len > 0) {
+		size = MIN(len, FOUR_BYTE);
+
+		if (IS_ENABLED(CONFIG_XIP)) {
+			uint32_t smenr = XIP_SMENR_CMD | XIP_SMENR_ADDR24 | XIP_SMENR_DUMMY |
+					 XIP_SMENR_DATA32;
+			uint32_t key = irq_lock();
+			uint32_t value = xip_read_reg32(DEVICE_MMIO_GET(dev), QSPI_CMD_RDSFDP,
+							smenr, addr, SPI_DUMMY_8CYC);
+
+			irq_unlock(key);
+			memcpy(data, &value, size);
+
+			len -= size;
+			addr += size;
+			data = (uint8_t *)data + size;
+			continue;
+		}
 
 		ret = flash_rza2m_write_enable(dev);
 		if (ret < 0) {
 			return ret;
 		}
 
-		size = MIN(len, FOUR_BYTE);
 		clear_spi_reg(&spimd_reg);
 
 		spimd_reg.smenr_cde = SPI_OUTPUT_ENABLE;
@@ -1088,7 +1410,11 @@ static int flash_rza2m_init(const struct device *dev)
 		return -EINVAL;
 	}
 
-	spi_mode(dev);
+	/* With XIP, SPI operating mode is only entered from RAM during write/erase */
+	if (!IS_ENABLED(CONFIG_XIP)) {
+		spi_mode(dev);
+	}
+
 	return 0;
 }
 
