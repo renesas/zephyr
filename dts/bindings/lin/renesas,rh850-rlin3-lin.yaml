@@ -1,0 +1,31 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: Renesas RH850 RLIN3 LIN controller
+
+compatible: "renesas,rh850-rlin3-lin"
+
+include:
+  - name: lin-controller.yaml
+    property-blocklist:
+      - break-delimiter
+
+properties:
+  break-delimiter:
+    type: int
+    enum: [1, 2, 3, 4]
+    default: 1
+    description: Break delimiter length in bits for commander mode.
+
+  channel:
+    type: int
+    required: true
+    description: RLIN3 hardware channel number
+
+  renesas,common-interrupt:
+    type: boolean
+    description: |
+      Use the parent controller's "rlin3i" interrupt for LIN header, frame
+      and error events (LMD.LIOS = 0). If absent, use the separate "txi",
+      "rxi" and "eri" interrupts (LMD.LIOS = 1). The selected interrupt
+      names must be present in the parent controller's interrupt-names.
