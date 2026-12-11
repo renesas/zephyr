@@ -7,6 +7,7 @@ import os
 import shlex
 from unittest.mock import call, patch
 
+import pytest
 from conftest import RC_KERNEL_HEX
 
 from runners.rfp import RfpBinaryRunner
@@ -415,3 +416,56 @@ def test_rfp_create_with_tool_opt(dr, cc, req, runner_config, tmpdir):
     with patch('os.path.isfile', side_effect=os_path_isfile_patch):
         runner.run('flash')
     assert cc.call_args_list == [call(x) for x in EXPECTED_COMMANDS_WITH_TOOL_OPT]
+
+
+@pytest.mark.parametrize(
+    'tool_opts, expected',
+    [
+        # board default only
+        (['-auth id FFFF -osc 20'], ['-auth', 'id', 'FFFF', '-osc', '20']),
+        # command line replaces both board defaults
+        (['-auth id FFFF -osc 20', '-auth id 1234 -osc 40'], ['-auth', 'id', '1234', '-osc', '40']),
+        # command line replaces -osc only
+        (['-auth id FFFF -osc 20', '-osc 40'], ['-auth', 'id', 'FFFF', '-osc', '40']),
+        # other options are passed through unchanged
+        (['-auth id FFFF -osc 20', '-noquery'], ['-auth', 'id', 'FFFF', '-osc', '20', '-noquery']),
+    ],
+)
+@patch('runners.core.ZephyrBinaryRunner.require', side_effect=require_patch)
+@patch('runners.core.ZephyrBinaryRunner.check_call')
+@patch('runners.rfp.RfpBinaryRunner.default_rfp')
+def test_rfp_tool_opt_override(dr, cc, req, tool_opts, expected, runner_config, tmpdir):
+    """
+    Test that a later -auth or -osc in --tool-opt replaces an earlier one.
+
+    Input:
+        --tool-opt BOARD_DEFAULT [--tool-opt USER_VALUE]
+
+    Output:
+        only the last -auth and -osc, other options unchanged
+    """
+    args = ['--port', str(TEST_RFP_PORT), '--device', str(TEST_RFP_DEVICE)]
+    args += [f'--tool-opt={opt}' for opt in tool_opts]
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    RfpBinaryRunner.add_parser(parser)
+    arg_namespace = parser.parse_args(args)
+    runner = RfpBinaryRunner.create(runner_config, arg_namespace)
+    with patch('os.path.isfile', side_effect=os_path_isfile_patch):
+        runner.run('flash')
+    assert cc.call_args_list == [
+        call(
+            [
+                'rfp-cli',
+                '-port',
+                TEST_RFP_PORT,
+                '-device',
+                TEST_RFP_DEVICE,
+                *expected,
+                '-run',
+                '-noerase',
+                '-p',
+                '-file',
+                RC_KERNEL_HEX,
+            ]
+        )
+    ]

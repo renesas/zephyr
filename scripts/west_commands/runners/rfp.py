@@ -20,6 +20,30 @@ else:
 
 RFP_CLI_EXE = 'rfp-cli'
 
+# rfp-cli options with a fixed number of values, mapped to that number. When --tool-opt holds one of
+# them more than once, only the last occurrence is kept, so a value given on the command line
+# replaces the board default.
+RFP_SINGLE_OPTS = {'-auth': 2, '-osc': 1}
+
+
+def merge_tool_opts(tokens):
+    '''Keep only the last occurrence of each option in RFP_SINGLE_OPTS.'''
+    groups = []
+    i = 0
+    while i < len(tokens):
+        nargs = RFP_SINGLE_OPTS.get(tokens[i], 0)
+        groups.append(tokens[i : i + 1 + nargs])
+        i += 1 + nargs
+
+    last = {group[0]: idx for idx, group in enumerate(groups) if group[0] in RFP_SINGLE_OPTS}
+
+    return [
+        token
+        for idx, group in enumerate(groups)
+        if group[0] not in RFP_SINGLE_OPTS or last[group[0]] == idx
+        for token in group
+    ]
+
 
 def to_num(number):
     dev_match = re.search(r"^\d*\+dev", number)
@@ -69,6 +93,7 @@ class RfpBinaryRunner(ZephyrBinaryRunner):
         if tool_opt is not None:
             for opts in [shlex.split(opt) for opt in tool_opt]:
                 self.tool_opt += opts
+            self.tool_opt = merge_tool_opts(self.tool_opt)
 
     @classmethod
     def name(cls):
