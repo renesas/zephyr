@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+config LIN_RENESAS_RH850
+	bool "Renesas RH850 RLIN3 LIN"
+	default y
+	depends on DT_HAS_RENESAS_RH850_RLIN3_LIN_ENABLED
+	select USE_RH850_FSP_RLIN3_LIN
+	select PINCTRL
+	select CLOCK_CONTROL
+	help
+	  Enable the Renesas RH850 RLIN3 LIN driver.
+
+	  Active transfers and responder listening mark the LIN device busy,
+	  so system-managed device PM skips suspending it.
+	  CPU power state selection depends on the system PM policy.
