@@ -89,6 +89,13 @@ extern void r_ether_tsn_data_isr(void);
 #define ETH_ETND_CONFIG_MODE     1U
 #define ETH_ETND_MODE_TIMEOUT_US 1000U
 
+/* R_ETHER_TSN_Open() needs the xMII clocks of the PHY, so init after the PHY */
+#ifdef CONFIG_PHY_INIT_PRIORITY
+#define ETH_ETND_INIT_PRIORITY UTIL_INC(CONFIG_PHY_INIT_PRIORITY)
+#else
+#define ETH_ETND_INIT_PRIORITY CONFIG_ETH_INIT_PRIORITY
+#endif
+
 /* ether_tsn_tx_queue_type_t entry for used TX queue. */
 #define ETH_ETND_TXQ_ENTRY(n, i)                                                                   \
 	{                                                                                          \
@@ -722,7 +729,7 @@ static int eth_etnd_init(const struct device *dev)
 	PINCTRL_DT_INST_DEFINE(n);                                                                 \
 	ETH_ETND_DEFINE_STATIC(n)                                                                  \
 	ETH_NET_DEVICE_DT_INST_DEFINE(n, eth_etnd_init, NULL, &eth_etnd_data_##n,                  \
-				      &eth_etnd_config_##n, CONFIG_ETH_INIT_PRIORITY,              \
+				      &eth_etnd_config_##n, ETH_ETND_INIT_PRIORITY,                \
 				      &eth_etnd_api, NET_ETH_MTU);
 
 DT_INST_FOREACH_STATUS_OKAY(ETH_ETND_DEVICE_DEFINE)
