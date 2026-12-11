@@ -5,9 +5,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#include <zephyr/toolchain/gcc.h>
-#include "tp.h"
 #include <zephyr/toolchain.h>
+#ifndef __ICCRH850__
+#include <zephyr/toolchain/gcc.h>
+#endif
 
 #define is(_a, _b) (strcmp((_a), (_b)) == 0)
 
