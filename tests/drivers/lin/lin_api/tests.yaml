@@ -3,6 +3,7 @@ common:
     - lin
     - drivers
   depends_on: lin
+  filter: dt_alias_exists("commander") and dt_alias_exists("responder")
 tests:
   drivers.lin.api:
     integration_platforms:

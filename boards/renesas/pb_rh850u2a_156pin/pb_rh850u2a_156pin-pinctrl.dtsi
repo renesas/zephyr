@@ -13,6 +13,20 @@
 		};
 	};
 
+	rlin33_default: rlin33_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_04, 14, ALT_OUT3)>,
+				<RH850_PSEL(PORT_04, 15, ALT_IN7)>;
+		};
+	};
+
+	rlin34_default: rlin34_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_04, 12, ALT_OUT6)>,
+				<RH850_PSEL(PORT_06, 15, ALT_IN7)>;
+		};
+	};
+
 	iic0_default: iic0_default {
 		group1 {
 			psels = <RH850_PSEL(PORT_17, 2, ALT_OUT4)>,

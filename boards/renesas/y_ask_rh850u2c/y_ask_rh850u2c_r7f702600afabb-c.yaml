@@ -23,4 +23,5 @@ supported:
   - can
   - ethernet
   - smp
+  - lin
 vendor: renesas

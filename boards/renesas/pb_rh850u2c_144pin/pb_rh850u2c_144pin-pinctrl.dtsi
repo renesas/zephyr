@@ -6,6 +6,20 @@
 #include <dt-bindings/pinctrl/renesas/pinctrl-rh850u2c.h>
 
 &pinctrl {
+	rlin31_default: rlin31_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_06, 4, ALT_OUT5)>,
+				<RH850_PSEL(PORT_06, 5, ALT_IN5)>;
+		};
+	};
+
+	rlin32_default: rlin32_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_06, 0, ALT_OUT2)>,
+				<RH850_PSEL(PORT_06, 1, ALT_IN3)>;
+		};
+	};
+
 	rlin30_default: rlin30_default {
 		group1 {
 			psels = <RH850_PSEL(PORT_04, 1, ALT_OUT1)>,

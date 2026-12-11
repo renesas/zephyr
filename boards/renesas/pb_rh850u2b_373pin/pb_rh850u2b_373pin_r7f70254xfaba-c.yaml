@@ -26,4 +26,5 @@ supported:
   - psi5
   - sent
   - smp
+  - lin
 vendor: renesas

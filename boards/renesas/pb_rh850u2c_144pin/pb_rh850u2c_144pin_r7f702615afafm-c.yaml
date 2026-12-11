@@ -23,4 +23,5 @@ supported:
   - adc
   - can
   - clock
+  - lin
 vendor: renesas

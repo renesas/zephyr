@@ -95,6 +95,26 @@
 	};
 };
 
+&rlin33 {
+	pinctrl-0 = <&rlin33_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};
+
+&lin3 {
+	status = "disabled";
+};
+
+&rlin34 {
+	pinctrl-0 = <&rlin34_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};
+
+&lin4 {
+	status = "disabled";
+};
+
 &mspi0 {
 	pinctrl-0 = <&mspi0_default>;
 	pinctrl-names = "default";

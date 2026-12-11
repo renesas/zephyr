@@ -14,6 +14,21 @@
 		};
 	};
 
+	rlin34_default: rlin34_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_00, 4, ALT_OUT8)>,
+				<RH850_PSEL(PORT_00, 5, ALT_IN8)>;
+			drive-strength = "low";
+		};
+	};
+
+	rlin32_default: rlin32_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_22, 2, ALT_OUT8)>,
+				<RH850_PSEL(PORT_22, 3, ALT_IN13)>;
+		};
+	};
+
 	irq4_ioport: irq4_ioport {
 		group1 {
 			psels = <RH850_PSEL(PORT_10, 6, ALT_IN3)>;

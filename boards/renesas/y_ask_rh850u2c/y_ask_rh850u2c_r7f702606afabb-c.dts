@@ -66,6 +66,26 @@
 	};
 };
 
+&rlin31 {
+	pinctrl-0 = <&rlin31_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};
+
+&lin1 {
+	status = "disabled";
+};
+
+&rlin38 {
+	pinctrl-0 = <&rlin38_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};
+
+&lin8 {
+	status = "disabled";
+};
+
 &rlin311 {
 	pinctrl-0 = <&rlin311_default>;
 	pinctrl-names = "default";

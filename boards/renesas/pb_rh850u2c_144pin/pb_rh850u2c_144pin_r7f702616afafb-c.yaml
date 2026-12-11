@@ -25,4 +25,5 @@ supported:
   - can
   - clock
   - smp
+  - lin
 vendor: renesas
