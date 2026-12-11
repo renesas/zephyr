@@ -125,7 +125,19 @@ described in `RH850/U2B 292pin User's Manual Piggy Board`_
 
 3. Using IAR Embedded Workbench for Renesas RH850 IDE to load external executable file.
 
-	.. code-block:: console
+   .. code-block:: console
+
+      west flash --runner rfp
+
+.. note::
+
+   ``board.cmake`` passes the default OCD ID (32 bytes of ``0xFF``) to the ``rfp`` runner with
+   ``-auth id``. For a device with a different OCD ID, give it with ``--tool-opt``; it replaces
+   the default:
+
+   .. code-block:: console
+
+      west flash --runner rfp --tool-opt="-auth id <OCD ID as 64 hex digits>"
 
 Debugging
 =========
