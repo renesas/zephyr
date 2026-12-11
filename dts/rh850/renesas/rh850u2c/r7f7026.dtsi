@@ -194,6 +194,12 @@
 				channel = <1>;
 				status = "disabled";
 			};
+
+			lin1: lin {
+				compatible = "renesas,rh850-rlin3-lin";
+				channel = <1>;
+				status = "disabled";
+			};
 		};
 
 		rlin33: rlin33@ff89b300 {
@@ -207,6 +213,12 @@
 
 			uart3: uart {
 				compatible = "renesas,rh850-rlin3-uart";
+				channel = <3>;
+				status = "disabled";
+			};
+
+			lin3: lin {
+				compatible = "renesas,rh850-rlin3-lin";
 				channel = <3>;
 				status = "disabled";
 			};
@@ -226,6 +238,12 @@
 				channel = <5>;
 				status = "disabled";
 			};
+
+			lin5: lin {
+				compatible = "renesas,rh850-rlin3-lin";
+				channel = <5>;
+				status = "disabled";
+			};
 		};
 
 		rlin37: rlin37@ff89b700 {
@@ -242,6 +260,12 @@
 				channel = <7>;
 				status = "disabled";
 			};
+
+			lin7: lin {
+				compatible = "renesas,rh850-rlin3-lin";
+				channel = <7>;
+				status = "disabled";
+			};
 		};
 
 		rlin39: rlin39@ff89b900 {
@@ -255,6 +279,12 @@
 
 			uart9: uart {
 				compatible = "renesas,rh850-rlin3-uart";
+				channel = <9>;
+				status = "disabled";
+			};
+
+			lin9: lin {
+				compatible = "renesas,rh850-rlin3-lin";
 				channel = <9>;
 				status = "disabled";
 			};
@@ -310,6 +340,12 @@
 
 			uart23: uart {
 				compatible = "renesas,rh850-rlin3-uart";
+				channel = <23>;
+				status = "disabled";
+			};
+
+			lin23: lin {
+				compatible = "renesas,rh850-rlin3-lin";
 				channel = <23>;
 				status = "disabled";
 			};
@@ -806,6 +842,12 @@
 				channel = <0>;
 				status = "disabled";
 			};
+
+			lin0: lin {
+				compatible = "renesas,rh850-rlin3-lin";
+				channel = <0>;
+				status = "disabled";
+			};
 		};
 
 		rlin32: rlin32@ffc7c200 {
@@ -819,6 +861,12 @@
 
 			uart2: uart {
 				compatible = "renesas,rh850-rlin3-uart";
+				channel = <2>;
+				status = "disabled";
+			};
+
+			lin2: lin {
+				compatible = "renesas,rh850-rlin3-lin";
 				channel = <2>;
 				status = "disabled";
 			};
@@ -838,6 +886,12 @@
 				channel = <4>;
 				status = "disabled";
 			};
+
+			lin4: lin {
+				compatible = "renesas,rh850-rlin3-lin";
+				channel = <4>;
+				status = "disabled";
+			};
 		};
 
 		rlin36: rlin36@ffc7c600 {
@@ -851,6 +905,12 @@
 
 			uart6: uart {
 				compatible = "renesas,rh850-rlin3-uart";
+				channel = <6>;
+				status = "disabled";
+			};
+
+			lin6: lin {
+				compatible = "renesas,rh850-rlin3-lin";
 				channel = <6>;
 				status = "disabled";
 			};
@@ -870,6 +930,12 @@
 				channel = <8>;
 				status = "disabled";
 			};
+
+			lin8: lin {
+				compatible = "renesas,rh850-rlin3-lin";
+				channel = <8>;
+				status = "disabled";
+			};
 		};
 
 		rlin310: rlin310@ffc7ca00 {
@@ -883,6 +949,12 @@
 
 			uart10: uart {
 				compatible = "renesas,rh850-rlin3-uart";
+				channel = <10>;
+				status = "disabled";
+			};
+
+			lin10: lin {
+				compatible = "renesas,rh850-rlin3-lin";
 				channel = <10>;
 				status = "disabled";
 			};
