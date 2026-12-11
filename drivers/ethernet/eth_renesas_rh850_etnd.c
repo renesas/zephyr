@@ -397,7 +397,7 @@ static struct net_stats_eth *eth_etnd_get_stats(const struct device *dev, struct
 }
 #endif
 
-static const struct ethernet_api eth_etnd_api = {
+static DEVICE_API(ethernet, eth_etnd_api) = {
 	.iface_api.init = eth_etnd_iface_init,
 	.send = eth_etnd_send,
 	.get_capabilities = eth_etnd_get_capabilities,
