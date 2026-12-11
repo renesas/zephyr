@@ -1,0 +1,28 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+&rlin32 {
+	status = "okay";
+};
+
+&lin2 {
+	commander;
+	status = "okay";
+};
+
+&rlin34 {
+	status = "okay";
+};
+
+&lin4 {
+	status = "okay";
+};
+
+/ {
+	aliases {
+		commander = &lin2;
+		responder = &lin4;
+	};
+};

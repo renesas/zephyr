@@ -1,0 +1,36 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Boards with a different channel pair provide their own overlay. */
+#ifndef LIN_TEST_COMMANDER
+&rlin31 {
+	pinctrl-0 = <&rlin31_default>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&rlin32 {
+	pinctrl-0 = <&rlin32_default>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&lin1 {
+	commander;
+	status = "okay";
+};
+
+&lin2 {
+	status = "okay";
+};
+
+/ {
+	aliases {
+		commander = &lin1;
+		responder = &lin2;
+	};
+};
+#endif

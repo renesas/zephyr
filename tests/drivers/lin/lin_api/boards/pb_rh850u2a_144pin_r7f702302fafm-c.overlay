@@ -1,0 +1,39 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#define LIN_TEST_COMMANDER lin2
+#define LIN_TEST_RESPONDER lin3
+
+&rlin32 {
+	status = "okay";
+};
+
+&rlin33 {
+	status = "okay";
+};
+
+&uart2 {
+	status = "disabled";
+};
+
+&uart3 {
+	status = "disabled";
+};
+
+&lin2 {
+	commander;
+	status = "okay";
+};
+
+&lin3 {
+	status = "okay";
+};
+
+/ {
+	aliases {
+		commander = &lin2;
+		responder = &lin3;
+	};
+};

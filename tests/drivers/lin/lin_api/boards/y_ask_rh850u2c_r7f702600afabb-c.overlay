@@ -1,0 +1,50 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+&ioport21 {
+	status = "okay";
+
+	lin_sleep_disable: lin-sleep-disable {
+		gpio-hog;
+		gpios = <6 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
+
+	lin_wakeup_enable: lin-wakeup-enable {
+		gpio-hog;
+		gpios = <7 GPIO_ACTIVE_HIGH>;
+		output-low;
+	};
+
+	lin_mode_hog: lin-mode-hog {
+		gpio-hog;
+		gpios = <8 GPIO_ACTIVE_HIGH>;
+		output-low;
+	};
+};
+
+&rlin31 {
+	status = "okay";
+};
+
+&lin1 {
+	commander;
+	status = "okay";
+};
+
+&rlin38 {
+	status = "okay";
+};
+
+&lin8 {
+	status = "okay";
+};
+
+/ {
+	aliases {
+		commander = &lin1;
+		responder = &lin8;
+	};
+};
