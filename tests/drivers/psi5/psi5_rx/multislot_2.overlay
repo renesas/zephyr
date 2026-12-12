@@ -1,0 +1,12 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+&psi50_ch0_rx_slot1 {
+	start-offset-us = <170>;
+	data-length = <10>;
+	has-parity;
+	status = "okay";
+};

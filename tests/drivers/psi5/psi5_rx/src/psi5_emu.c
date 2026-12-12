@@ -20,10 +20,10 @@
 
 #include <soc.h>
 #include "bsp_api.h"
+#include "psi5_emu.h"
 
 LOG_MODULE_REGISTER(psi5_emu, LOG_LEVEL_INF);
 
-#define PSI5_EMU_HALF_BIT_US       4U
 #define PSI5_EMU_START_BITS        2U
 #define PSI5_EMU_MAX_DATA_BITS     28U
 #define PSI5_EMU_BUF_SIZE          (((PSI5_EMU_START_BITS + PSI5_EMU_MAX_DATA_BITS + 1U) * 2U) + 1U)
@@ -58,8 +58,17 @@ BUILD_ASSERT(!IS_ENABLED(CONFIG_PWM_RENESAS_RH850),
 #define PSI5_EMU_CLK_HZ 80000000U
 #endif
 
+/* Half-bit period from the RX bitrate of the channel under test (125 or 189 kbps) */
+#define PSI5_EMU_CH_NODE DT_NODELABEL(psi50_ch0)
+#define PSI5_EMU_BITRATE_KBPS DT_PROP_OR(PSI5_EMU_CH_NODE, rx_bitrate_kbps, 125)
 #define PSI5_EMU_PERIOD_COUNTS \
-	(PSI5_EMU_HALF_BIT_US * (PSI5_EMU_CLK_HZ / 1000000U))
+	((PSI5_EMU_CLK_HZ + (PSI5_EMU_BITRATE_KBPS * 1000U)) / (2U * PSI5_EMU_BITRATE_KBPS * 1000U))
+#define PSI5_EMU_HALF_BIT_NS \
+	((PSI5_EMU_PERIOD_COUNTS * 1000U) / (PSI5_EMU_CLK_HZ / 1000000U))
+#define PSI5_EMU_US_TO_HALF_BITS(us) (((us) * 1000U) / PSI5_EMU_HALF_BIT_NS)
+
+BUILD_ASSERT((PSI5_EMU_BITRATE_KBPS == 125) || (PSI5_EMU_BITRATE_KBPS == 189),
+	 "PSI5 emulator supports 125 and 189 kbps only");
 
 BUILD_ASSERT(PSI5_EMU_PERIOD_COUNTS > 0U, "Invalid TAUD period");
 BUILD_ASSERT(PSI5_EMU_PERIOD_COUNTS <= UINT16_MAX, "TAUD period does not fit CDR");
@@ -151,8 +160,8 @@ int psi5_emu_init(void)
 	atomic_clear(&psi5_emu_busy);
 	initialized = true;
 
-	LOG_INF("PSI5 emulator ready: TAUD0 ch%d, half-bit %u us",
-		PSI5_EMU_TAUD_CH, PSI5_EMU_HALF_BIT_US);
+	LOG_INF("PSI5 emulator ready: TAUD0 ch%d, %u kbps, half-bit %u ns",
+		PSI5_EMU_TAUD_CH, PSI5_EMU_BITRATE_KBPS, PSI5_EMU_HALF_BIT_NS);
 	return 0;
 }
 
@@ -261,4 +270,151 @@ int psi5_emu_send_frame_synced(uint32_t data, uint8_t data_len, bool has_parity)
 	k_busy_wait(PSI5_EMU_SYNC_DELAY_US);
 
 	return psi5_emu_send_frame(data, data_len, has_parity);
+}
+
+/*
+ * Multislot: all frames of one sync period are encoded into a single half-bit pattern
+ * and sent with one TAUD run. The gap between frames is made of idle half-bits from the
+ * same timer, so the slot spacing does not depend on thread scheduling.
+ */
+#define PSI5_EMU_MAX_SLOTS 2U
+#define PSI5_EMU_MAX_GAP_US 64U
+#define PSI5_EMU_FRAME_HALF_BITS ((PSI5_EMU_START_BITS + PSI5_EMU_MAX_DATA_BITS + 1U) * 2U)
+#define PSI5_EMU_SLOT_BUF_SIZE \
+	((PSI5_EMU_MAX_SLOTS * PSI5_EMU_FRAME_HALF_BITS) + \
+	((PSI5_EMU_MAX_SLOTS - 1U) * ((PSI5_EMU_MAX_GAP_US * 1000U) / PSI5_EMU_HALF_BIT_NS)) + 1U)
+
+static uint8_t psi5_emu_slot_buf[PSI5_EMU_SLOT_BUF_SIZE];
+
+static uint32_t psi5_emu_encode(uint8_t *buf, uint32_t idx, uint32_t data, uint8_t data_len,
+				bool has_parity)
+{
+	uint32_t ones = 0U;
+
+	for (uint32_t i = 0U; i < PSI5_EMU_START_BITS; i++) {
+		buf[idx++] = 0U;
+		buf[idx++] = 1U;
+	}
+
+	for (uint8_t i = 0U; i < data_len; i++) {
+		uint8_t bit = (uint8_t)((data >> i) & 1U);
+
+		ones += bit;
+		buf[idx++] = bit;
+		buf[idx++] = (uint8_t)!bit;
+	}
+
+	if (has_parity) {
+		uint8_t parity = (uint8_t)(ones & 1U);
+
+		buf[idx++] = parity;
+		buf[idx++] = (uint8_t)!parity;
+	}
+
+	return idx;
+}
+
+int psi5_emu_send_slots_synced(const struct psi5_emu_slot *slots, size_t num_slots)
+{
+	uint32_t guard = PSI5_EMU_SYNC_TIMEOUT_US;
+	uint32_t idx = 0U;
+
+	if ((slots == NULL) || (num_slots == 0U) || (num_slots > PSI5_EMU_MAX_SLOTS)) {
+		return -EINVAL;
+	}
+
+	/* Build the whole pattern before waiting for the sync pulse */
+	for (size_t k = 0U; k < num_slots; k++) {
+		if ((slots[k].data_len == 0U) || (slots[k].data_len > PSI5_EMU_MAX_DATA_BITS)) {
+			return -EINVAL;
+		}
+		if (k > 0U) {
+			if (slots[k].gap_us > PSI5_EMU_MAX_GAP_US) {
+				return -EINVAL;
+			}
+			for (uint32_t i = 0U; i < PSI5_EMU_US_TO_HALF_BITS(slots[k].gap_us); i++) {
+				psi5_emu_slot_buf[idx++] = 0U;
+			}
+		}
+		idx = psi5_emu_encode(psi5_emu_slot_buf, idx, slots[k].data, slots[k].data_len,
+					slots[k].has_parity);
+	}
+	psi5_emu_slot_buf[idx] = PSI5_EMU_END;
+
+	PSI5_EMU_REG->PSI5nTXSTCLR = R_PSI50_PSI5nTXSTCLR_SYNCEDCLR_Msk;
+	while ((PSI5_EMU_REG->PSI5nTXST & R_PSI50_PSI5nTXST_SYNCED_Msk) == 0U) {
+		if (--guard == 0U) {
+			return -ETIMEDOUT;
+		}
+		k_busy_wait(1);
+	}
+	k_busy_wait(PSI5_EMU_SYNC_DELAY_US);
+
+	return psi5_emu_send_pattern(psi5_emu_slot_buf);
+}
+
+/*
+ * CRC of a PSI5 data frame: g(x) = x^3 + x + 1, start value 111b, computed over the data
+ * bits in transmission order (LSB first) followed by three zero bits. C2 is sent first.
+ */
+uint8_t psi5_emu_crc3(uint32_t data, uint8_t data_len)
+{
+	uint8_t crc = 0x7U;
+
+	for (uint8_t i = 0U; i < (uint8_t)(data_len + 3U); i++) {
+		uint8_t in = (i < data_len) ? (uint8_t)((data >> i) & 1U) : 0U;
+		uint8_t msb = (uint8_t)((crc >> 2) & 1U);
+
+		crc = (uint8_t)(((crc << 1) | in) & 0x7U);
+		if (msb != 0U) {
+			crc ^= 0x3U;
+		}
+	}
+
+	return crc;
+}
+
+static int psi5_emu_wait_synced(void)
+{
+	uint32_t guard = PSI5_EMU_SYNC_TIMEOUT_US;
+
+	PSI5_EMU_REG->PSI5nTXSTCLR = R_PSI50_PSI5nTXSTCLR_SYNCEDCLR_Msk;
+	while ((PSI5_EMU_REG->PSI5nTXST & R_PSI50_PSI5nTXST_SYNCED_Msk) == 0U) {
+		if (--guard == 0U) {
+			return -ETIMEDOUT;
+		}
+		k_busy_wait(1);
+	}
+	k_busy_wait(PSI5_EMU_SYNC_DELAY_US);
+
+	return 0;
+}
+
+/* Data frame with a 3-bit CRC instead of parity; crc_xor != 0 sends a wrong CRC */
+int psi5_emu_send_frame_crc_synced(uint32_t data, uint8_t data_len, uint8_t crc_xor)
+{
+	uint32_t idx;
+	uint8_t crc;
+	int ret;
+
+	if ((data_len == 0U) || (data_len > PSI5_EMU_MAX_DATA_BITS)) {
+		return -EINVAL;
+	}
+
+	crc = (uint8_t)(psi5_emu_crc3(data, data_len) ^ (crc_xor & 0x7U));
+	idx = psi5_emu_encode(psi5_emu_slot_buf, 0U, data, data_len, false);
+	for (int b = 2; b >= 0; b--) {
+		uint8_t bit = (uint8_t)((crc >> b) & 1U);
+
+		psi5_emu_slot_buf[idx++] = bit;
+		psi5_emu_slot_buf[idx++] = (uint8_t)!bit;
+	}
+	psi5_emu_slot_buf[idx] = PSI5_EMU_END;
+
+	ret = psi5_emu_wait_synced();
+	if (ret != 0) {
+		return ret;
+	}
+
+	return psi5_emu_send_pattern(psi5_emu_slot_buf);
 }

@@ -13,6 +13,8 @@
 #include <zephyr/kernel.h>
 #include <zephyr/ztest.h>
 
+#include "psi5_emu.h"
+
 #define PSI5_NODE          DT_ALIAS(psi5_0)
 #define PSI5_CHANNEL       0U
 #define PSI5_MAX_RX_BUFFER 1U
@@ -43,6 +45,29 @@
 #define PSI5_NODE1         DT_ALIAS(psi5_1)
 #define PSI5_TEST_MULTI    DT_NODE_HAS_STATUS_OKAY(PSI5_NODE1)
 
+#define PSI5_SLOT1_NODE DT_NODELABEL(psi50_ch0_rx_slot1)
+#define PSI5_TEST_MULTISLOT DT_NODE_HAS_STATUS_OKAY(PSI5_SLOT1_NODE)
+#define PSI5_MS_GAP_US 60U
+#define PSI5_MS_DATA0 0x1E7U
+#define PSI5_MS_DATA1 0x0ABU
+#define PSI5_MS_DATA0_NEW 0x155U
+#define PSI5_RX_LOG_SIZE 4U
+#define PSI5_SLOT0_NODE DT_NODELABEL(psi50_ch0_rx_slot0)
+#define PSI5_SLOT0_LEN DT_PROP_OR(PSI5_SLOT0_NODE, data_length, 10)
+#define PSI5_SLOT0_PARITY DT_PROP(PSI5_SLOT0_NODE, has_parity)
+/* Tests that send fixed 10-bit parity frames only run with the board slot 0 setting */
+#define PSI5_RX_BASELINE ((PSI5_SLOT0_LEN == 10) && PSI5_SLOT0_PARITY)
+#define PSI5_TEST_DATA_LENGTH ((PSI5_SLOT0_LEN != 10) && PSI5_SLOT0_PARITY)
+#define PSI5_TEST_CRC ((PSI5_SLOT0_LEN == 10) && !PSI5_SLOT0_PARITY)
+#define PSI5_DL_PATTERN 0x0A5C3E1FU
+#if DT_NODE_HAS_PROP(PSI5_CH_NODE, tx_frame)
+#define PSI5_TEST_TX_XLONG DT_ENUM_HAS_VALUE(PSI5_CH_NODE, tx_frame, x_long_31_1s)
+#else
+#define PSI5_TEST_TX_XLONG 0
+#endif
+#define PSI5_TX_XLONG_MAX 0x3FFFFFU
+#define PSI5_TX_XLONG_TIMEOUT K_MSEC(500)
+
 int psi5_emu_init(void);
 int psi5_emu_send_frame(uint32_t data, uint8_t data_len, bool has_parity);
 int psi5_emu_send_smc_pattern(uint8_t crc6);
@@ -72,11 +97,15 @@ static volatile struct rx_result_data rx_result;
 static volatile struct smc_result_data smc_result;
 static volatile uint32_t tx_callback_count;
 static volatile int tx_status[4];
+/* Every data frame delivered to rx_data_frame_cb (max_num_frame = 1 -> 1 frame/callback) */
+static struct psi5_frame rx_log[PSI5_RX_LOG_SIZE];
+static volatile uint32_t rx_log_cnt;
 
 static void reset_rx_result(void)
 {
 	rx_result = (struct rx_result_data){0};
 	data_frame[0] = (struct psi5_frame){0};
+	rx_log_cnt = 0U;
 	k_sem_reset(&rx_sem);
 }
 
@@ -97,6 +126,9 @@ static void rx_data_frame_cb(const struct device *dev, uint8_t channel_id,
 	rx_result.error_count += (num_frame == 0U);
 	rx_result.num_frames = num_frame;
 	rx_result.channel = channel_id;
+	for (uint32_t i = 0U; (i < num_frame) && (rx_log_cnt < PSI5_RX_LOG_SIZE); i++) {
+		rx_log[rx_log_cnt++] = data_frame[i];
+	}
 	k_sem_give(&rx_sem);
 }
 
@@ -275,6 +307,10 @@ static void psi5_rx_teardown(void *fixture)
 
 ZTEST(psi5_rx, test_receive_reference_data_frame)
 {
+	if (!PSI5_RX_BASELINE) {
+		ztest_test_skip();
+	}
+
 	reset_rx_result();
 	zassert_ok(send_frame(PSI5_EMU_DATA, PSI5_EMU_DATA_LEN, true),
 		   "Failed to send reference frame");
@@ -289,6 +325,10 @@ ZTEST(psi5_rx, test_receive_reference_data_frame)
 
 ZTEST(psi5_rx, test_rx_frame_error)
 {
+	if (!PSI5_RX_BASELINE) {
+		ztest_test_skip();
+	}
+
 	reset_rx_result();
 	zassert_ok(send_frame(PSI5_EMU_BAD_PARITY_DATA, PSI5_EMU_BAD_PARITY_LEN, false),
 		   "Failed to send bad-parity frame");
@@ -340,7 +380,7 @@ ZTEST(psi5_rx, test_rx_stop_start)
 {
 	int ret;
 
-	if (PSI5_TEST_ASYNC) {
+	if (PSI5_TEST_ASYNC || !PSI5_RX_BASELINE) {
 		ztest_test_skip();
 	}
 
@@ -385,7 +425,7 @@ ZTEST(psi5_rx, test_tx_data_width)
 {
 	int ret;
 
-	if (PSI5_TEST_ASYNC) {
+	if (PSI5_TEST_ASYNC || PSI5_TEST_TX_XLONG) {
 		ztest_test_skip();
 	}
 
@@ -422,7 +462,7 @@ ZTEST(psi5_rx, test_tx_data_width)
 
 ZTEST(psi5_rx, test_tx_rx_concurrent)
 {
-	if (PSI5_TEST_ASYNC) {
+	if (PSI5_TEST_ASYNC || !PSI5_RX_BASELINE) {
 		ztest_test_skip();
 	}
 
@@ -475,6 +515,201 @@ ZTEST(psi5_rx, test_multichannel_same_frame)
 #else
 	ztest_test_skip();
 #endif
+}
+
+#if PSI5_TEST_MULTISLOT
+static int wait_rx_frames(uint32_t count, k_timeout_t timeout)
+{
+	k_timepoint_t end = sys_timepoint_calc(timeout);
+
+	while (rx_log_cnt < count) {
+		if (sys_timepoint_expired(end)) {
+			return -EAGAIN;
+		}
+		k_msleep(1);
+	}
+
+	return 0;
+}
+
+static const struct psi5_frame *find_slot_frame(uint8_t slot)
+{
+	for (uint32_t i = 0U; i < rx_log_cnt; i++) {
+		if (rx_log[i].slot_number == slot) {
+			return &rx_log[i];
+		}
+	}
+
+	return NULL;
+}
+
+static void print_rx_log(void)
+{
+	for (uint32_t i = 0U; i < rx_log_cnt; i++) {
+		TC_PRINT("frame %u: slot %u data 0x%03x\n", i, rx_log[i].slot_number,
+			(uint32_t)rx_log[i].data);
+	}
+}
+
+static const struct psi5_emu_slot ms_two_slots[] = {
+	{ .data = PSI5_MS_DATA0, .data_len = PSI5_EMU_DATA_LEN, .has_parity = true },
+	{ .data = PSI5_MS_DATA1, .data_len = PSI5_EMU_DATA_LEN, .has_parity = true,
+	.gap_us = PSI5_MS_GAP_US },
+};
+#endif /* PSI5_TEST_MULTISLOT */
+
+ZTEST(psi5_rx, test_rx_multislot_2)
+{
+#if PSI5_TEST_MULTISLOT
+	const struct psi5_frame *f;
+
+	reset_rx_result();
+	zassert_ok(psi5_emu_send_slots_synced(ms_two_slots, ARRAY_SIZE(ms_two_slots)),
+		"Failed to send 2-slot pattern");
+	(void)wait_rx_frames(2U, PSI5_RX_TIMEOUT);
+	k_sleep(PSI5_NO_CB_WINDOW);
+	print_rx_log();
+
+	zassert_equal(rx_log_cnt, 2U, "Expected 2 frames, got %u", rx_log_cnt);
+	zassert_equal(rx_result.error_count, 0U, "RX error reported");
+	f = find_slot_frame(0U);
+	zassert_not_null(f, "No frame in slot 0");
+	zassert_equal(f->data, PSI5_MS_DATA0, "Slot 0 data 0x%x", (uint32_t)f->data);
+	f = find_slot_frame(1U);
+	zassert_not_null(f, "No frame in slot 1");
+	zassert_equal(f->data, PSI5_MS_DATA1, "Slot 1 data 0x%x", (uint32_t)f->data);
+#else
+	ztest_test_skip();
+#endif
+}
+
+ZTEST(psi5_rx, test_rx_multislot_silent_slot)
+{
+#if PSI5_TEST_MULTISLOT
+	const struct psi5_emu_slot slot0_only[] = {
+		{ .data = PSI5_MS_DATA0_NEW, .data_len = PSI5_EMU_DATA_LEN, .has_parity = true },
+	};
+
+	reset_rx_result();
+	zassert_ok(psi5_emu_send_slots_synced(ms_two_slots, ARRAY_SIZE(ms_two_slots)),
+		"Failed to send 2-slot pattern");
+	zassert_ok(wait_rx_frames(2U, PSI5_RX_TIMEOUT), "First period: got %u frames",
+		rx_log_cnt);
+
+	reset_rx_result();
+	zassert_ok(psi5_emu_send_slots_synced(slot0_only, ARRAY_SIZE(slot0_only)),
+		"Failed to send slot 0 frame");
+	(void)wait_rx_frames(1U, PSI5_RX_TIMEOUT);
+	k_sleep(PSI5_NO_CB_WINDOW);
+	print_rx_log();
+
+	zassert_equal(rx_log_cnt, 1U, "Slot 1 repeated an old frame (%u frames)", rx_log_cnt);
+	zassert_equal(rx_log[0].slot_number, 0U, "Unexpected slot");
+	zassert_equal(rx_log[0].data, PSI5_MS_DATA0_NEW, "Unexpected data");
+#else
+	ztest_test_skip();
+#endif
+}
+
+ZTEST(psi5_rx, test_rx_data_length)
+{
+	const uint8_t len = PSI5_SLOT0_LEN;
+	const uint32_t data = PSI5_DL_PATTERN >> (28U - len);
+
+	if (!PSI5_TEST_DATA_LENGTH || PSI5_TEST_ASYNC) {
+		ztest_test_skip();
+	}
+
+	reset_rx_result();
+	zassert_ok(send_frame(data, len, true), "Failed to send %u-bit frame", len);
+	zassert_ok(k_sem_take(&rx_sem, PSI5_RX_TIMEOUT), "RX callback timeout");
+	TC_PRINT("%u-bit frame: sent 0x%07x got 0x%07x\n", len, data,
+		 (uint32_t)data_frame[0].data);
+	zassert_equal(rx_result.num_frames, 1U, "Expected one frame");
+	zassert_equal(data_frame[0].data, data, "Unexpected data");
+}
+
+ZTEST(psi5_rx, test_rx_crc)
+{
+	const uint8_t crc = psi5_emu_crc3(PSI5_EMU_DATA, PSI5_EMU_DATA_LEN);
+	uint32_t frames;
+	uint32_t rx_data;
+	uint8_t rx_crc;
+
+	if (!PSI5_TEST_CRC || PSI5_TEST_ASYNC) {
+		ztest_test_skip();
+	}
+
+	reset_rx_result();
+	zassert_ok(psi5_emu_send_frame_crc_synced(PSI5_EMU_DATA, PSI5_EMU_DATA_LEN, 0U),
+		 "Failed to send CRC frame");
+	zassert_ok(k_sem_take(&rx_sem, PSI5_RX_TIMEOUT), "RX callback timeout");
+	frames = rx_result.num_frames;
+	rx_data = (uint32_t)data_frame[0].data;
+	rx_crc = data_frame[0].crc;
+	TC_PRINT("CRC frame: %u frame(s) data 0x%03x crc %u expected crc %u\n",
+		 frames, rx_data, rx_crc, crc);
+
+	if (frames == 0U) {
+		/* Find the CRC the hardware accepts to check the emulator CRC algorithm (R3) */
+		for (uint8_t x = 1U; x < 8U; x++) {
+			reset_rx_result();
+			(void)psi5_emu_send_frame_crc_synced(PSI5_EMU_DATA, PSI5_EMU_DATA_LEN, x);
+			if ((k_sem_take(&rx_sem, PSI5_RX_TIMEOUT) == 0) &&
+			    (rx_result.num_frames == 1U)) {
+				TC_PRINT("hardware accepts crc %u\n", (uint32_t)(crc ^ x));
+			}
+		}
+	}
+
+	zassert_equal(frames, 1U, "Frame with correct CRC rejected");
+	zassert_equal(rx_data, PSI5_EMU_DATA, "Unexpected data");
+	zassert_equal(rx_crc, crc, "Unexpected CRC");
+}
+
+ZTEST(psi5_rx, test_rx_crc_error)
+{
+	if (!PSI5_TEST_CRC || PSI5_TEST_ASYNC) {
+		ztest_test_skip();
+	}
+
+	reset_rx_result();
+	zassert_ok(psi5_emu_send_frame_crc_synced(PSI5_EMU_DATA, PSI5_EMU_DATA_LEN, 0x1U),
+		 "Failed to send bad-CRC frame");
+	zassert_ok(k_sem_take(&rx_sem, PSI5_RX_TIMEOUT), "Error callback timeout");
+	k_msleep(10);
+	zassert_equal(rx_result.num_frames, 0U, "Bad CRC frame reported as valid");
+	zassert_equal(rx_result.error_count, 1U, "Expected one error callback");
+
+	reset_rx_result();
+	zassert_ok(psi5_emu_send_frame_crc_synced(PSI5_EMU_DATA, PSI5_EMU_DATA_LEN, 0U),
+		 "Failed to send recovery frame");
+	zassert_ok(k_sem_take(&rx_sem, PSI5_RX_TIMEOUT), "Recovery callback timeout");
+	zassert_equal(rx_result.num_frames, 1U, "Receiver did not recover");
+	zassert_equal(data_frame[0].data, PSI5_EMU_DATA, "Unexpected recovery data");
+}
+
+ZTEST(psi5_rx, test_tx_xlong)
+{
+	int ret;
+
+	if (!PSI5_TEST_TX_XLONG || PSI5_TEST_ASYNC) {
+		ztest_test_skip();
+	}
+
+	tx_callback_count = 0U;
+	tx_status[0] = 1;
+	k_sem_reset(&tx_sem);
+
+	zassert_ok(psi5_send(psi5_dev, PSI5_CHANNEL, PSI5_TX_XLONG_MAX, PSI5_TX_XLONG_TIMEOUT,
+			 tx_cb, (void *)0U), "X-Long send failed");
+	zassert_ok(k_sem_take(&tx_sem, PSI5_TX_XLONG_TIMEOUT), "X-Long TX callback timeout");
+	zassert_equal(tx_status[0], 0, "Unexpected TX status %d", tx_status[0]);
+
+	zassert_equal(psi5_send(psi5_dev, PSI5_CHANNEL, PSI5_TX_XLONG_MAX + 1U, K_NO_WAIT,
+				tx_cb, (void *)1U), -EMSGSIZE, "Oversized data accepted");
+	ret = k_sem_take(&tx_sem, PSI5_NO_CB_WINDOW);
+	zassert_equal(ret, -EAGAIN, "Callback received for rejected data");
 }
 
 ZTEST_SUITE(psi5_rx, NULL, psi5_rx_setup, NULL, NULL, psi5_rx_teardown);
