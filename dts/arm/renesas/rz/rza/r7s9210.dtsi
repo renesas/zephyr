@@ -40,6 +40,13 @@
 		#address-cells = <1>;
 		#size-cells = <1>;
 
+		l2c: cache-controller@1f003000 {
+			compatible = "arm,pl310-cache";
+			reg = <0x1f003000 0x1000>;
+			cache-unified;
+			cache-level = <2>;
+		};
+
 		spibsc: spibsc@1f800000 {
 			compatible = "renesas,rz-spibsc";
 			reg = <0x1f800000 0x78>;

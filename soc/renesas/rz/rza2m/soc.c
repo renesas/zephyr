@@ -12,13 +12,14 @@
 #include <zephyr/platform/hooks.h>
 #include <zephyr/sys/barrier.h>
 
+#ifdef CONFIG_ARM_PL310
+#include <cortex_a_r/outer_cache.h>
+#endif
+
 extern char _vector_start[];
 
 void soc_reset_hook(void)
 {
-	/* Enable i-cache and d-cache */
-	sys_cache_instr_enable();
-	sys_cache_data_enable();
 
 	/* Signals if the Cortex-A9 processor is taking part in coherency or not.
 	 * In uniprocessor configurations, if this bit is set, then Inner Cacheable Shared
@@ -36,6 +37,11 @@ void soc_reset_hook(void)
 	L1C_EnableBTAC();
 	__set_ACTLR(__get_ACTLR() | ACTLR_L1PE_Msk);
 	barrier_isync_fence_full();
+
+#ifdef CONFIG_ARM_PL310
+	/* Enable the L2 cache before the L1 caches */
+	z_pl310_early_enable();
+#endif
 }
 
 void relocate_vector_table(void)
