@@ -34,10 +34,10 @@ properties:
 
   pic:
     type: phandle
+    required: true
     description: |
       Phandle of the PIC node that routes the PWM3P signals, for example pic = <&pic0>.
-      Only used, and then required, when CONFIG_RENESAS_RH850_PIC is enabled. The PIC must be
-      enabled and initialized before this device.
+      The PIC must be enabled and initialized before this device.
 
   period-counts:
     type: int
