@@ -77,6 +77,16 @@ void z_arm_outer_cache_invd_all(void);
 void z_arm_outer_cache_flush_and_invd_all(void);
 
 /**
+ * @brief Write back the L1 data cache and the outer cache, then disable the L1.
+ *
+ * Cleans the L1, cleans and invalidates the outer cache, cleans and invalidates
+ * the L1 and clears SCTLR.C, with no store to memory in between: a store, like
+ * a stack push, would dirty an L1 line again, and writing it back once the L1
+ * is disabled would overwrite newer data. Provided by the outer-cache driver.
+ */
+void z_arm_outer_cache_dcache_disable(void);
+
+/**
  * @brief Bring up the PL310 outer cache with the MMU and L1 still off.
  *
  * Reads base address and platform straps from the enabled arm,pl310-cache

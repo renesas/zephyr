@@ -74,7 +74,13 @@ void arch_dcache_disable(void)
 {
 	uint32_t val;
 
-	arch_dcache_flush_and_invd_all();
+	if (IS_ENABLED(CONFIG_OUTER_CACHE)) {
+		z_arm_outer_cache_dcache_disable();
+		return;
+	}
+
+	/* No store may happen between the clean+invalidate and the disable */
+	L1C_CleanInvalidateDCacheAll();
 
 	val = __get_SCTLR();
 	val &= ~SCTLR_C_Msk;
@@ -97,14 +103,12 @@ int arch_dcache_flush_all(void)
 
 int arch_dcache_invd_all(void)
 {
-	/* Outer before inner so L1 cannot refill from stale L2 lines */
-	if (IS_ENABLED(CONFIG_OUTER_CACHE)) {
-		z_arm_outer_cache_invd_all();
-	}
-
-	L1C_InvalidateDCacheAll();
-
-	return 0;
+	/*
+	 * Invalidating the whole d-cache while running drops the dirty lines of
+	 * the stack and other live data, as on Cortex-M: report the operation as
+	 * unsupported. The clean and clean+invalidate variants remain available.
+	 */
+	return -ENOTSUP;
 }
 
 int arch_dcache_flush_and_invd_all(void)

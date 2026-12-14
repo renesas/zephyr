@@ -30,6 +30,8 @@
 #include <zephyr/sys/sys_io.h>
 #include <zephyr/sys/util.h>
 
+#include <cmsis_core.h>
+
 #include <kernel_arch_interface.h>
 
 #include <cortex_a_r/outer_cache.h>
@@ -311,6 +313,31 @@ void z_arm_outer_cache_flush_and_invd_all(void)
 	k_spinlock_key_t key = k_spin_lock(&pl310_lock);
 
 	pl310_by_way(PL310_CLEAN_INV_WAY);
+
+	k_spin_unlock(&pl310_lock, key);
+}
+
+void z_arm_outer_cache_dcache_disable(void)
+{
+	k_spinlock_key_t key = k_spin_lock(&pl310_lock);
+	uint32_t way_mask = pl310_way_mask();
+
+	/*
+	 * From the first L1 clean until the L1 is disabled, only registers may be
+	 * accessed: no function call, and no other store to memory.
+	 */
+	L1C_CleanDCacheAll();
+	barrier_dsync_fence_full();
+
+	sys_write32(way_mask, PL310_BASE + PL310_CLEAN_INV_WAY);
+	while ((sys_read32(PL310_BASE + PL310_CLEAN_INV_WAY) & way_mask) != 0U) {
+	}
+	sys_write32(0, PL310_BASE + PL310_CACHE_SYNC);
+
+	L1C_CleanInvalidateDCacheAll();
+	barrier_dsync_fence_full();
+	__set_SCTLR(__get_SCTLR() & ~SCTLR_C_Msk);
+	barrier_isync_fence_full();
 
 	k_spin_unlock(&pl310_lock, key);
 }
