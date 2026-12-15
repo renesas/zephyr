@@ -66,6 +66,21 @@ description: |
     - renesas,direct-control: Enable direct I/O control.
     - renesas,bidirect-control: Enable bi-direction mode.
 
+    A group can also enable the digital noise filter (DNF) of the peripheral
+    input signals it routes with the renesas,dnf-* properties:
+
+      &pinctrl {
+        pwm_default: pwm_default {
+          group1 {
+            /* TAUD0I6 capture input */
+            psels = <RH850_PSEL(PORT_11, 6, ALT_IN6)>;
+            renesas,dnf-signals = <RH850_DNF_TAUD0I6>;
+            renesas,dnf-samples = <3>;
+            renesas,dnf-clock-div = <16>;
+          };
+        };
+      };
+
     To link pin configurations with a device, use a pinctrl-N property for some
     number N, like this example you could place in your board's DTS file:
 
@@ -141,3 +156,63 @@ child-binding:
         description: |
           Set the input buffer charecteristics that require input buffer pin.
           Default value "disable" reflects the hardware reset state.
+
+      renesas,dnf-signals:
+        type: array
+        description: |
+          Peripheral input signals whose digital noise filter is enabled, one
+          entry per psels entry and in the same order. Use the RH850_DNF_<SIGNAL>
+          identifiers of the SoC series pinctrl header, or RH850_DNF_NONE for a
+          pin without filter. The identifier names the input signal selected by
+          the alternative function, and the signal must exist on the selected
+          SoC. Filters of signals not listed are left unchanged.
+
+          External interrupt inputs are configured by the external interrupt
+          controller binding and have no identifier.
+
+      renesas,dnf-samples:
+        type: int
+        enum: [2, 3, 4, 5]
+        default: 2
+        description: |
+          Number of consecutive samples with the same level the filter needs
+          to change its output. The default is the hardware reset value.
+
+          Some signals share their sampling settings with other signals (see
+          the SoC hardware manual). The last applied value is used by all of
+          them, so give such signals the same value.
+
+      renesas,dnf-clock-div:
+        type: int
+        enum: [1, 2, 4, 8, 16, 32, 64, 128]
+        default: 1
+        description: |
+          Divider of the filter sampling clock. The default is the hardware
+          reset value. Shared like renesas,dnf-samples.
+
+      renesas,dnf-bypass:
+        type: boolean
+        description: |
+          Select the filter-bypass signal instead of the filtered signal.
+          Only valid for signals with filter type E1 or F1 in the noise filter
+          assignment table of the SoC hardware manual (SENT, PSI5 and TAPA ESO
+          inputs). Do not set it for any other signal: the hardware manual
+          requires the bypass bit to keep its reset value there, and the driver
+          does not check the filter type.
+
+      renesas,dnf-edge:
+        type: string
+        enum:
+          - "disable"
+          - "rising"
+          - "falling"
+          - "both_edge"
+        default: "disable"
+        description: |
+          Edge detection of the signal. Ignored for signals without a filter
+          control register (FCLACTL). The default is the hardware reset value.
+          Only use it for signals with an edge detector in the noise filter
+          assignment table of the SoC hardware manual. SENT and PSI5 inputs have
+          a filter control register but no edge detector.
+          Level detection is not available: the hardware only supports it for
+          the external interrupt inputs.
