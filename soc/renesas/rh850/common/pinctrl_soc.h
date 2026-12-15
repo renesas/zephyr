@@ -22,6 +22,12 @@ struct rh850_pinctrl_soc_pin {
 	uint32_t pin_num;
 	/** Pin configuration */
 	uint32_t cfg;
+#ifdef CONFIG_PINCTRL_RENESAS_RH850_DNF
+	/** Digital noise filter signal (RH850_DNF_*), RH850_DNF_NONE if unused */
+	uint32_t dnf_sig;
+	/** Digital noise filter configuration (RH850_DNF_CFG_* fields) */
+	uint16_t dnf_cfg;
+#endif
 };
 
 typedef struct rh850_pinctrl_soc_pin pinctrl_soc_pin_t;
@@ -37,6 +43,53 @@ static const uint32_t rh850_input_buffer_tbl[] = {
 	TTL_INPUT_BUFFER,       /* ttl */
 	SHMTMSC_INPUT_BUFFER    /* schmittmsc */
 };
+
+/**
+ * @name Digital noise filter configuration fields of pinctrl_soc_pin_t::dnf_cfg
+ *
+ * The enum indexes of renesas,dnf-samples, renesas,dnf-clock-div and
+ * renesas,dnf-edge equal the FSP ioport_filter_sample_t,
+ * ioport_filter_clock_div_t and ioport_filter_detection_t values.
+ * @{
+ */
+#define RH850_DNF_CFG_SAMPLES_POS (0U)
+#define RH850_DNF_CFG_SAMPLES_MSK (0x3U << RH850_DNF_CFG_SAMPLES_POS)
+#define RH850_DNF_CFG_DIV_POS     (2U)
+#define RH850_DNF_CFG_DIV_MSK     (0x7U << RH850_DNF_CFG_DIV_POS)
+#define RH850_DNF_CFG_EDGE_POS    (5U)
+#define RH850_DNF_CFG_EDGE_MSK    (0x7U << RH850_DNF_CFG_EDGE_POS)
+#define RH850_DNF_CFG_BYPASS_POS  (8U)
+#define RH850_DNF_CFG_BYPASS_MSK  (0x1U << RH850_DNF_CFG_BYPASS_POS)
+/** @} */
+
+/**
+ * @brief Encode the DNF properties of a pinctrl group node.
+ *
+ * @param node_id Pinctrl group node identifier.
+ */
+#define RH850_DNF_CFG(node_id)                                                                     \
+	((DT_ENUM_IDX(node_id, renesas_dnf_samples) << RH850_DNF_CFG_SAMPLES_POS) |                \
+	 (DT_ENUM_IDX(node_id, renesas_dnf_clock_div) << RH850_DNF_CFG_DIV_POS) |                  \
+	 (DT_ENUM_IDX(node_id, renesas_dnf_edge) << RH850_DNF_CFG_EDGE_POS) |                      \
+	 (DT_PROP(node_id, renesas_dnf_bypass) << RH850_DNF_CFG_BYPASS_POS))
+
+#ifdef CONFIG_PINCTRL_RENESAS_RH850_DNF
+/**
+ * @brief Initialize the DNF fields of a pin.
+ *
+ * renesas,dnf-signals has one entry per psels entry.
+ *
+ * @param node_id Pinctrl group node identifier.
+ * @param idx psels entry index.
+ */
+#define RH850_DNF_PIN_INIT(node_id, idx)                                                           \
+	.dnf_sig = COND_CODE_1(DT_NODE_HAS_PROP(node_id, renesas_dnf_signals),                     \
+			       (DT_PROP_BY_IDX(node_id, renesas_dnf_signals, idx)),                \
+			       (RH850_DNF_NONE)),                                                  \
+	.dnf_cfg = RH850_DNF_CFG(node_id),
+#else
+#define RH850_DNF_PIN_INIT(node_id, idx)
+#endif
 
 /**
  * @brief Utility macro to initialize each pin.
@@ -57,7 +110,8 @@ static const uint32_t rh850_input_buffer_tbl[] = {
 		(DT_PROP(node_id, output_high) << RH850_PORT_PCRn_m_PCR_P_POS) |                \
 		(DT_ENUM_IDX(node_id, drive_strength) << RH850_PORT_PCRn_m_PCR_PDSC_POS) |      \
 		(RH850_INPUT_BUFFER_CFG(node_id)) |                                             \
-		(DT_PROP(node_id, renesas_bidirect_control) << RH850_PORT_PCRn_m_PCR_PBDC_POS)},
+		(DT_PROP(node_id, renesas_bidirect_control) << RH850_PORT_PCRn_m_PCR_PBDC_POS),  \
+	 RH850_DNF_PIN_INIT(node_id, idx)},
 
 /**
  * @brief Utility macro to initialize state pins contained in a given property.

@@ -7,3 +7,12 @@ config PINCTRL_RENESAS_RH850
 	depends on DT_HAS_RENESAS_RH850_PINCTRL_ENABLED
 	help
 	  Enable the Renesas RH850 series pin controller driver.
+
+config PINCTRL_RENESAS_RH850_DNF
+	bool "Digital noise filter configuration"
+	default y
+	depends on PINCTRL_RENESAS_RH850
+	select USE_RH850_FSP_IOPORT
+	help
+	  Configure the digital noise filter (DNF) of peripheral input
+	  signals from the renesas,dnf-* properties of pinctrl groups.
