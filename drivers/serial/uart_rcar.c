@@ -27,6 +27,8 @@ struct uart_rcar_cfg {
 #ifdef CONFIG_UART_INTERRUPT_DRIVEN
 	void (*irq_config_func)(const struct device *dev);
 #endif
+	uint8_t rx_fifo_trigger;
+	uint8_t tx_fifo_trigger;
 	bool is_hscif;
 };
 
@@ -56,6 +58,8 @@ struct uart_rcar_data {
 #define DL              0x30    /* Frequency Division Register */
 #define CKS             0x34    /* Clock Select Register */
 #define HSSRR           0x40    /* Sampling Rate Register */
+#define HSRTRGR         0x54    /* HSCIF Receive FIFO Data Count Trigger Register */
+#define HSTTRGR         0x58    /* HSCIF Transmit FIFO Data Count Trigger Register */
 
 /* SCSMR (Serial Mode Register) */
 #define SCSMR_C_A       BIT(7)  /* Communication Mode */
@@ -85,14 +89,22 @@ struct uart_rcar_data {
 #define SCSCR_CKE0      BIT(0)  /* Clock Enable 0 */
 
 /* SCFCR (FIFO Control Register) */
-#define SCFCR_RTRG1     BIT(7)  /* Receive FIFO Data Count Trigger 1 */
-#define SCFCR_RTRG0     BIT(6)  /* Receive FIFO Data Count Trigger 0 */
-#define SCFCR_TTRG1     BIT(5)  /* Transmit FIFO Data Count Trigger 1 */
-#define SCFCR_TTRG0     BIT(4)  /* Transmit FIFO Data Count Trigger 0 */
+#define SCFCR_RTRG_MASK GENMASK(7, 6) /* Receive FIFO Data Count Trigger */
+#define SCFCR_TTRG_MASK GENMASK(5, 4) /* Transmit FIFO Data Count Trigger */
 #define SCFCR_MCE       BIT(3)  /* Modem Control Enable */
 #define SCFCR_TFRST     BIT(2)  /* Transmit FIFO Data Register Reset */
 #define SCFCR_RFRST     BIT(1)  /* Receive FIFO Data Register Reset */
 #define SCFCR_LOOP      BIT(0)  /* Loopback Test */
+
+/* SCFDR (FIFO Data Count Register) */
+#define SCFDR_RX_COUNT_SHIFT 0U
+#define SCFDR_TX_COUNT_SHIFT 8U
+#define SCIF_FIFO_COUNT_MASK GENMASK(4, 0)
+#define HSCIF_FIFO_COUNT_MASK GENMASK(7, 0)
+#define SCIF_FIFO_SIZE 16U
+#define HSCIF_FIFO_SIZE 128U
+#define HSCIF_FIFO_TRIGGER_MAX GENMASK(6, 0)
+#define HSCIF_FIFO_TRIGGER_UNSET UINT8_MAX
 
 /* SCFSR (Serial Status Register) */
 #define SCFSR_PER3      BIT(15) /* Parity Error Count 3 */
@@ -111,6 +123,8 @@ struct uart_rcar_data {
 #define SCFSR_PER       BIT(2)  /* Parity Error */
 #define SCFSR_RDF       BIT(1)  /* Receive FIFO Data Full */
 #define SCFSR_DR        BIT(0)  /* Receive Data Ready */
+#define SCFSR_RX_READY  (SCFSR_RDF | SCFSR_DR)
+#define SCFSR_STATUS_MASK GENMASK(7, 0)
 
 /* SCLSR (Line Status Register) on (H)SCIF */
 #define SCLSR_TO        BIT(2)  /* Timeout */
@@ -144,6 +158,24 @@ static void uart_rcar_write_16(const struct device *dev,
 			       uint32_t offs, uint16_t value)
 {
 	sys_write16(value, DEVICE_MMIO_GET(dev) + offs);
+}
+
+static uint16_t uart_rcar_fifo_count(const struct device *dev, uint8_t shift)
+{
+	const struct uart_rcar_cfg *cfg = dev->config;
+	const uint16_t mask = cfg->is_hscif ? HSCIF_FIFO_COUNT_MASK : SCIF_FIFO_COUNT_MASK;
+
+	return (uart_rcar_read_16(dev, SCFDR) >> shift) & mask;
+}
+
+static void uart_rcar_clear_status(const struct device *dev, uint16_t flags)
+{
+	const uint16_t active_flags = uart_rcar_read_16(dev, SCFSR) & flags;
+
+	if (active_flags != 0U) {
+		/* Write one to preserve the other status flags. */
+		uart_rcar_write_16(dev, SCFSR, SCFSR_STATUS_MASK & ~active_flags);
+	}
 }
 
 static int uart_rcar_calc_baudrate(const struct device *dev, uint32_t baud_rate,
@@ -189,47 +221,60 @@ static int uart_rcar_calc_baudrate(const struct device *dev, uint32_t baud_rate,
 	return -EINVAL;
 }
 
-static int uart_rcar_poll_in(const struct device *dev, unsigned char *p_char)
+static int uart_rcar_fifo_read(const struct device *dev, uint8_t *rx_data, int size)
 {
 	struct uart_rcar_data *data = dev->data;
-	uint16_t reg_val;
-	int ret = 0;
+	k_spinlock_key_t key;
+	int num_rx = 0;
 
-	k_spinlock_key_t key = k_spin_lock(&data->lock);
-
-	/* Receive FIFO empty */
-	if (!((uart_rcar_read_16(dev, SCFSR)) & SCFSR_RDF)) {
-		ret = -1;
-		goto unlock;
+	if (size <= 0) {
+		return 0;
 	}
 
-	*p_char = uart_rcar_read_8(dev, SCFRDR);
+	key = k_spin_lock(&data->lock);
+	do {
+		while ((num_rx < size) &&
+		       (uart_rcar_fifo_count(dev, SCFDR_RX_COUNT_SHIFT) != 0U)) {
+			rx_data[num_rx++] = uart_rcar_read_8(dev, SCFRDR);
+		}
 
-	reg_val = uart_rcar_read_16(dev, SCFSR);
-	reg_val &= ~SCFSR_RDF;
-	uart_rcar_write_16(dev, SCFSR, reg_val);
+		/* Keep receive flags set while unread data remains in the FIFO. */
+		if (uart_rcar_fifo_count(dev, SCFDR_RX_COUNT_SHIFT) != 0U) {
+			break;
+		}
+		uart_rcar_clear_status(dev, SCFSR_RX_READY);
+		/* Check for data received while acknowledging the flags. */
+	} while ((num_rx < size) && (uart_rcar_fifo_count(dev, SCFDR_RX_COUNT_SHIFT) != 0U));
 
-unlock:
 	k_spin_unlock(&data->lock, key);
 
-	return ret;
+	return num_rx;
+}
+
+static int uart_rcar_poll_in(const struct device *dev, unsigned char *p_char)
+{
+	return uart_rcar_fifo_read(dev, p_char, 1) == 1 ? 0 : -1;
 }
 
 static void uart_rcar_poll_out(const struct device *dev, unsigned char out_char)
 {
+	const struct uart_rcar_cfg *cfg = dev->config;
 	struct uart_rcar_data *data = dev->data;
-	uint16_t reg_val;
+	const uint16_t fifo_size = cfg->is_hscif ? HSCIF_FIFO_SIZE : SCIF_FIFO_SIZE;
 	k_spinlock_key_t key = k_spin_lock(&data->lock);
 
-	/* Wait for empty space in transmit FIFO */
-	while (!(uart_rcar_read_16(dev, SCFSR) & SCFSR_TDFE)) {
+	/* Release the lock while waiting, then recheck FIFO space under the lock. */
+	while (uart_rcar_fifo_count(dev, SCFDR_TX_COUNT_SHIFT) >= fifo_size) {
+		k_spin_unlock(&data->lock, key);
+
+		while (uart_rcar_fifo_count(dev, SCFDR_TX_COUNT_SHIFT) >= fifo_size) {
+		}
+
+		key = k_spin_lock(&data->lock);
 	}
 
 	uart_rcar_write_8(dev, SCFTDR, out_char);
-
-	reg_val = uart_rcar_read_16(dev, SCFSR);
-	reg_val &= ~(SCFSR_TDFE | SCFSR_TEND);
-	uart_rcar_write_16(dev, SCFSR, reg_val);
+	uart_rcar_clear_status(dev, SCFSR_TDFE | SCFSR_TEND);
 
 	k_spin_unlock(&data->lock, key);
 }
@@ -322,11 +367,23 @@ static int uart_rcar_configure(const struct device *dev,
 	/* Set baudrate */
 	uart_rcar_write_8(dev, SCBRR, brr);
 
-	/* FIFOs data count trigger configuration */
+	/* Configure the FIFO triggers before enabling transmission or reception. */
 	reg_val = uart_rcar_read_16(dev, SCFCR);
-	reg_val &= ~(SCFCR_RTRG1 | SCFCR_RTRG0 | SCFCR_TTRG1 | SCFCR_TTRG0 |
-		     SCFCR_MCE | SCFCR_TFRST | SCFCR_RFRST);
+	reg_val &= ~(SCFCR_RTRG_MASK | SCFCR_TTRG_MASK | SCFCR_MCE | SCFCR_TFRST | SCFCR_RFRST);
+	if (!cfg_drv->is_hscif) {
+		reg_val |= FIELD_PREP(SCFCR_RTRG_MASK, cfg_drv->rx_fifo_trigger) |
+			   FIELD_PREP(SCFCR_TTRG_MASK, cfg_drv->tx_fifo_trigger);
+	}
 	uart_rcar_write_16(dev, SCFCR, reg_val);
+
+	if (cfg_drv->is_hscif) {
+		if (cfg_drv->rx_fifo_trigger != HSCIF_FIFO_TRIGGER_UNSET) {
+			uart_rcar_write_16(dev, HSRTRGR, cfg_drv->rx_fifo_trigger);
+		}
+		if (cfg_drv->tx_fifo_trigger != HSCIF_FIFO_TRIGGER_UNSET) {
+			uart_rcar_write_16(dev, HSTTRGR, cfg_drv->tx_fifo_trigger);
+		}
+	}
 
 	/* Enable Transmit & Receive + disable Interrupts */
 	reg_val = uart_rcar_read_16(dev, SCSCR);
@@ -409,50 +466,30 @@ static int uart_rcar_fifo_fill(const struct device *dev,
 			       const uint8_t *tx_data,
 			       int len)
 {
+	const struct uart_rcar_cfg *cfg = dev->config;
 	struct uart_rcar_data *data = dev->data;
 	int num_tx = 0;
-	uint16_t reg_val;
 	k_spinlock_key_t key = k_spin_lock(&data->lock);
 
-	while (((len - num_tx) > 0) &&
-	       (uart_rcar_read_16(dev, SCFSR) & SCFSR_TDFE)) {
-		/* Send current byte */
-		uart_rcar_write_8(dev, SCFTDR, tx_data[num_tx]);
+	if ((len > 0) && ((uart_rcar_read_16(dev, SCFSR) & SCFSR_TDFE) != 0U)) {
+		const int fifo_size = cfg->is_hscif ? HSCIF_FIFO_SIZE : SCIF_FIFO_SIZE;
+		const int queued = uart_rcar_fifo_count(dev, SCFDR_TX_COUNT_SHIFT);
+		const int room = MAX(fifo_size - queued, 0);
+		const int count = MIN(len, room);
 
-		reg_val = uart_rcar_read_16(dev, SCFSR);
-		reg_val &= ~(SCFSR_TDFE | SCFSR_TEND);
-		uart_rcar_write_16(dev, SCFSR, reg_val);
+		while (num_tx < count) {
+			uart_rcar_write_8(dev, SCFTDR, tx_data[num_tx]);
+			num_tx++;
+		}
 
-		num_tx++;
+		if (num_tx > 0) {
+			uart_rcar_clear_status(dev, SCFSR_TDFE | SCFSR_TEND);
+		}
 	}
 
 	k_spin_unlock(&data->lock, key);
 
 	return num_tx;
-}
-
-static int uart_rcar_fifo_read(const struct device *dev, uint8_t *rx_data,
-			       const int size)
-{
-	struct uart_rcar_data *data = dev->data;
-	int num_rx = 0;
-	uint16_t reg_val;
-	k_spinlock_key_t key = k_spin_lock(&data->lock);
-
-	while (((size - num_rx) > 0) &&
-	       (uart_rcar_read_16(dev, SCFSR) & SCFSR_RDF)) {
-		/* Receive current byte */
-		rx_data[num_rx++] = uart_rcar_read_8(dev, SCFRDR);
-
-		reg_val = uart_rcar_read_16(dev, SCFSR);
-		reg_val &= ~(SCFSR_RDF);
-		uart_rcar_write_16(dev, SCFSR, reg_val);
-
-	}
-
-	k_spin_unlock(&data->lock, key);
-
-	return num_rx;
 }
 
 static void uart_rcar_irq_tx_enable(const struct device *dev)
@@ -518,7 +555,7 @@ static void uart_rcar_irq_rx_disable(const struct device *dev)
 
 static int uart_rcar_irq_rx_ready(const struct device *dev)
 {
-	return !!(uart_rcar_read_16(dev, SCFSR) & SCFSR_RDF);
+	return (uart_rcar_read_16(dev, SCFSR) & SCFSR_RX_READY) != 0U;
 }
 
 static void uart_rcar_irq_err_enable(const struct device *dev)
@@ -607,6 +644,24 @@ static DEVICE_API(uart, uart_rcar_driver_api) = {
 };
 
 /* Device Instantiation */
+/* SCIF encodes the ascending TX thresholds in reverse order. */
+#define UART_RCAR_FIFO_CFG(n)                                                            \
+	COND_CODE_1(DT_INST_NODE_HAS_COMPAT(n, renesas_rcar_hscif),                        \
+		    (.rx_fifo_trigger = DT_INST_PROP_OR(n, rx_fifo_threshold,            \
+						       HSCIF_FIFO_TRIGGER_UNSET),        \
+		     .tx_fifo_trigger = DT_INST_PROP_OR(n, tx_fifo_irq_threshold,        \
+						       HSCIF_FIFO_TRIGGER_UNSET),),      \
+		    (.rx_fifo_trigger = DT_INST_ENUM_IDX(n, rx_fifo_threshold),          \
+		     .tx_fifo_trigger = 3U - DT_INST_ENUM_IDX(n, tx_fifo_irq_threshold),))
+
+#define UART_RCAR_HSCIF_FIFO_CHECK(n)                                                    \
+	BUILD_ASSERT(IN_RANGE(DT_INST_PROP_OR(n, rx_fifo_threshold, 1), 1,                \
+			      HSCIF_FIFO_TRIGGER_MAX),                                   \
+		     "HSCIF RX FIFO threshold must be in the range 1 to 127");            \
+	BUILD_ASSERT(IN_RANGE(DT_INST_PROP_OR(n, tx_fifo_irq_threshold, 0), 0,            \
+			      HSCIF_FIFO_TRIGGER_MAX),                                   \
+		     "HSCIF TX FIFO IRQ threshold must be in the range 0 to 127");
+
 #define UART_RCAR_DECLARE_CFG(n, IRQ_FUNC_INIT, compat)					\
 	PINCTRL_DT_INST_DEFINE(n);							\
 	static const struct uart_rcar_cfg uart_rcar_cfg_##compat##n = {			\
@@ -616,6 +671,7 @@ static DEVICE_API(uart, uart_rcar_driver_api) = {
 		.bus_clk = RCAR_DT_INST_CLOCKS_CELL_BY_IDX(n, 1),			\
 		.pcfg = PINCTRL_DT_INST_DEV_CONFIG_GET(n),				\
 		.is_hscif = DT_INST_NODE_HAS_COMPAT(n, renesas_rcar_hscif),		\
+		UART_RCAR_FIFO_CFG(n)							\
 		IRQ_FUNC_INIT								\
 	}
 
@@ -671,4 +727,5 @@ DT_INST_FOREACH_STATUS_OKAY_VARGS(UART_RCAR_INIT, DT_DRV_COMPAT)
 #undef DT_DRV_COMPAT
 #define DT_DRV_COMPAT renesas_rcar_hscif
 
+DT_INST_FOREACH_STATUS_OKAY(UART_RCAR_HSCIF_FIFO_CHECK)
 DT_INST_FOREACH_STATUS_OKAY_VARGS(UART_RCAR_INIT, DT_DRV_COMPAT)
