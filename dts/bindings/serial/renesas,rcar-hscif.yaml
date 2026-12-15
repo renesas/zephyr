@@ -16,3 +16,18 @@ properties:
 
   current-speed:
     required: true
+
+  rx-fifo-threshold:
+    type: int
+    description: |
+      RX FIFO level in bytes at or above which the RDF flag is set.
+      Valid values are 1 through 127.
+      If omitted, the existing HSRTRGR setting is used.
+
+  tx-fifo-irq-threshold:
+    type: int
+    description: |
+      TX FIFO interrupt threshold, in bytes remaining in the FIFO.
+      TDFE is set at or below this threshold.
+      Valid values are 0 through 127.
+      If omitted, the existing HSTTRGR setting is used.

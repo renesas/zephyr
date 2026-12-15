@@ -13,3 +13,24 @@ properties:
 
   clocks:
     required: true
+
+  rx-fifo-threshold:
+    type: int
+    enum: [1, 4, 8, 14]
+    default: 1
+    description: |
+      RX FIFO level in bytes at or above which the RDF flag is set.
+      The default of 1 byte matches the SCFCR.RTRG reset value (00).
+      Higher thresholds can reduce the RX interrupt rate. In asynchronous
+      mode, DR is set after the receive timeout when the RX FIFO is nonempty
+      and below the threshold.
+
+  tx-fifo-irq-threshold:
+    type: int
+    enum: [0, 2, 4, 8]
+    default: 8
+    description: |
+      TX FIFO interrupt threshold, in bytes remaining in the FIFO.
+      TDFE is set at or below this threshold.
+      The default of 8 bytes matches the SCFCR.TTRG reset value (00).
+      At this threshold, the 16-byte FIFO has 8 free bytes.
