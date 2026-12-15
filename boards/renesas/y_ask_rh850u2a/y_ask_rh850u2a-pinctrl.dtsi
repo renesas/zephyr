@@ -39,4 +39,16 @@
 			renesas,bidirect-control;
 		};
 	};
+
+	intp4_ioport: intp4_ioport {
+		group1 {
+			psels = <RH850_PSEL(PORT_02, 0, ALT_IN4)>;
+		};
+	};
+
+	intp21_ioport: intp21_ioport {
+		group1 {
+			psels = <RH850_PSEL(PORT_02, 3, ALT_IN4)>;
+		};
+	};
 };

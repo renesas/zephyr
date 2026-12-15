@@ -29,6 +29,7 @@
 	aliases {
 		led0 = &led20;
 		sw0 = &sw2;
+		sw1 = &sw3;
 	};
 
 	leds {

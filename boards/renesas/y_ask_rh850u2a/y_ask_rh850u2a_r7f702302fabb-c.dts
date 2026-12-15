@@ -8,6 +8,7 @@
 #include <rh850/renesas/rh850u2a/r7f702302fabb-c.dtsi>
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/pwm/pwm.h>
+#include <dt-bindings/input/input-event-codes.h>
 
 #include "y_ask_rh850u2a-pinctrl.dtsi"
 
@@ -27,6 +28,8 @@
 
 	aliases {
 		led0 = &led0;
+		sw0 = &sw17;
+		sw1 = &sw20;
 	};
 
 	leds {
@@ -35,6 +38,22 @@
 		led0: led0 {
 			gpios = <&ioport2 1 GPIO_ACTIVE_HIGH>;
 			label = "LED0";
+		};
+	};
+
+	gpio_keys {
+		compatible = "gpio-keys";
+
+		sw17: sw17 {
+			label = "sw17";
+			gpios = <&ioport2 0 GPIO_ACTIVE_LOW>;
+			zephyr,code = <INPUT_KEY_0>;
+		};
+
+		sw20: sw20 {
+			label = "sw20";
+			gpios = <&ioport2 3 GPIO_ACTIVE_LOW>;
+			zephyr,code = <INPUT_KEY_1>;
 		};
 	};
 };
@@ -59,6 +78,7 @@
 };
 
 &ioport2 {
+	irqs = <&intp4 0>, <&intp21 3>;
 	status = "okay";
 };
 
@@ -101,4 +121,18 @@
 		prechargep = <0x22>;
 		reset-gpios = <&ioport2 14 GPIO_ACTIVE_LOW>;
 	};
+};
+
+&intp4 {
+	trigger-type = "falling";
+	pinctrl-0 = <&intp4_ioport>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&intp21 {
+	trigger-type = "falling";
+	pinctrl-0 = <&intp21_ioport>;
+	pinctrl-names = "default";
+	status = "okay";
 };
