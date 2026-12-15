@@ -1,0 +1,64 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * PORT_11_6 (ALT_IN6) is the TAUD0I6 input. The test only checks the DNF registers,
+ * so the other states reuse the same pin with other DNF signals.
+ */
+
+/ {
+	test_device: test_device {
+		compatible = "vnd,pinctrl-device";
+		pinctrl-0 = <&test_dnf_default>;
+		pinctrl-1 = <&test_dnf_shared>;
+		pinctrl-2 = <&test_dnf_noedge>;
+		pinctrl-3 = <&test_dnf_fcla>;
+		pinctrl-names = "default", "shared", "noedge", "fcla";
+	};
+};
+
+&pinctrl {
+	test_dnf_default: test_dnf_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_11, 6, ALT_IN6)>;
+			renesas,dnf-signals = <RH850_DNF_TAUD0I6>;
+			renesas,dnf-samples = <3>;
+			renesas,dnf-clock-div = <16>;
+		};
+	};
+
+	/* Same DNFACTL group as TAUD0I6 with a different sample count */
+	test_dnf_shared: test_dnf_shared {
+		group1 {
+			psels = <RH850_PSEL(PORT_11, 6, ALT_IN6)>;
+			renesas,dnf-signals = <RH850_DNF_TAUD0I7>;
+			renesas,dnf-samples = <4>;
+			renesas,dnf-clock-div = <16>;
+		};
+	};
+
+	/* TAUD0 inputs have no FCLACTL edge detector: renesas,dnf-edge is ignored */
+	test_dnf_noedge: test_dnf_noedge {
+		group1 {
+			psels = <RH850_PSEL(PORT_11, 6, ALT_IN6)>;
+			renesas,dnf-signals = <RH850_DNF_TAUD0I5>;
+			renesas,dnf-samples = <4>;
+			renesas,dnf-clock-div = <16>;
+			renesas,dnf-edge = "rising";
+		};
+	};
+
+	/* TAPA0ESO (filter type F1) supports both the filter bypass and edge detection */
+	test_dnf_fcla: test_dnf_fcla {
+		group1 {
+			psels = <RH850_PSEL(PORT_11, 6, ALT_IN6)>;
+			renesas,dnf-signals = <RH850_DNF_INTTAPA0ESO_TAPA0ESO>;
+			renesas,dnf-samples = <5>;
+			renesas,dnf-clock-div = <2>;
+			renesas,dnf-bypass;
+			renesas,dnf-edge = "falling";
+		};
+	};
+};
