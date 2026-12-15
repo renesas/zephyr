@@ -233,4 +233,26 @@
 #define RH850_PSEL(port_num, pin_num, mode)                                                        \
 	(((port_num | pin_num) << RH850_PORT_SEL_POS) | ((RH850_##mode) << RH850_PORT_MODE_POS))
 
+/**
+ * @name RH850 digital noise filter (DNF) signal encoding
+ *
+ * Values of the renesas,dnf-signals pinctrl property. The SoC series
+ * RH850_DNF_<SIGNAL> identifiers are defined in its pinctrl-rh850u2<a|b|c>.h.
+ * @{
+ */
+
+/** No noise filter for the corresponding psels entry. */
+#define RH850_DNF_NONE      0U
+/** Set in every valid DNF signal identifier. */
+#define RH850_DNF_VALID     (1U << 24)
+/** Mask of the signal index. */
+#define RH850_DNF_IDX_MASK  0xFFU
+
+/** Build a DNF signal identifier from a signal index. */
+#define RH850_DNF_SIG(idx)  (RH850_DNF_VALID | ((idx) & RH850_DNF_IDX_MASK))
+/** Extract the signal index from a DNF signal identifier. */
+#define RH850_DNF_IDX(sig)  ((sig) & RH850_DNF_IDX_MASK)
+
+/** @} */
+
 #endif /* ZEPHYR_INCLUDE_DT_BINDINGS_PINCTRL_RENESAS_PINCTRL_RH850_COMMON_H_ */
