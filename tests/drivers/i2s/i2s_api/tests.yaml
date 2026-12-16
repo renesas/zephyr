@@ -17,6 +17,7 @@ tests:
       - mimxrt1180_evk/mimxrt1189/cm33
       - mimxrt1180_evk/mimxrt1189/cm7
       - phyboard_atlas/mimxrt1176/cm7
+      - rcar_ironhide_x5h/r8a78000/r52
   drivers.i2s.gpio_loopback:
     depends_on:
       - i2s
