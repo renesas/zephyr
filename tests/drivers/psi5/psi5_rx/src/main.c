@@ -460,6 +460,32 @@ ZTEST(psi5_rx, test_tx_data_width)
 	zassert_ok(psi5_start_sync(psi5_dev, PSI5_CHANNEL), "restart failed");
 }
 
+ZTEST(psi5_rx, test_tx_blocking_send_completes)
+{
+	int stop_ret;
+
+	if (PSI5_TEST_ASYNC) {
+		ztest_test_skip();
+	}
+
+	zassert_ok(psi5_send(psi5_dev, PSI5_CHANNEL, 0x15U, PSI5_TX_TIMEOUT, NULL, NULL),
+		   "Blocking send failed");
+
+	/* No retry: the TX must already be idle */
+	stop_ret = psi5_stop_sync(psi5_dev, PSI5_CHANNEL);
+
+	/* Restore the started state expected by the other tests and the teardown */
+	if (stop_ret == -EBUSY) {
+		zassert_ok(stop_sync_wait(), "stop_sync failed");
+	}
+	if ((stop_ret == 0) || (stop_ret == -EBUSY)) {
+		zassert_ok(psi5_start_sync(psi5_dev, PSI5_CHANNEL), "restart failed");
+	}
+
+	zassert_equal(stop_ret, 0, "TX still busy after blocking send returned (%d)",
+		      stop_ret);
+}
+
 ZTEST(psi5_rx, test_tx_rx_concurrent)
 {
 	if (PSI5_TEST_ASYNC || !PSI5_RX_BASELINE) {
