@@ -1,0 +1,36 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Boards with a different channel provide their own overlay. */
+#ifndef LIN_SAMPLE_BOARD_OVERLAY
+/ {
+	aliases {
+		lin0 = &lin1;
+	};
+};
+
+#ifdef LIN_SAMPLE_DISABLE_MSPI0
+/* MSPI0 shares P06_5 with LIN1 RX. */
+&mspi0 {
+	status = "disabled";
+};
+#endif
+
+&rlin31 {
+	pinctrl-0 = <&rlin31_default>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&uart1 {
+	status = "disabled";
+};
+
+&lin1 {
+	commander;
+	bitrate = <19200>;
+	status = "okay";
+};
+#endif

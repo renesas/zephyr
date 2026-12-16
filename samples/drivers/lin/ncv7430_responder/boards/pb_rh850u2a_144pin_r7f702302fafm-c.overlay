@@ -1,0 +1,26 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#define LIN_SAMPLE_BOARD_OVERLAY
+
+/ {
+	aliases {
+		lin0 = &lin2;
+	};
+};
+
+&rlin32 {
+	status = "okay";
+};
+
+&uart2 {
+	status = "disabled";
+};
+
+&lin2 {
+	/delete-property/ commander;
+	bitrate = <19200>;
+	status = "okay";
+};

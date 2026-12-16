@@ -73,6 +73,16 @@ Flash the :zephyr:code-sample:`lin-ncv7430` commander sample to the second board
 its console that the LED color it sets is read back correctly, proving this mock responder
 answered the read request with the color it was told to set.
 
+Building for RH850 U2x boards
+============================
+
+Board overlays are selected automatically for supported prototype boards and
+starter kits. They select the available LIN channel and disable conflicting
+peripherals where needed::
+
+  west build -b pb_rh850u2c_292pin/r7f702600afabb-c \
+    samples/drivers/lin/ncv7430_responder
+
 Sample Output
 =============
 

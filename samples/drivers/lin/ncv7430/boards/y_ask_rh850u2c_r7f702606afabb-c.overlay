@@ -1,0 +1,34 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	aliases {
+		lin0 = &lin8;
+	};
+};
+
+&ioport21 {
+	status = "okay";
+
+	lin_mode_hog: lin-mode-hog {
+		gpio-hog;
+		gpios = <8 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
+};
+
+&rlin38 {
+	status = "okay";
+};
+
+&uart8 {
+	status = "disabled";
+};
+
+&lin8 {
+	commander;
+	bitrate = <19200>;
+	status = "okay";
+};

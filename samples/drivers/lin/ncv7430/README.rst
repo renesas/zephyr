@@ -54,6 +54,16 @@ The sample can be built and executed for the EK-RA8M1 as follows:
 Observe the LED color changes on the NCV7430 evaluation board as the application cycles through
 the predefined colors.
 
+Building for RH850 U2x boards
+============================
+
+Board overlays are selected automatically for supported prototype boards and
+starter kits. They select the available LIN channel and disable conflicting
+peripherals where needed::
+
+  west build -b pb_rh850u2c_292pin/r7f702600afabb-c \
+    samples/drivers/lin/ncv7430
+
 Sample Output
 =============
 
