@@ -1,0 +1,32 @@
+sample:
+  name: Renesas RA flash dual bank
+  description: |
+    Update the inactive code flash bank while the application runs, swap the banks and boot the
+    new image validated by MCUboot (Direct XIP).
+common:
+  sysbuild: true
+  build_only: true
+  tags:
+    - flash
+    - mcuboot
+    - sysbuild
+  platform_allow:
+    - ek_ra4c1
+    - ek_ra4l1
+    - ek_ra6m4
+    - ek_ra6m5
+    - fpb_ra6e1
+    - ek_ra8d1
+    - ek_ra8m1
+    - fpb_ra8e1
+    - mck_ra8t1
+  integration_platforms:
+    - ek_ra6m5
+  extra_args:
+    - SNIPPET=renesas-ra-dual-bank
+tests:
+  sample.boards.renesas.flash_dual_bank.v1: {}
+  sample.boards.renesas.flash_dual_bank.v2:
+    extra_configs:
+      - CONFIG_MCUBOOT_IMGTOOL_SIGN_VERSION="2.0.0+0"
+      - CONFIG_SAMPLE_DUAL_BANK_LED_ID=2

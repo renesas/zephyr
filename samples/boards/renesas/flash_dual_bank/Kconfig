@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "Renesas RA flash dual bank sample"
+
+config SAMPLE_DUAL_BANK_LED_ID
+	int "LED blinked by the image (1: LED1, 2: LED2, 3: LED3)"
+	default 1
+	range 1 3
+	help
+	  Each image blinks a different LED so that the running image can be identified
+	  without the console.
+
+source "Kconfig.zephyr"

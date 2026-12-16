@@ -1,0 +1,3 @@
+name: ra_dual_bank_hook
+build:
+  cmake: .
