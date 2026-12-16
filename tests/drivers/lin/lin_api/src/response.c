@@ -279,4 +279,127 @@ ZTEST(lin_basic_api, test_commander_read)
 			  "LIN received data does not match sent data");
 }
 
+/* The responder observes this header without starting a response transfer. */
+#define LIN_IGNORED_HEADER_ID 0x03U
+
+struct observed_event {
+	const struct device *dev;
+	struct lin_event event;
+	int response_ret;
+};
+
+K_MSGQ_DEFINE(observed_events, sizeof(struct observed_event), 12, 4);
+static atomic_t event_overflow;
+
+static void ignored_header_callback(const struct device *dev, const struct lin_event *event,
+				    void *user_data)
+{
+	struct observed_event observed = {.dev = dev, .event = *event};
+
+	ARG_UNUSED(user_data);
+
+	if (dev == lin_responder && event->type == LIN_EVT_RX_HEADER &&
+	    event->header.pid == lin_compute_pid(responder_msg.id)) {
+		if (responder_msg.id == LIN_COMMANDER_WRITE_ID) {
+			observed.response_ret = lin_read(dev, &responder_msg, K_FOREVER);
+		} else {
+			observed.response_ret = lin_response(dev, &responder_msg, K_FOREVER);
+		}
+	}
+
+	if (k_msgq_put(&observed_events, &observed, K_NO_WAIT) != 0) {
+		atomic_set(&event_overflow, 1);
+	}
+}
+
+static void test_transfer_after_ignored_header(bool commander_reads)
+{
+	const struct lin_msg header = {.id = LIN_IGNORED_HEADER_ID};
+	const struct lin_filter accept_all = {.mask = 0};
+	uint8_t id = commander_reads ? LIN_COMMANDER_READ_ID : LIN_COMMANDER_WRITE_ID;
+	struct lin_msg *rx = commander_reads ? &commander_msg : &responder_msg;
+	struct lin_msg *tx = commander_reads ? &responder_msg : &commander_msg;
+	const struct device *receiver = commander_reads ? lin_commander : lin_responder;
+	bool followup_started = false;
+	bool tx_done = false;
+	bool rx_done = false;
+	unsigned int header_count = 0;
+
+	test_lin_prepare_data(tx, rx, id);
+	k_msgq_purge(&observed_events);
+	atomic_clear(&event_overflow);
+	zassert_ok(lin_configure(lin_commander, &commander_cfg));
+	zassert_ok(lin_configure(lin_responder, &responder_cfg));
+	zassert_ok(lin_set_rx_filter(lin_responder, &accept_all));
+	zassert_ok(lin_set_event_callback(lin_commander, ignored_header_callback, NULL));
+	zassert_ok(lin_set_event_callback(lin_responder, ignored_header_callback, NULL));
+	zassert_ok(lin_start(lin_responder));
+	zassert_ok(lin_start(lin_commander));
+
+	k_timepoint_t deadline = sys_timepoint_calc(K_SECONDS(1));
+
+	zassert_ok(lin_send(lin_commander, &header, K_MSEC(500)));
+	while (!tx_done || !rx_done) {
+		struct observed_event seen;
+		int ret = k_msgq_get(&observed_events, &seen, sys_timepoint_timeout(deadline));
+
+		zassert_ok(ret, "Timeout: headers=%u followup=%d tx=%d rx=%d",
+			   header_count, followup_started, tx_done, rx_done);
+		zassert_not_equal(seen.event.type, LIN_EVT_ERR, "%s error %d flags 0x%x",
+				  seen.dev->name, seen.event.status, seen.event.error_flags);
+		zassert_ok(seen.event.status, "%s event %d failed",
+			   seen.dev->name, seen.event.type);
+		zassert_ok(seen.response_ret, "Responder rejected frame 2");
+
+		switch (seen.event.type) {
+		case LIN_EVT_RX_HEADER:
+			zassert_equal_ptr(seen.dev, lin_responder);
+			zassert_true(header_count < 2);
+			zassert_equal(seen.event.header.pid,
+				      lin_compute_pid(header_count == 0 ? header.id : id));
+			header_count++;
+			break;
+		case LIN_EVT_TX_HEADER:
+			zassert_equal_ptr(seen.dev, lin_commander);
+			if (!followup_started) {
+				zassert_equal(seen.event.header.pid, lin_compute_pid(header.id));
+				followup_started = true;
+				if (commander_reads) {
+					ret = lin_receive(lin_commander, rx, K_MSEC(500));
+				} else {
+					ret = lin_send(lin_commander, tx, K_MSEC(500));
+				}
+				zassert_ok(ret, "Commander could not start frame 2");
+			}
+			break;
+		case LIN_EVT_RX_DATA:
+			zassert_equal_ptr(seen.dev, receiver);
+			zassert_equal(seen.event.data.pid, lin_compute_pid(id));
+			zassert_equal(seen.event.data.bytes_received, LIN_TEST_DATA_LEN);
+			rx_done = true;
+			break;
+		case LIN_EVT_TX_DATA:
+			zassert_true(seen.dev != receiver);
+			zassert_equal(seen.event.data.pid, lin_compute_pid(id));
+			tx_done = true;
+			break;
+		default:
+			zassert_unreachable("Unexpected LIN event %d", seen.event.type);
+		}
+	}
+	zassert_equal(header_count, 2);
+	zassert_equal(atomic_get(&event_overflow), 0);
+	zassert_mem_equal(rx->data, lin_test_data, LIN_TEST_DATA_LEN);
+}
+
+ZTEST(lin_basic_api, test_commander_write_after_ignored_header)
+{
+	test_transfer_after_ignored_header(false);
+}
+
+ZTEST(lin_basic_api, test_commander_read_after_ignored_header)
+{
+	test_transfer_after_ignored_header(true);
+}
+
 ZTEST_SUITE(lin_basic_api, NULL, test_lin_setup, test_lin_before, test_lin_after, NULL);
