@@ -1,0 +1,17 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#ifndef LIN_PM_COMMANDER
+#define LIN_PM_COMMANDER lin1
+#define LIN_PM_RESPONDER lin2
+#endif
+
+&LIN_PM_COMMANDER {
+	renesas,common-interrupt;
+};
+
+&LIN_PM_RESPONDER {
+	renesas,common-interrupt;
+};
