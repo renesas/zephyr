@@ -96,7 +96,8 @@ static void gpio_rh850_isr(uint16_t irq, void *param)
 static int gpio_rh850_pin_configure(const struct device *dev, gpio_pin_t pin, gpio_flags_t flags)
 {
 	const struct gpio_rh850_config *config = dev->config;
-	struct rh850_pinctrl_soc_pin pincfg;
+	/* Zero-initialized: no noise filter (RH850_DNF_NONE) for this pin */
+	struct rh850_pinctrl_soc_pin pincfg = {0};
 	bsp_io_port_pin_t port_pin;
 	uint32_t ioport_config_data;
 
