@@ -13,4 +13,11 @@ supported:
   - netif:eth
   - uart
   - watchdog
+  - audio
+  - counter
+  - dma
+  - i2s
+  - interrupt_controller
+  - pinctrl
+  - timer
 vendor: renesas
