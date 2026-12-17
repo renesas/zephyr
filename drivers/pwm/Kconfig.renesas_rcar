@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+config PWM_RENESAS_RCAR_TAUD
+	bool "Renesas RCAR Timer Array Unit D (TAUD) PWM driver"
+	default y
+	depends on DT_HAS_RENESAS_RCAR_TAUD_PWM_ENABLED
+	select USE_RCARSOC_DRV_TAUD
+	select PINCTRL
+	help
+	  Enable Renesas R-Car PWM driver (TAUD).

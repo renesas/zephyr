@@ -1,0 +1,153 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+title: Renesas R-Car TAUD PWM Primary-Synchronized Timer Unit
+
+description: |
+  Renesas R-Car TAUD PWM Primary-Synchronized Timer Unit
+
+  This binding defines a primary-synchronized PWM architecture where one primary channel
+  controls the period/frequency for a group of synchronized child channels. Each
+  synchronized channel can have independent duty cycle control while sharing the same
+  period from the primary channel.
+
+  Architecture: A primary channel provides the PWM interface, controls the shared
+  period and frequency, and manages the clock and interrupts. Child channels operate
+  in synchronized mode for PWM output. Synchronized channels inherit the primary
+  period and have independent duty-cycle control. Up to 15 synchronized child channels
+  can be paired with one primary.
+
+  This binding describes one primary-channel group per TAUD unit.
+
+  Example: The primary device taud1 provides PWM for channel 7.
+  The PWM specifier is:
+    pwms = <&taud1 7 PWM_MSEC(20) PWM_POLARITY_NORMAL>;
+
+compatible: "renesas,rcar-taud-pwm"
+
+include: [base.yaml, pwm-controller.yaml]
+
+properties:
+  reg:
+    required: true
+    description: TAUD unit MMIO register region.
+
+  unit:
+    type: int
+    required: true
+    enum: [0, 1]
+    description: TAUD unit number.
+
+  channel:
+    type: int
+    required: true
+    enum: [0, 2, 4, 6, 8, 10, 12, 14]
+    description: |
+      Primary channel index. The primary channel must
+      have an even channel index.
+
+  clocks:
+    required: true
+    description: Clock source reference for primary channel.
+
+  clock-source:
+    type: int
+    default: 0
+    enum:
+      - 0  # CK0 - Main peripheral clock
+      - 1  # CK1 - Alternative clock source
+      - 2  # CK2 - Alternative clock source
+      - 3  # CK3 - Alternative clock source
+    description: |
+      Clock source selection for primary channel (operation_clk field).
+      Default: 0 (CK0 - Main peripheral clock) for maximum frequency and
+      simplest configuration without requiring alternative clock sources.
+
+  clock-divider:
+    type: int
+    default: 0
+    enum:
+      - 0   # 2^0 = 1x (no division)
+      - 1   # 2^1 = 2x
+      - 2   # 2^2 = 4x
+      - 3   # 2^3 = 8x
+      - 4   # 2^4 = 16x
+      - 5   # 2^5 = 32x
+      - 6   # 2^6 = 64x
+      - 7   # 2^7 = 128x
+      - 8   # 2^8 = 256x
+      - 9   # 2^9 = 512x
+      - 10  # 2^10 = 1024x
+      - 11  # 2^11 = 2048x
+      - 12  # 2^12 = 4096x
+      - 13  # 2^13 = 8192x
+      - 14  # 2^14 = 16384x
+      - 15  # 2^15 = 32768x
+    description: |
+      Clock divider exponent applied to PCLK (clk_div field).
+      Default: 0 (1x, no division) for maximum frequency and finest resolution.
+
+      The selected CKx prescaler is shared by all channels using that
+      clock source within the TAUD unit. Synchronized child channels
+      inherit the primary channel's clock source and divider.
+
+  brg-divider:
+    type: int
+    default: 1
+    description: |
+      Additional baud-rate-generator division factor for CK3.
+      Valid values are 1 to 256, inclusive.
+
+      CK3 = PCLK / ((2^clock-divider) * brg-divider)
+
+      The TAUDnBRS register is programmed with
+      brg-divider - 1.
+
+      The default of 1 disables additional BRG division.
+      Set this property when CK3 requires additional
+      division. For CK0, CK1, or CK2, this property
+      must be omitted or equal to 1.
+
+  "#pwm-cells":
+    const: 3
+    description: PWM specifier cells (channel, period, flags).
+
+  "#address-cells":
+    const: 1
+    required: true
+
+  "#size-cells":
+    const: 0
+    required: true
+
+pwm-cells:
+  - channel
+  - period
+  - flags
+
+child-binding:
+  description: |
+    Synchronized TAUD PWM child output channel.
+
+    Each enabled child channel operates in one-count mode
+    and produces a PWM output synchronized with the
+    primary channel. The reg value identifies the TAUD
+    hardware output channel.
+
+  include: pinctrl-device.yaml
+
+  properties:
+    reg:
+      type: array
+      required: true
+      enum: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+      description: |
+        A single TAUD hardware child-channel index, 1 to 15.
+        The index must be greater than the primary
+        channel's index.
+
+    pinctrl-0:
+      required: true
+
+    pinctrl-names:
+      required: true

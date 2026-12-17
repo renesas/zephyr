@@ -598,4 +598,9 @@ config USE_RCARSOC_DRV_OSTM
 	help
 	  Enable RCAR hal OSTM driver
 
+config USE_RCARSOC_DRV_TAUD
+	bool
+	help
+	  Enable RCAR hal TAUD driver
+
 endif # HAS_RENESAS_RCARSOC_DRV
