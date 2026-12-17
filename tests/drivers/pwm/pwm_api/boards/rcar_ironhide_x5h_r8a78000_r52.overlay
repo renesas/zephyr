@@ -1,0 +1,22 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	aliases {
+		pwm-test = &taud1;
+	};
+};
+
+&taud1 {
+	/* CK0 = 75 MHz / 2^2; the maximum period is about 3.50 ms. */
+	clock-source = <0>;
+	clock-divider = <2>;
+	status = "okay";
+};
+
+&taud1_ch7 {
+	status = "okay";
+};
