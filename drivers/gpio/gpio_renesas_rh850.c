@@ -552,7 +552,12 @@ GPIO_RH850_ALL_ISR_DEFINE(GPIO_RH850_MAX_EXT_INT_NUM)
 /*
  * ************************* DRIVER INITIALIZE ***************************
  */
-#define PIN_IRQS_GET(inst) LISTIFY(DT_INST_PROP_LEN_OR(inst, irqs, 0), PIN_IRQ_GET, (), inst)
+#if defined(CONFIG_RENESAS_RH850_EXT_IRQ)
+#define PIN_IRQS_GET(inst) \
+	LISTIFY(DT_INST_PROP_LEN_OR(inst, irqs, 0), PIN_IRQ_GET, (), inst)
+#else
+#define PIN_IRQS_GET(inst)
+#endif
 
 #define RH850_GPIO_PORT_INIT(inst)                                                     \
 	static ioport_cfg_t g_ioport_##inst##_cfg = {                                      \
