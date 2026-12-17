@@ -12,7 +12,6 @@
 #include "r_canfd.h"
 #include <zephyr/drivers/clock_control.h>
 #include <zephyr/sys/util.h>
-#include <zephyr/pm/device.h>
 
 #ifdef CONFIG_RENESAS_RH850_INTIF_ORED
 #include <zephyr/drivers/interrupt_controller/intc_rh850_intif_ored.h>
@@ -528,57 +527,6 @@ static void can_renesas_rh850_abort_all_tx(const struct device *dev, int err)
 	can_renesas_rh850_call_released_tx(dev, released, released_count, err);
 }
 
-static bool can_renesas_rh850_rx_filters_exist(const struct device *dev)
-{
-	const struct can_renesas_rh850_cfg *cfg = dev->config;
-	struct can_renesas_rh850_data *data = dev->data;
-
-	for (uint32_t filter_id = 0; filter_id < cfg->rx_filter_num; filter_id++) {
-		if (data->rx_filter[filter_id].set) {
-			return true;
-		}
-	}
-
-	return false;
-}
-
-static int can_renesas_rh850_pm_control(const struct device *dev, enum pm_device_action action)
-{
-	const struct can_renesas_rh850_cfg *cfg = dev->config;
-	struct can_renesas_rh850_data *data = dev->data;
-	can_operation_mode_t operation_mode;
-	int ret = 0;
-
-	k_mutex_lock(&data->inst_mutex, K_FOREVER);
-
-	switch (action) {
-	case PM_DEVICE_ACTION_SUSPEND:
-		if (pm_device_is_busy(dev)) {
-			LOG_DBG("Cannot suspend while device is busy");
-			ret = -EBUSY;
-			goto unlock;
-		}
-		operation_mode = CAN_OPERATION_MODE_SLEEP;
-		break;
-	case PM_DEVICE_ACTION_RESUME:
-		operation_mode = CAN_OPERATION_MODE_HALT;
-		break;
-	default:
-		ret = -ENOTSUP;
-		goto unlock;
-	}
-
-	if (cfg->fsp_api->modeTransition(data->fsp_ctrl, operation_mode,
-					 data->fsp_ctrl->test_mode) != FSP_SUCCESS) {
-		LOG_ERR("CAN power state transition failed");
-		ret = -EIO;
-	}
-
-unlock:
-	k_mutex_unlock(&data->inst_mutex);
-	return ret;
-}
-
 static inline void can_renesas_rh850_call_rx_cb(const struct device *dev,
 						can_callback_args_t *p_args)
 {
@@ -707,7 +655,6 @@ static int can_renesas_rh850_start(const struct device *dev)
 
 	data->txq_disabled = false;
 	data->common.started = true;
-	pm_device_busy_set(dev);
 end:
 	k_mutex_unlock(&can_renesas_rh850_global_mutex);
 	k_mutex_unlock(&data->inst_mutex);
@@ -745,9 +692,6 @@ static int can_renesas_rh850_stop(const struct device *dev)
 
 	data->common.started = false;
 	released_count = can_renesas_rh850_release_all_tx(dev, released);
-	if (!can_renesas_rh850_rx_filters_exist(dev)) {
-		pm_device_busy_clear(dev);
-	}
 
 end:
 	k_mutex_unlock(&data->inst_mutex);
@@ -908,7 +852,6 @@ static int can_renesas_rh850_add_rx_filter(const struct device *dev, can_rx_call
 	data->rx_filter[filter_id].rx_cb = callback;
 	data->rx_filter[filter_id].rx_usr_data = user_data;
 	data->rx_filter[filter_id].set = true;
-	pm_device_busy_set(dev);
 
 end:
 	k_mutex_unlock(&data->inst_mutex);
@@ -932,9 +875,6 @@ static void can_renesas_rh850_remove_rx_filter(const struct device *dev, int fil
 	data->rx_filter[filter_id].rx_cb = NULL;
 	data->rx_filter[filter_id].rx_usr_data = NULL;
 	data->rx_filter[filter_id].set = false;
-	if (!data->common.started && !can_renesas_rh850_rx_filters_exist(dev)) {
-		pm_device_busy_clear(dev);
-	}
 
 	k_mutex_unlock(&data->inst_mutex);
 }
@@ -1180,7 +1120,7 @@ static int can_renesas_rh850_init(const struct device *dev)
 	}
 #endif /* CONFIG_RENESAS_RH850_INTIF_ORED */
 
-	return pm_device_driver_init(dev, can_renesas_rh850_pm_control);
+	return 0;
 }
 
 #ifdef CONFIG_RENESAS_RH850_INTIF_ORED
@@ -1597,9 +1537,8 @@ DT_INST_FOREACH_STATUS_OKAY(CAN_RENESAS_RH850_CHANNEL_UNIT_ASSERT)
 		CAN_RENESAS_RH850_CHANNEL_IRQ_INIT(index)                                          \
 		return can_renesas_rh850_init(dev);                                                \
 	}                                                                                          \
-	PM_DEVICE_DT_INST_DEFINE(index, can_renesas_rh850_pm_control);                             \
-	CAN_DEVICE_DT_INST_DEFINE(index, can_renesas_rh850_init##index,                            \
-				  PM_DEVICE_DT_INST_GET(index), &can_renesas_rh850_data##index,    \
+	CAN_DEVICE_DT_INST_DEFINE(index, can_renesas_rh850_init##index, NULL,                      \
+				  &can_renesas_rh850_data##index,                                  \
 				  &can_renesas_rh850_cfg##index, POST_KERNEL,                      \
 				  CONFIG_CAN_INIT_PRIORITY, &can_renesas_rh850_driver_api);
 
