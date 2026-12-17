@@ -1482,9 +1482,17 @@ static int can_renesas_rh850_global_init(const struct device *dev)
 
 DT_FOREACH_STATUS_OKAY(renesas_rh850_canfd_global, CAN_RENESAS_RH850_GLOBAL_DEFINE)
 
+#ifdef BSP_FEATURE_CANFD_VALID_CHANNEL_MASK
+#define CAN_RENESAS_RH850_CHANNEL_VALID(channel) \
+	((channel) < CANFD_MAX_CHANNEL_PER_UNIT * BSP_FEATURE_CANFD_NUM_UNIT && \
+	 (BSP_FEATURE_CANFD_VALID_CHANNEL_MASK & BIT(channel)) != 0U)
+#else
+#define CAN_RENESAS_RH850_CHANNEL_VALID(channel) ((channel) < BSP_FEATURE_CANFD_NUM_CHANNELS)
+#endif
+
 #define CAN_RENESAS_RH850_CHANNEL_UNIT_ASSERT(index)                                               \
-	BUILD_ASSERT(DT_INST_PROP(index, channel) < BSP_FEATURE_CANFD_NUM_CHANNELS,                \
-		     "CAN FD channel exceeds the number supported by this SoC");                   \
+	BUILD_ASSERT(CAN_RENESAS_RH850_CHANNEL_VALID(DT_INST_PROP(index, channel)),                \
+		     "CAN FD channel is not supported by this SoC or package");                    \
 	BUILD_ASSERT((DT_INST_PROP(index, channel) / CANFD_MAX_CHANNEL_PER_UNIT) ==                \
 			     DT_PROP(DT_INST_PARENT(index), unit),                                 \
 		     "CAN FD channel does not belong to its parent unit");
