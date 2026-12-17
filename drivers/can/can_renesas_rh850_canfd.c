@@ -632,10 +632,7 @@ static inline void can_renesas_rh850_call_state_change_cb(const struct device *d
 		.tx_err_cnt = can_info.error_count_transmit,
 	};
 
-	if (data->common.state_change_cb != NULL) {
-		data->common.state_change_cb(dev, state, err_cnt,
-					     data->common.state_change_cb_user_data);
-	}
+	can_fire_state_change_callbacks(dev, state, err_cnt);
 }
 
 static int can_renesas_rh850_get_capabilities(const struct device *dev, can_mode_t *cap)
@@ -999,19 +996,6 @@ static int can_renesas_rh850_get_state(const struct device *dev, enum can_state 
 	return 0;
 }
 
-static void can_renesas_rh850_set_state_change_callback(const struct device *dev,
-							can_state_change_callback_t callback,
-							void *user_data)
-{
-	struct can_renesas_rh850_data *data = dev->data;
-	k_spinlock_key_t key = k_spin_lock(&data->tx_lock);
-
-	data->common.state_change_cb = callback;
-	data->common.state_change_cb_user_data = user_data;
-
-	k_spin_unlock(&data->tx_lock, key);
-}
-
 static int can_renesas_rh850_get_core_clock(const struct device *dev, uint32_t *rate)
 {
 	const struct can_renesas_rh850_cfg *cfg = dev->config;
@@ -1292,7 +1276,6 @@ static DEVICE_API(can, can_renesas_rh850_driver_api) = {
 	.recover = can_renesas_rh850_recover,
 #endif /* CONFIG_CAN_MANUAL_RECOVERY_MODE */
 	.get_state = can_renesas_rh850_get_state,
-	.set_state_change_callback = can_renesas_rh850_set_state_change_callback,
 	.get_core_clock = can_renesas_rh850_get_core_clock,
 	.get_max_filters = can_renesas_rh850_get_max_filters,
 	.timing_min = CAN_RENESAS_RH850_TIMING_MIN,
