@@ -10,6 +10,7 @@
 #include <zephyr/dt-bindings/clock/r8a78000_cpg_mssr.h>
 #include <zephyr/dt-bindings/clock/renesas_rcar_adg.h>
 #include <zephyr/dt-bindings/reset/r8a78000_reset.h>
+#include <zephyr/dt-bindings/pwm/pwm.h>
 
 / {
 	soc {
@@ -1663,6 +1664,18 @@
 				     <GIC_SPI 192 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
 				     /* RT_SCP_ch11 */
 				     <GIC_SPI 193 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+		};
+
+		taud0: pwm@c1392000 {
+			interrupts = <GIC_SPI 887 IRQ_TYPE_EDGE IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_TAUD0>, /* Mod clk */
+				 <&scmi_clk R8A78000_CLK_BUSD8_SCP_MAIN>; /* Bus clk */
+		};
+
+		taud1: pwm@c1393000 {
+			interrupts = <GIC_SPI 903 IRQ_TYPE_EDGE IRQ_DEFAULT_PRIORITY>;
+			clocks = <&scmi_clk R8A78000_CLK_TAUD1>, /* Mod clk */
+				 <&scmi_clk R8A78000_CLK_BUSD8_SCP_MAIN>; /* Bus clk */
 		};
 	};
 

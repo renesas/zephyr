@@ -1405,5 +1405,177 @@
 				status = "disabled";
 			};
 		};
+
+		taud0: pwm@c1392000 {
+			compatible = "renesas,rcar-taud-pwm";
+			reg = <0xc1392000 0x1000>;
+			unit = <0>;
+			channel = <0>;
+			#pwm-cells = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			taud0_ch1: channel@1 {
+				reg = <1>;
+				status = "disabled";
+			};
+
+			taud0_ch2: channel@2 {
+				reg = <2>;
+				status = "disabled";
+			};
+
+			taud0_ch3: channel@3 {
+				reg = <3>;
+				status = "disabled";
+			};
+
+			taud0_ch4: channel@4 {
+				reg = <4>;
+				status = "disabled";
+			};
+
+			taud0_ch5: channel@5 {
+				reg = <5>;
+				status = "disabled";
+			};
+
+			taud0_ch6: channel@6 {
+				reg = <6>;
+				status = "disabled";
+			};
+
+			taud0_ch7: channel@7 {
+				reg = <7>;
+				status = "disabled";
+			};
+
+			taud0_ch8: channel@8 {
+				reg = <8>;
+				status = "disabled";
+			};
+
+			taud0_ch9: channel@9 {
+				reg = <9>;
+				status = "disabled";
+			};
+
+			taud0_ch10: channel@a {
+				reg = <10>;
+				status = "disabled";
+			};
+
+			taud0_ch11: channel@b {
+				reg = <11>;
+				status = "disabled";
+			};
+
+			taud0_ch12: channel@c {
+				reg = <12>;
+				status = "disabled";
+			};
+
+			taud0_ch13: channel@d {
+				reg = <13>;
+				status = "disabled";
+			};
+
+			taud0_ch14: channel@e {
+				reg = <14>;
+				status = "disabled";
+			};
+
+			taud0_ch15: channel@f {
+				reg = <15>;
+				status = "disabled";
+			};
+		};
+
+		taud1: pwm@c1393000 {
+			compatible = "renesas,rcar-taud-pwm";
+			reg = <0xc1393000 0x1000>;
+			unit = <1>;
+			channel = <0>;
+			#pwm-cells = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+
+			taud1_ch1: channel@1 {
+				reg = <1>;
+				status = "disabled";
+			};
+
+			taud1_ch2: channel@2 {
+				reg = <2>;
+				status = "disabled";
+			};
+
+			taud1_ch3: channel@3 {
+				reg = <3>;
+				status = "disabled";
+			};
+
+			taud1_ch4: channel@4 {
+				reg = <4>;
+				status = "disabled";
+			};
+
+			taud1_ch5: channel@5 {
+				reg = <5>;
+				status = "disabled";
+			};
+
+			taud1_ch6: channel@6 {
+				reg = <6>;
+				status = "disabled";
+			};
+
+			taud1_ch7: channel@7 {
+				reg = <7>;
+				status = "disabled";
+			};
+
+			taud1_ch8: channel@8 {
+				reg = <8>;
+				status = "disabled";
+			};
+
+			taud1_ch9: channel@9 {
+				reg = <9>;
+				status = "disabled";
+			};
+
+			taud1_ch10: channel@a {
+				reg = <10>;
+				status = "disabled";
+			};
+
+			taud1_ch11: channel@b {
+				reg = <11>;
+				status = "disabled";
+			};
+
+			taud1_ch12: channel@c {
+				reg = <12>;
+				status = "disabled";
+			};
+
+			taud1_ch13: channel@d {
+				reg = <13>;
+				status = "disabled";
+			};
+
+			taud1_ch14: channel@e {
+				reg = <14>;
+				status = "disabled";
+			};
+
+			taud1_ch15: channel@f {
+				reg = <15>;
+				status = "disabled";
+			};
+		};
 	};
 };
