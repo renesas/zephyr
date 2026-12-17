@@ -102,6 +102,17 @@
 #define RCAR_ADG_AUDIO_AVB6 ((9 << RCAR_ADG_CLKSRC_POS) & RCAR_ADG_SOURCECLOCK_MASK)
 /** @brief avb_counter8 channel 7 */
 #define RCAR_ADG_AUDIO_AVB7 ((10 << RCAR_ADG_CLKSRC_POS) & RCAR_ADG_SOURCECLOCK_MASK)
+/*
+ * External clocks on the AUDIO_CLKA, AUDIO_CLKB and AUDIO_CLKC pins. They are inputs of the ADG,
+ * so they can only be read (clock_control_get_rate() returns the clock-frequency of the clock
+ * node of the ADG), not enabled or set.
+ */
+/** @brief External AUDIO_CLKA clock input */
+#define RCAR_ADG_AUDIO_CLKA ((11 << RCAR_ADG_CLKSRC_POS) & RCAR_ADG_SOURCECLOCK_MASK)
+/** @brief External AUDIO_CLKB clock input */
+#define RCAR_ADG_AUDIO_CLKB ((12 << RCAR_ADG_CLKSRC_POS) & RCAR_ADG_SOURCECLOCK_MASK)
+/** @brief External AUDIO_CLKC clock input */
+#define RCAR_ADG_AUDIO_CLKC ((13 << RCAR_ADG_CLKSRC_POS) & RCAR_ADG_SOURCECLOCK_MASK)
 /** @} */
 
 /**
@@ -109,7 +120,7 @@
  *
  * Example: `clocks = <&adg0 ADG_CLKSRC(BRGA)>;`
  *
- * @param SOURCE One of NONE, BRGA, BRGB or AVB0 to AVB7
+ * @param SOURCE One of NONE, BRGA, BRGB, AVB0 to AVB7, CLKA, CLKB or CLKC
  */
 #define ADG_CLKSRC(SOURCE) (RCAR_ADG_AUDIO_##SOURCE)
 

@@ -143,6 +143,7 @@ static enum clock_control_status rcar_adg_clksrc_get_status(const struct device 
  *
  * Returns the cached rate, which the driver keeps in sync with the BRRx and AVB_CLK_DIVx
  * registers it programs. An avb_counter8 channel reads back 0 until its rate has been set.
+ * AUDIO_CLKA, AUDIO_CLKB and AUDIO_CLKC return the clock-frequency of the external clock.
  *
  * @param dev ADG device
  * @param clksrc RCAR_ADG_AUDIO_* clock source id
@@ -151,6 +152,7 @@ static enum clock_control_status rcar_adg_clksrc_get_status(const struct device 
  */
 static uint32_t rcar_adg_clksrc_get_rate(const struct device *dev, uint32_t clksrc)
 {
+	const struct clock_control_renesas_adg_cfg *config = dev->config;
 	struct clock_control_renesas_adg_data *data = dev->data;
 
 	switch (clksrc) {
@@ -167,6 +169,12 @@ static uint32_t rcar_adg_clksrc_get_rate(const struct device *dev, uint32_t clks
 	case RCAR_ADG_AUDIO_AVB6:
 	case RCAR_ADG_AUDIO_AVB7:
 		return data->avbcounter8_rate[clksrc - RCAR_ADG_AUDIO_AVB0];
+	case RCAR_ADG_AUDIO_CLKA:
+		return config->clkin_src_rate->audio_clka_hz;
+	case RCAR_ADG_AUDIO_CLKB:
+		return config->clkin_src_rate->audio_clkb_hz;
+	case RCAR_ADG_AUDIO_CLKC:
+		return config->clkin_src_rate->audio_clkc_hz;
 	default:
 		return 0;
 	}
