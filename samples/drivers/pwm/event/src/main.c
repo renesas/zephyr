@@ -10,7 +10,11 @@
 
 #define N_PERIODS 5
 
-#define PWM_CHANNEL   0
+#if defined(CONFIG_BOARD_RCAR_IRONHIDE_X5H)
+#define PWM_CHANNEL 7
+#else
+#define PWM_CHANNEL 0
+#endif
 #define PWM_PERIOD_NS (1 * NSEC_PER_MSEC)
 
 #if defined(CONFIG_PWM_MAX32)
@@ -38,8 +42,7 @@ static void pwm_callback_handler(const struct device *dev, struct pwm_event_call
 		counter = 0;
 
 		ret = pwm_set(dev, PWM_CHANNEL, PWM_PERIOD_NS,
-				  pwm_idle ? PWM_FULL_LOW_NS : PWM_PERIOD_NS / 2,
-			      PWM_FLAGS);
+			      pwm_idle ? PWM_FULL_LOW_NS : PWM_PERIOD_NS / 2, PWM_FLAGS);
 		if (ret < 0) {
 			printk("failed to set pwm (%d)\n", ret);
 			(void)pwm_remove_event_callback(dev, cb);

@@ -1,0 +1,22 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/ {
+	aliases {
+		pwm-0 = &taud1;
+	};
+};
+
+&taud1 {
+	/* CK0 = 75 MHz / 2^2; a 1 ms period uses 18750 counts. */
+	clock-source = <0>;
+	clock-divider = <2>;
+	status = "okay";
+};
+
+&taud1_ch7 {
+	status = "okay";
+};
