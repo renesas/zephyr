@@ -247,4 +247,8 @@
 	tsnes0_capture_default: tsnes0_capture_default {
 		pin = <PIN_ETHES0_CAPTURE FUNC_ETHES0_CAPTURE>;
 	};
+
+	taud1_ch7_default: taud1_ch7_default {
+		pin = <PIN_CAN12TX FUNC_TAUD1O7>;
+	};
 };

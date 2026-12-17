@@ -20,4 +20,5 @@ supported:
   - interrupt_controller
   - pinctrl
   - timer
+  - pwm
 vendor: renesas

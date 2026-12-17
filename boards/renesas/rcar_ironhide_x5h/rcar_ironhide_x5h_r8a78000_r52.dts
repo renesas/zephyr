@@ -344,3 +344,13 @@
 &ecm {
 	status = "okay";
 };
+
+&taud1 {
+	status = "disabled";
+};
+
+&taud1_ch7 {
+	pinctrl-0 = <&taud1_ch7_default>;
+	pinctrl-names = "default";
+	status = "disabled";
+};
