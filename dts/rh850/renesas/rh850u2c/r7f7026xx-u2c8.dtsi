@@ -63,6 +63,33 @@
 			};
 		};
 
+		ri3c3: ri3c3@ff975800 {
+			compatible = "renesas,rh850-ri3c";
+			reg = <0xff975800 0x400>;
+			interrupts = <617 1>, <618 1>, <619 1>, <620 1>, <621 1>, <622 1>,
+				     <623 1>, <624 1>, <625 1>, <626 1>, <627 1>, <629 1>;
+			interrupt-names = "resp", "cmd", "ibi", "rx", "tx", "rcv",
+					  "hresp", "hcmd", "hrx", "htx", "tend", "eei";
+			interrupt-parent = <&intc2>;
+			clocks = <&cgc RH850_PCLK(RI3C, 3, CLKC_SBUS)>;
+			channel = <3>;
+			status = "disabled";
+
+			iic3: iic {
+				compatible = "renesas,rh850-ri3c-iic";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
+
+			i3c3: i3c {
+				compatible = "renesas,rh850-ri3c-i3c";
+				#address-cells = <3>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
+		};
+
 		rlin316: rlin316@ffc7d000 {
 			compatible = "renesas,rh850-rlin3";
 			reg = <0xffc7d000 0x35>;

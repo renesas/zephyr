@@ -273,15 +273,27 @@
 	status = "okay";
 };
 
+&ri3c0 {
+	status = "okay";
+};
+
 &iic0 {
 	pinctrl-0 = <&iic0_default>;
 	pinctrl-names = "default";
 	status = "okay";
 };
 
+&ri3c1 {
+	status = "okay";
+};
+
 &iic1 {
 	pinctrl-0 = <&iic1_default>;
 	pinctrl-names = "default";
+	status = "okay";
+};
+
+&ri3c2 {
 	status = "okay";
 };
 

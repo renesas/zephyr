@@ -4,7 +4,7 @@
 config I2C_RENESAS_RH850_IIC
 	bool "Renesas RH850 IIC driver"
 	default y
-	depends on DT_HAS_RENESAS_RH850_IIC_ENABLED
+	depends on DT_HAS_RENESAS_RH850_IIC_ENABLED || DT_HAS_RENESAS_RH850_RI3C_IIC_ENABLED
 	depends on CLOCK_CONTROL
 	select USE_RH850_FSP_IIC if !I2C_RENESAS_RH850_IIC_B
 	select USE_RH850_FSP_IIC_B if I2C_RENESAS_RH850_IIC_B
@@ -16,9 +16,9 @@ if I2C_RENESAS_RH850_IIC
 
 config I2C_RENESAS_RH850_IIC_B
 	bool
-	default y if SOC_SERIES_RH850U2C
+	default y if DT_HAS_RENESAS_RH850_RI3C_IIC_ENABLED
 	help
-		Use the RH850 IIC_B driver.
+	  Use the RH850 IIC_B driver, for the I2C mode of the RI3C unit.
 
 config IIC_RENESAS_RH850_INTERRUPT
 	bool "RH850 IIC Interrupt Support"

@@ -318,43 +318,85 @@
 			};
 		};
 
-		iic0: iic0@ff974000 {
-			compatible = "renesas,rh850-iic";
+		ri3c0: ri3c0@ff974000 {
+			compatible = "renesas,rh850-ri3c";
 			reg = <0xff974000 0x400>;
-			interrupts = <262 1>, <263 1>, <271 1>, <269 1>;
-			interrupt-names = "rxi", "txi", "eri", "tei";
+			interrupts = <259 1>, <260 1>, <261 1>, <262 1>, <263 1>, <264 1>,
+				     <265 1>, <266 1>, <267 1>, <268 1>, <269 1>, <271 1>;
+			interrupt-names = "resp", "cmd", "ibi", "rx", "tx", "rcv",
+					  "hresp", "hcmd", "hrx", "htx", "tend", "eei";
 			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RI3C, 0, SBUS)>;
-			#address-cells = <1>;
-			#size-cells = <0>;
+			clocks = <&cgc RH850_PCLK(RI3C, 0, CLKC_SBUS)>;
 			channel = <0>;
 			status = "disabled";
+
+			iic0: iic {
+				compatible = "renesas,rh850-ri3c-iic";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
+
+			i3c0: i3c {
+				compatible = "renesas,rh850-ri3c-i3c";
+				#address-cells = <3>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
 		};
 
-		iic1: iic1@ff974800 {
-			compatible = "renesas,rh850-iic";
+		ri3c1: ri3c1@ff974800 {
+			compatible = "renesas,rh850-ri3c";
 			reg = <0xff974800 0x400>;
-			interrupts = <275 1>, <276 1>, <284 1>, <282 1>;
-			interrupt-names = "rxi", "txi", "eri", "tei";
+			interrupts = <272 1>, <273 1>, <274 1>, <275 1>, <276 1>, <277 1>,
+				     <278 1>, <279 1>, <280 1>, <281 1>, <282 1>, <284 1>;
+			interrupt-names = "resp", "cmd", "ibi", "rx", "tx", "rcv",
+					  "hresp", "hcmd", "hrx", "htx", "tend", "eei";
 			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RI3C, 1, SBUS)>;
-			#address-cells = <1>;
-			#size-cells = <0>;
+			clocks = <&cgc RH850_PCLK(RI3C, 1, CLKC_SBUS)>;
 			channel = <1>;
 			status = "disabled";
+
+			iic1: iic {
+				compatible = "renesas,rh850-ri3c-iic";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
+
+			i3c1: i3c {
+				compatible = "renesas,rh850-ri3c-i3c";
+				#address-cells = <3>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
 		};
 
-		iic2: iic2@ff975000 {
-			compatible = "renesas,rh850-iic";
+		ri3c2: ri3c2@ff975000 {
+			compatible = "renesas,rh850-ri3c";
 			reg = <0xff975000 0x400>;
-			interrupts = <288 1>, <289 1>, <297 1>, <295 1>;
-			interrupt-names = "rxi", "txi", "eri", "tei";
+			interrupts = <285 1>, <286 1>, <287 1>, <288 1>, <289 1>, <290 1>,
+				     <291 1>, <292 1>, <293 1>, <294 1>, <295 1>, <297 1>;
+			interrupt-names = "resp", "cmd", "ibi", "rx", "tx", "rcv",
+					  "hresp", "hcmd", "hrx", "htx", "tend", "eei";
 			interrupt-parent = <&intc2>;
-			clocks = <&cgc RH850_PCLK(RI3C, 2, SBUS)>;
-			#address-cells = <1>;
-			#size-cells = <0>;
+			clocks = <&cgc RH850_PCLK(RI3C, 2, CLKC_SBUS)>;
 			channel = <2>;
 			status = "disabled";
+
+			iic2: iic {
+				compatible = "renesas,rh850-ri3c-iic";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
+
+			i3c2: i3c {
+				compatible = "renesas,rh850-ri3c-i3c";
+				#address-cells = <3>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
 		};
 
 		rlin323: rlin323@ff978000 {

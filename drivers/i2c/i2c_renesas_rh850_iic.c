@@ -4,7 +4,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#ifdef CONFIG_I2C_RENESAS_RH850_IIC_B
+#define DT_DRV_COMPAT renesas_rh850_ri3c_iic
+#else
 #define DT_DRV_COMPAT renesas_rh850_iic
+#endif
 
 #include <stdint.h>
 #include <zephyr/devicetree.h>
@@ -755,36 +759,59 @@ static DEVICE_API(i2c, i2c_rh850_iic_driver_api) = {
 #define EVENT_IIC_TEI(channel) BSP_PRV_IELS_ENUM(CONCAT(EVENT_IIC, channel, _TEI))
 #define EVENT_IIC_ERI(channel) BSP_PRV_IELS_ENUM(CONCAT(EVENT_IIC, channel, _ERI))
 
+/* One FSP module is built, so only one of the two compatibles can be used */
+BUILD_ASSERT(!(DT_HAS_COMPAT_STATUS_OKAY(renesas_rh850_iic) &&
+	       DT_HAS_COMPAT_STATUS_OKAY(renesas_rh850_ri3c_iic)),
+	     "renesas,rh850-iic and renesas,rh850-ri3c-iic cannot be enabled together");
+
+/* Node with the channel, clock and interrupts, and the names of its interrupts */
+#ifdef CONFIG_I2C_RENESAS_RH850_IIC_B
+#define RH850_IIC_UNIT(index)  DT_INST_PARENT(index)
+#define RH850_IIC_IRQ_NAME_rxi rx
+#define RH850_IIC_IRQ_NAME_txi tx
+#define RH850_IIC_IRQ_NAME_tei tend
+#define RH850_IIC_IRQ_NAME_eri eei
+#else
+#define RH850_IIC_UNIT(index)  DT_DRV_INST(index)
+#define RH850_IIC_IRQ_NAME_rxi rxi
+#define RH850_IIC_IRQ_NAME_txi txi
+#define RH850_IIC_IRQ_NAME_tei tei
+#define RH850_IIC_IRQ_NAME_eri eri
+#endif
+
+#define RH850_IIC_IRQ(index, name, cell)                                                           \
+	DT_IRQ_BY_NAME(RH850_IIC_UNIT(index), RH850_IIC_IRQ_NAME_##name, cell)
+
 #define i2c_rh850_iic_INIT(index)                                                     \
                                                                                       \
 	PINCTRL_DT_INST_DEFINE(index);                                                    \
                                                                                       \
 	static void i2c_rh850_iic_irq_config_func##index(const struct device *dev)        \
 	{                                                                                 \
-		IRQ_CONNECT(DT_INST_IRQ_BY_NAME(index, rxi, irq),                             \
-			    DT_INST_IRQ_BY_NAME(index, rxi, priority), iic_master_rxi_isr,        \
+		IRQ_CONNECT(RH850_IIC_IRQ(index, rxi, irq),                                   \
+			    RH850_IIC_IRQ(index, rxi, priority), iic_master_rxi_isr,              \
 			    DEVICE_DT_INST_GET(index), 0);                                        \
-		IRQ_CONNECT(DT_INST_IRQ_BY_NAME(index, txi, irq),                             \
-			    DT_INST_IRQ_BY_NAME(index, txi, priority), iic_master_txi_isr,        \
+		IRQ_CONNECT(RH850_IIC_IRQ(index, txi, irq),                                   \
+			    RH850_IIC_IRQ(index, txi, priority), iic_master_txi_isr,              \
 			    DEVICE_DT_INST_GET(index), 0);                                        \
-		IRQ_CONNECT(DT_INST_IRQ_BY_NAME(index, tei, irq),                             \
-			    DT_INST_IRQ_BY_NAME(index, tei, priority), iic_master_tei_isr,        \
+		IRQ_CONNECT(RH850_IIC_IRQ(index, tei, irq),                                   \
+			    RH850_IIC_IRQ(index, tei, priority), iic_master_tei_isr,              \
 			    DEVICE_DT_INST_GET(index), 0);                                        \
-		IRQ_CONNECT(DT_INST_IRQ_BY_NAME(index, eri, irq),                             \
-			    DT_INST_IRQ_BY_NAME(index, eri, priority), iic_master_eri_isr,        \
+		IRQ_CONNECT(RH850_IIC_IRQ(index, eri, irq),                                   \
+			    RH850_IIC_IRQ(index, eri, priority), iic_master_eri_isr,              \
 			    DEVICE_DT_INST_GET(index), 0);                                        \
                                                                                       \
-		irq_enable(DT_INST_IRQ_BY_NAME(index, rxi, irq));                             \
-		irq_enable(DT_INST_IRQ_BY_NAME(index, txi, irq));                             \
-		irq_enable(DT_INST_IRQ_BY_NAME(index, tei, irq));                             \
-		irq_enable(DT_INST_IRQ_BY_NAME(index, eri, irq));                             \
+		irq_enable(RH850_IIC_IRQ(index, rxi, irq));                                   \
+		irq_enable(RH850_IIC_IRQ(index, txi, irq));                                   \
+		irq_enable(RH850_IIC_IRQ(index, tei, irq));                                   \
+		irq_enable(RH850_IIC_IRQ(index, eri, irq));                                   \
 	}                                                                                 \
 	static const struct i2c_rh850_iic_config i2c_rh850_iic_config_##index = {              \
 		.pcfg = PINCTRL_DT_INST_DEV_CONFIG_GET(index),                                     \
 		.fsp_api = &g_i2c_master_on_iic,                                                   \
-		.clock_dev = DEVICE_DT_GET(DT_INST_CLOCKS_CTLR(index)),                         \
+		.clock_dev = DEVICE_DT_GET(DT_CLOCKS_CTLR(RH850_IIC_UNIT(index))),              \
 		.clock_subsys = (clock_control_subsys_t)(uintptr_t)                           \
-			DT_INST_CLOCKS_CELL(index, clk_id),                                    \
+			DT_CLOCKS_CELL(RH850_IIC_UNIT(index), clk_id),                         \
 		.irq_config_func = i2c_rh850_iic_irq_config_func##index,                           \
 		.noise_filter_stage = 1, /* Cannot be configured. */                               \
 		.rise_time_s = (double)((double)(DT_INST_PROP(index, rise_time_ns))/1000000000.0), \
@@ -794,15 +821,15 @@ static DEVICE_API(i2c, i2c_rh850_iic_driver_api) = {
 	static struct i2c_rh850_iic_data i2c_rh850_iic_data_##index = {                        \
 		.fsp_config =                                                                      \
 			{                                                                      \
-				.channel = DT_INST_PROP(index, channel),                           \
+				.channel = DT_PROP(RH850_IIC_UNIT(index), channel),                \
 				.slave = 0,                                                        \
 				.rate = DT_INST_PROP(index, clock_frequency),                      \
 				.addr_mode = I2C_MASTER_ADDR_MODE_7BIT,                            \
 				.ipl = DT_INST_PROP(index, interrupt_priority_level),              \
-				.rxi_irq = DT_INST_IRQ_BY_NAME(index, rxi, irq),                   \
-				.txi_irq = DT_INST_IRQ_BY_NAME(index, txi, irq),                   \
-				.tei_irq = DT_INST_IRQ_BY_NAME(index, tei, irq),                   \
-				.eri_irq = DT_INST_IRQ_BY_NAME(index, eri, irq),                   \
+				.rxi_irq = RH850_IIC_IRQ(index, rxi, irq),                         \
+				.txi_irq = RH850_IIC_IRQ(index, txi, irq),                         \
+				.tei_irq = RH850_IIC_IRQ(index, tei, irq),                         \
+				.eri_irq = RH850_IIC_IRQ(index, eri, irq),                         \
 				.p_callback = i2c_rh850_iic_callback,                              \
 				.p_context = (void *)DEVICE_DT_GET(DT_DRV_INST(index)),            \
 			},                                                                     \
