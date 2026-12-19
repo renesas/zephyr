@@ -1,0 +1,73 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Renesas RH850 RI3C unit
+
+  The unit runs either as an I2C controller or as an I3C controller. The
+  resources of the unit (registers, clock, interrupts) are described by this
+  node. The mode is selected by enabling one of its two child nodes:
+  "renesas,rh850-ri3c-iic" for I2C or "renesas,rh850-ri3c-i3c" for I3C.
+  Enable only one child of a unit.
+
+  Example of a unit used as an I2C controller:
+
+    &ri3c0 {
+      status = "okay";
+    };
+
+    &iic0 {
+      pinctrl-0 = <&iic0_default>;
+      pinctrl-names = "default";
+      status = "okay";
+    };
+
+compatible: "renesas,rh850-ri3c"
+
+include: base.yaml
+
+properties:
+  reg:
+    required: true
+
+  channel:
+    type: int
+    required: true
+    description: RI3C unit number.
+
+  clocks:
+    required: true
+
+  interrupts:
+    required: true
+
+  interrupt-names:
+    required: true
+    enum:
+      - "resp"
+      - "cmd"
+      - "ibi"
+      - "rx"
+      - "tx"
+      - "rcv"
+      - "hresp"
+      - "hcmd"
+      - "hrx"
+      - "htx"
+      - "tend"
+      - "eei"
+    description: |
+      Interrupts must be given corresponding names so that the drivers can
+      recognize them. Each name matches an INTRI3CnXXX vector.
+      "resp": Normal response queue full (RESP)
+      "cmd": Normal command queue (CMD)
+      "ibi": In-band interrupt (IBI)
+      "rx": Normal receive data buffer full (RX0)
+      "tx": Normal transmit data buffer empty (TX0)
+      "rcv": Receive status queue full (RCV)
+      "hresp": High priority response queue full (HRESP)
+      "hcmd": High priority command queue (HCMD)
+      "hrx": High priority receive data buffer full (HRX)
+      "htx": High priority transmit data buffer empty (HTX)
+      "tend": Transmit end (TEND)
+      "eei": Error and event (EEI)

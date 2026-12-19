@@ -1,0 +1,112 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Renesas RH850 I3C controller on an RI3C unit
+
+  Child of a "renesas,rh850-ri3c" node. Registers, clock, unit number and
+  interrupts are taken from the parent node. Enable only one child of a unit.
+
+  The interface boots as the primary controller unless the "secondary"
+  property is set. With "secondary", it boots as a target and bcr[7:6]
+  selects its role: 01b is a secondary controller, 00b a target that cannot
+  take over the bus.
+
+  Hot-Join is not supported, so disable-hj-at-init is always in effect.
+
+  In the target role the RI3C NACKs a private read while no read data is loaded.
+  The driver then loads the data of buf_read_requested_cb and the controller has
+  to repeat the read, so a read after a write does not return data from before
+  the write, with STOP or a repeated START between them. If the controller does
+  not repeat the NACKed read, the loaded data stays and can be returned by a
+  read after a later write and a repeated START. Data of i3c_target_tx_write()
+  is loaded at once, is sent without a NACK and is kept across writes.
+
+  Example of a secondary controller:
+
+    &ri3c0 {
+      status = "okay";
+    };
+
+    &i3c0 {
+      pinctrl-0 = <&i3c0_default>;
+      pinctrl-names = "default";
+      i3c-scl-hz = <DT_FREQ_M(10)>;
+      secondary;
+      static-address = <0x30>;
+      tgt-pid = <0x0001 0x00000001>;
+      bcr = <0x46>;
+      dcr = <0x00>;
+      maximum-write = <256>;
+      maximum-read = <256>;
+      status = "okay";
+    };
+
+compatible: "renesas,rh850-ri3c-i3c"
+
+include: [i3c-controller.yaml, pinctrl-device.yaml]
+
+properties:
+  pinctrl-0:
+    required: true
+
+  pinctrl-names:
+    required: true
+
+  secondary:
+    type: boolean
+    description: |
+      Boot as a target. The role on the bus is taken from bcr[7:6]: 01b is a
+      secondary controller, 00b a target only.
+
+  static-address:
+    type: int
+    description: |
+      7-bit static address used in the target role, for example by SETDASA.
+
+  tgt-pid:
+    type: array
+    description: |
+      48-bit Provisioned ID used in the target role.
+      array[0]: PID[47:32]. PID[47:33] is the MIPI manufacturer ID, PID[32]
+                selects a random (1) or vendor fixed (0) value.
+      array[1]: PID[31:0], random or vendor fixed value.
+      A primary controller that hands the controller role off needs it.
+
+  bcr:
+    type: int
+    description: |
+      Bus Characteristics Register reported in the target role. bcr[7:6]
+      selects the role, bcr[2] an IBI payload and bcr[1] IBI request
+      capability. A primary controller that hands the controller role off
+      needs a controller capable value with IBI request (01b, bcr[1] = 1).
+      The handoff also needs CONFIG_I3C_USE_IBI.
+
+  dcr:
+    type: int
+    description: Device Characteristics Register reported in the target role.
+
+  maximum-write:
+    type: int
+    description: |
+      Maximum number of bytes a controller may write to this device in one
+      message (GETMWL), in the target role. Range: 8 to 65535.
+      A primary controller that hands the controller role off needs it.
+
+  maximum-read:
+    type: int
+    description: |
+      Maximum number of bytes a controller may read from this device in one
+      message (GETMRL), in the target role. Range: 8 to 65535.
+      A primary controller that hands the controller role off needs it.
+      Target read data longer than this is cut to this length.
+
+  zephyr,concat-buf-size:
+    type: int
+    default: 64
+    description: |
+      Size of the concatenation buffer that the driver uses to merge write
+      messages that have no RESTART or STOP flag between them (see e.g. the
+      i2c_burst_write() and i3c_burst_write() functions) into one transfer on
+      the bus, for I3C targets and legacy I2C devices. A merged write longer
+      than this is rejected. A single message is not limited by it.

@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Renesas RH850 I2C controller on an RI3C unit
+
+  Child of a "renesas,rh850-ri3c" node. Registers, clock, unit number and
+  interrupts are taken from the parent node; the driver uses its "rx", "tx",
+  "eei" and "tend" interrupts. Enable only one child of a unit.
+
+compatible: "renesas,rh850-ri3c-iic"
+
+include: [i2c-controller.yaml, pinctrl-device.yaml]
+
+properties:
+  rise-time-ns:
+    type: int
+    default: 120
+
+  fall-time-ns:
+    type: int
+    default: 120
+
+  duty-cycle-percent:
+    type: int
+    default: 50
+
+  interrupt-priority-level:
+    type: int
+    default: 12
+
+  clock-frequency:
+    default: 100000
