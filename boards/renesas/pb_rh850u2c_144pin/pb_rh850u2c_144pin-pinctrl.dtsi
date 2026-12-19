@@ -154,4 +154,37 @@
 			drive-strength = "medium";
 		};
 	};
+
+	i3c0_default: i3c0_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_21, 2, ALT_OUT13)>,	/* RI3C0SCL */
+				<RH850_PSEL(PORT_21, 3, ALT_OUT13)>;	/* RI3C0SDA */
+			drive-strength = "high";
+			drive-open-drain;
+			renesas,direct-control;
+			renesas,bidirect-control;
+		};
+	};
+
+	i3c1_default: i3c1_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_17, 5, ALT_OUT13)>,	/* RI3C1SCL */
+				<RH850_PSEL(PORT_17, 4, ALT_OUT13)>;	/* RI3C1SDA */
+			drive-strength = "high";
+			drive-open-drain;
+			renesas,direct-control;
+			renesas,bidirect-control;
+		};
+	};
+
+	i3c2_default: i3c2_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_24, 11, ALT_OUT13)>,	/* RI3C2SCL */
+				<RH850_PSEL(PORT_24, 12, ALT_OUT13)>;	/* RI3C2SDA */
+			drive-strength = "high";
+			drive-open-drain;
+			renesas,direct-control;
+			renesas,bidirect-control;
+		};
+	};
 };

@@ -25,6 +25,7 @@ supported:
   - can
   - clock
   - i2c
+  - i3c
   - i2s
   - sent
   - psi5
