@@ -1,0 +1,38 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+&ri3c1 {
+	status = "okay";
+};
+
+&iic1 {
+	status = "disabled";
+};
+
+&ssif1 {
+	status = "disabled";
+};
+
+&i3c1 {
+	pinctrl-0 = <&i3c1_default>;
+	pinctrl-names = "default";
+	secondary;
+	static-address = <0x30>;
+	tgt-pid = <0x0001 0x00000002>;
+	bcr = <0x06>;
+	dcr = <0x00>;
+	maximum-write = <260>;
+	maximum-read = <260>;
+	status = "okay";
+};
+
+/ {
+	mctp_i3c: mctp_i3c {
+		compatible = "zephyr,mctp-i3c-target";
+		i3c = <&i3c1>;
+		endpoint-id = <11>;
+	};
+};
