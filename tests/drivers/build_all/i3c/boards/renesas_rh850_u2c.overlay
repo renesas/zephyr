@@ -1,0 +1,81 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * All RI3C units as primary controller on their Group1 pins: RI3C0 P21_2/P21_3,
+ * RI3C1 P17_5/P17_4, RI3C2 P24_11/P24_12. The I2C child of each unit is
+ * disabled, and so is ssif0 and ssif1, which share P21_3 and P17_4/P17_5 and are
+ * enabled on the 292pin and 404pin boards. Every unit is a separate bus, so
+ * the same address and identity are used on all of them.
+ */
+
+&ri3c0 {
+	status = "okay";
+};
+
+&iic0 {
+	status = "disabled";
+};
+
+&i3c0 {
+	pinctrl-0 = <&i3c0_default>;
+	pinctrl-names = "default";
+	i3c-scl-hz = <DT_FREQ_M(12)>;
+	i2c-scl-hz = <DT_FREQ_K(400)>;
+	primary-controller-da = <0x08>;
+	tgt-pid = <0x0001 0x00000001>;
+	bcr = <0x46>;
+	dcr = <0x00>;
+	status = "okay";
+};
+
+&ri3c1 {
+	status = "okay";
+};
+
+&iic1 {
+	status = "disabled";
+};
+
+&i3c1 {
+	pinctrl-0 = <&i3c1_default>;
+	pinctrl-names = "default";
+	i3c-scl-hz = <DT_FREQ_M(12)>;
+	i2c-scl-hz = <DT_FREQ_K(400)>;
+	primary-controller-da = <0x08>;
+	tgt-pid = <0x0001 0x00000001>;
+	bcr = <0x46>;
+	dcr = <0x00>;
+	status = "okay";
+};
+
+&ri3c2 {
+	status = "okay";
+};
+
+&iic2 {
+	status = "disabled";
+};
+
+&i3c2 {
+	pinctrl-0 = <&i3c2_default>;
+	pinctrl-names = "default";
+	i3c-scl-hz = <DT_FREQ_M(12)>;
+	i2c-scl-hz = <DT_FREQ_K(400)>;
+	primary-controller-da = <0x08>;
+	tgt-pid = <0x0001 0x00000001>;
+	bcr = <0x46>;
+	dcr = <0x00>;
+	status = "okay";
+};
+
+&ssif0 {
+	status = "disabled";
+};
+
+&ssif1 {
+	status = "disabled";
+};
