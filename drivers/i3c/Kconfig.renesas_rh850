@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+config I3C_RENESAS_RH850
+	bool "Renesas RH850 I3C driver support"
+	default y
+	depends on DT_HAS_RENESAS_RH850_RI3C_I3C_ENABLED
+	depends on CLOCK_CONTROL
+	# The r_i3c ISRs and API functions share state and FIFOs without a lock.
+	# Masking the local interrupts protects them on one CPU only.
+	depends on !SMP
+	select USE_RH850_FSP_I3C
+	select PINCTRL
+	select I3C_IBI_WORKQUEUE if I3C_USE_IBI && I3C_CONTROLLER
+	select I3C_TARGET_BUFFER_MODE if I3C_TARGET
+	help
+	  Enable support for I3C on the RI3C unit of Renesas RH850
+	  microcontrollers. Not available with SMP.

@@ -71,4 +71,8 @@ config RH850_MPU_NUM_REGIONS
 config INIT_ARCH_HW_AT_BOOT
 	default y
 
+# The RI3C driver does not support RSTACT
+config I3C_INIT_RSTACT
+	default n
+
 endif # SOC_SERIES_RH850U2C
