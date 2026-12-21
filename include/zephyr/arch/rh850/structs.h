@@ -9,10 +9,14 @@
 
 #include <zephyr/types.h>
 
-#if defined(CONFIG_CPU_G4MH) || (CONFIG_CPU_G4KH)
+#if defined(CONFIG_CPU_G4MH) || defined(CONFIG_CPU_G4KH)
 /* Per CPU architecture specifics */
 struct _cpu_arch {
 	int8_t exc_depth;
+#if defined(CONFIG_SMP)
+	uint32_t peid;
+	bool online;
+#endif
 };
 
 #else

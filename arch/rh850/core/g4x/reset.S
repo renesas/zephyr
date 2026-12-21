@@ -16,6 +16,12 @@
   extern Region$$Table$$Base
   extern Region$$Table$$Limit
   extern __iar_static_base$$TP
+#ifdef CONFIG_SMP
+  extern _g4x_cpu_sp
+  extern _g4x_cpu_wake_flag
+  extern _arch_secondary_cpu_init
+  extern _g4x_num_pe
+#endif
 
   extern _z_prep_c
   extern _exit
@@ -27,15 +33,8 @@
   public __start
 __start:
 _z_rh850_reset:
-/* PE0 set Boot Control Register for all PE */
-  stsr CPU_REG_PEID, r1, 2
-  andi 0x07, r1, r1
-  cmp PE0, r1
-  bne _z_rh850_reset_exit
+/* Secondary PEs are released later by arch_cpu_start() */
   synci
-  jr _BOOTCTRL_SETTING
-_z_rh850_reset_exit:
-  jr _PE_RESET
 
 _PE_RESET:
 /* CPU function group program registers initialization */
@@ -100,48 +99,10 @@ _PE_RESET:
 
 	cmp	PE0, r10
 	be __start_pe0
-
-  public __wait_forever
-__wait_forever:
-  halt
-  br __wait_forever
+  jr _RESET_PEn
 
 __start_pe0:
   jr _RESET_PE0
-
-/* PEn activation */
-_BOOTCTRL_SETTING:
-  mov 0x01, r6
-
-_BOOTCTRL_SETTING_LOOP:
-  cmp CONFIG_MP_MAX_NUM_CPUS, r6
-  bge _BOOTCTRL_SETTING_EXIT
-  mov 0x01, r7
-  shl r6, r7
-  mov 0xFFFB2000, r2
-  ld.w 0[r2], r10
-
-/* Set BOOTCTRL register */
-  or r7, r10
-  st.w r10, 0[r2]
-
-/* Wait for 100us */
-  mov 0x00, r2
-  br _BOOTCTRL_WAIT_LOOP
-
-_BOOTCTRL_WAIT_LOOP_CONTINUE:
-  add 0x01, r2
-
-_BOOTCTRL_WAIT_LOOP:
-  andi 0xFFFF, r2, r7
-  ori 0x9C40, r0, r8
-  cmp r8, r7
-  blt _BOOTCTRL_WAIT_LOOP_CONTINUE
-  add 0x01, r6
-  br _BOOTCTRL_SETTING_LOOP
-
-_BOOTCTRL_SETTING_EXIT:
-  jr   _PE_RESET
 
 /* Initialize SRAM areas with a known value (0xaa) */
 _Init_SRAM:
@@ -157,6 +118,60 @@ _cram_loop_exit:
   st.w r6, 0[r7]
   add 0x04, r7
   br _cram_loop
+
+/*
+ * Initialization common to all PEs: pointers, vector bases, FPU and FXU.
+ * Called with jarl by PE0 and by the secondary PEs.
+ * Clobbers r11 and r12 only: r10 holds the PEID of a secondary PE.
+ */
+_Init_PE:
+/* Initialization of the global pointer */
+  mov 0x00, gp
+
+/* Initialization of the text pointer */
+  mov __iar_static_base$$TP, tp
+
+/* Initialization of the element pointer */
+  mov 0x00, ep
+
+/* Initialization of the interrupt base pointer */
+  mov __irq_vector_table, r11
+  ldsr r11, INTBP
+
+/* First set EBASE register address */
+  mov __vector_start, r11
+  ldsr r11, EBASE
+
+/* Set PSW.EBV bit to 1 -> RBASE != EBASE */
+  stsr CPU_REG_PSW, r11, 0            /* Read PSW register */
+  mov PSW_EBV, r12                    /* PSW.EBV bit mask */
+  or r12, r11                         /* Set EBV bit */
+  ldsr r11, PSW                       /* Write back to PSW */
+
+/* Initialization of the FPU */
+#if defined(CONFIG_CPU_HAS_FPU) && defined(CONFIG_FPU)
+  stsr CPU_REG_PSW, r11, 0            /* Read current PSW */
+  movhi 0x01, r0, r12                 /* PSW.CU0 bit (FPU enable) */
+  or r12, r11                         /* Enable FPU in PSW */
+  ldsr r11, PSW                       /* Write back to PSW */
+
+  movhi 0x02, r0, r12
+  ldsr r12, CPU_REG_FPSR, 0           /* initialize FPSR */
+  ldsr r0, CPU_REG_FPEPC, 0           /* initialize FPEPC */
+#endif
+
+/* Initialization of the FXU */
+#if defined(CONFIG_CPU_HAS_FXU) && defined(CONFIG_FXU)
+  stsr CPU_REG_PSW, r11, 0            /* Read current PSW */
+  movhi 0x02, r0, r12                 /* PSW.CU1 bit (FXU enable) */
+  or r12, r11                         /* Enable FXU in PSW */
+  ldsr r11, PSW                       /* Write back to PSW */
+
+  movhi 0x02, r0, r12
+  ldsr r12, CPU_REG_FXSR, 10          /* initialize FXSR */
+#endif
+
+  jmp [lp]
 
 /* PE0 Specific Startup Routine */
   public _RESET_PE0
@@ -178,57 +193,14 @@ _RESET_PE0:
 
 skip_init_sram:
 /* PE0 Initialization */
-/* Initialization of the global pointer */
-  mov 0x00, gp
-
-/* Initialization of the text pointer */
-  mov __iar_static_base$$TP, tp
-
-/* Initialization of the element pointer */
-  mov 0x00, ep
-
 /* Initialization of the stack pointer */
   mov _z_interrupt_stacks, r1
   mov CONFIG_ISR_STACK_SIZE, r6
   add r6, r1
   mov r1, sp
 
-/* Initialization of the interrupt base pointer */
-  mov __irq_vector_table , r1
-  ldsr r1, INTBP
-
-/* First set EBASE register address */
-  mov __vector_start, r10
-  ldsr r10, EBASE
-
-/* Set PSW.EBV bit to 1 -> RBASE != EBASE */
-  stsr CPU_REG_PSW, r10, 0            /* Read PSW register */
-  mov PSW_EBV, r11                    /* PSW.EBV bit mask */
-  or r11, r10                         /* Set EBV bit */
-  ldsr r10, PSW                       /* Write back to PSW */
-
-/* Initialization of the FPU */
-#if defined(CONFIG_CPU_HAS_FPU) && defined(CONFIG_FPU)
-	stsr CPU_REG_PSW, r10, 0		        /* Read current PSW */
-	movhi	0x01, r0, r11                 /* PSW.CU0 bit (FPU enable) */
-	or r11, r10                         /* Enable FPU in PSW */
-	ldsr r10, PSW		                    /* Write back to PSW */
-
-	movhi	0x02, r0, r11
-	ldsr r11, CPU_REG_FPSR, 0		        /* initialize FPSR */
-	ldsr r0, CPU_REG_FPEPC, 0		        /* initialize FPEPC */
-#endif
-
-/* Initialization of the FXU */
-#if defined(CONFIG_CPU_HAS_FXU) && defined(CONFIG_FXU)
-	stsr CPU_REG_PSW, r10, 0		        /* Read current PSW */
-	movhi	0x02, r0, r11                 /* PSW.CU1 bit (FXU enable) */
-	or r11, r10                         /* Enable FXU in PSW */
-	ldsr r10, PSW		                    /* Write back to PSW */
-
-	movhi	0x02, r0, r11
-	ldsr r11, CPU_REG_FXSR, 10		      /* initialize FXSR */
-#endif
+/* Pointers, vector bases, FPU and FXU */
+  jarl _Init_PE, lp
 
 #ifdef CONFIG_IAR_DATA_INIT
 /* Prepare arguments before initialize global data with __iar_data_init2 */
@@ -240,5 +212,57 @@ skip_init_sram:
   jarl _z_prep_c, lp
   mov _exit, lp
   jmp [lp]
+
+/*
+ * Secondary PE (PEn, n != 0) Startup Routine: wait until arch_cpu_start()
+ * publishes the startup data, then enter arch_secondary_cpu_init().
+ */
+_RESET_PEn:
+#ifdef CONFIG_SMP
+  /* r10 retains this secondary's hardware PEID. */
+
+  /*
+   * A PE outside the startup tables (started by a debugger or a boot
+   * loader, not by arch_cpu_start()) must not index them: halt it.
+   */
+	mov	_g4x_num_pe, r11
+	ld.w	0[r11], r11
+	cmp	r11, r10
+	bnl	_secondary_halt
+
+  mov _g4x_cpu_wake_flag, r12
+  mov r10, r13
+  shl 2, r13
+  add r13, r12
+  /* Expected wake value: peid + 1 (G4X_CPU_WAKE_VALUE() in smp.c) */
+  mov r10, r13
+  add 1, r13
+
+_secondary_wait:
+  ld.w 0[r12], r11
+  cmp r13, r11
+  bne _secondary_wait
+
+  /* Startup data was published before the wake flag. */
+  syncm
+
+  mov _g4x_cpu_sp, r12
+  mov r10, r13
+  shl 2, r13
+  add r13, r12
+  ld.w 0[r12], sp
+
+  /* Establish per-PE C runtime and exception/interrupt bases (keeps r10). */
+  jarl _Init_PE, lp
+
+  /* RH850/IAR first C argument is r6. */
+  mov r10, r6
+  jarl _arch_secondary_cpu_init, lp
+#endif
+
+/* PE not used by Zephyr: stay in HALT mode (low power) */
+_secondary_halt:
+  halt
+  br _secondary_halt
 
   end

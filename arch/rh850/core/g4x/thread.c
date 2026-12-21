@@ -172,23 +172,6 @@ int arch_swap(unsigned int key)
 	return *(int *)((uint8_t *)arch_curr_cpu()->current + __k_thread_swap_ret_offs);
 }
 
-int arch_smp_init(void)
-{
-	/* TODO: perform initialization for smp support */
-	return 0;
-}
-
-void arch_sched_broadcast_ipi(void)
-{
-	/* TODO: raise IPIn to all other cores */
-}
-
-void arch_sched_directed_ipi(uint32_t cpu_bitmap)
-{
-	ARG_UNUSED(cpu_bitmap);
-	/* TODO: raise IPIn to selected cores per bitmap */
-}
-
 /* CPU idle primitives */
 void arch_cpu_idle(void)
 {

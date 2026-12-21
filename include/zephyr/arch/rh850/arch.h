@@ -119,28 +119,6 @@ static ALWAYS_INLINE bool arch_irq_unlocked(unsigned int key)
 	return (0U == (k & (1U << 5)));
 }
 
-static ALWAYS_INLINE uint32_t rh850_get_core_id(void)
-{
-	uint32_t peid;
-
-	__asm__ volatile("stsr 0, %0, 2\n" : "=r"(peid) : : "memory");
-
-	return (peid & 0x1FU); /* bits [4:0] is PEID */
-}
-
-static ALWAYS_INLINE _cpu_t *arch_curr_cpu(void)
-{
-#if defined(CONFIG_SMP)
-	uint32_t core = rh850_get_core_id();
-
-	__ASSERT(core < CONFIG_MP_MAX_NUM_CPUS, "Invalid core id %u", core);
-
-	return &_kernel.cpus[core];
-#else
-	return &_kernel.cpus[0];
-#endif
-}
-
 /** Implementation of @ref arch_cpu_irqs_are_enabled. */
 static ALWAYS_INLINE bool arch_cpu_irqs_are_enabled(void)
 {

@@ -7,6 +7,10 @@
   section  .text:CODE(2)
 #include "context_macros.inc"
 
+#ifdef CONFIG_IRQ_OFFLOAD
+  extern _z_rh850_offload_isr
+#endif
+
 /* -----------------------------------------------------------------------------
  * TRAP0: yield path
  *-----------------------------------------------------------------------------*/
@@ -14,6 +18,16 @@
 _z_rh850_switch:
   SAVE_FULL_CONTEXT_EI
 
+#ifdef CONFIG_IRQ_OFFLOAD
+/* The trap of arch_irq_offload() also enters here: tell it apart by EIIC */
+  stsr CPU_REG_EIIC, r18, 0
+  mov  RH850_EIIC_IRQ_OFFLOAD, r19
+  cmp  r19, r18
+  bne  do_switch
+  jr   _z_rh850_offload_isr
+
+do_switch:
+#endif
 /* Perform context switch */
   jarl _z_rh850_arch_switch_isr, lp
 
@@ -38,6 +52,10 @@ _z_rh850_arch_switch_thread:
   public _z_rh850_arch_switch_isr
 _z_rh850_arch_switch_isr:
 /* Save current SP (frame of the current thread) into *switched_from */
+#ifdef CONFIG_SMP
+  /* Publish the saved context before the switch handle */
+  syncm
+#endif
   st.w sp, 0[r7]
 
 /* Switch SP to new handle */

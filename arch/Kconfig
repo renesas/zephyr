@@ -267,9 +267,14 @@ config RX
 config RH850
 	bool
 	select ARCH_IS_SET
-	select ATOMIC_OPERATIONS_C
+	select ATOMIC_OPERATIONS_C if !SMP
+	select ATOMIC_OPERATIONS_ARCH if SMP
 	select USE_SWITCH
 	select USE_SWITCH_SUPPORTED
+	select BARRIER_OPERATIONS_ARCH if SMP
+	select SCHED_IPI_SUPPORTED if SMP
+	select ARCH_HAS_DIRECTED_IPIS if SMP
+	select ARCH_HAS_IRQ_OFFLOAD_NESTED
 	help
 	  Renesas RH850 architecture
 

@@ -13,8 +13,15 @@
   extern _z_rh850_arch_switch_isr
   extern _z_rh850_isr_stack_enter
   extern _z_rh850_isr_stack_exit
+#ifdef CONFIG_IRQ_OFFLOAD
+  extern _z_irq_do_offload
+#endif
   section .text:CODE(2)
   public __isr_wrapper
+#ifdef CONFIG_IRQ_OFFLOAD
+  public _z_rh850_offload_isr
+#endif
+
 __isr_wrapper:
 /* Context save */
   SAVE_FULL_CONTEXT_EI
@@ -74,11 +81,23 @@ isr_common_exit:
   mov     r20, r6
   mov     r21, r7
   jarl    _z_rh850_arch_switch_isr, lp
-  br      end_switch
 
 no_switch:
+  jarl    _z_rh850_isr_exit, lp
+
 /* Context restore */
   RESTORE_FULL_CONTEXT_EIRET
   nop
+
+#ifdef CONFIG_IRQ_OFFLOAD
+/* irq_offload: entered from TRAP0 handler (trap 1), context already saved */
+_z_rh850_offload_isr:
+  jarl    _z_rh850_isr_enter, lp
+  mov     sp, r6
+  jarl    _z_rh850_isr_stack_enter, lp
+  mov     r10, sp
+  jarl    _z_irq_do_offload, lp
+  br      isr_common_exit
+#endif /* CONFIG_IRQ_OFFLOAD */
 
   end

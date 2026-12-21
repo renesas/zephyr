@@ -12,7 +12,9 @@ zephyr_library_sources(
   irq_manage.c
   isr_wrapper.S
   prep_c.c
-  irq_offload.c
   reboot.c
   fatal.c
 )
+
+zephyr_library_sources_ifdef(CONFIG_SMP atomic.c smp.c)
+zephyr_library_sources_ifdef(CONFIG_IRQ_OFFLOAD irq_offload.c)

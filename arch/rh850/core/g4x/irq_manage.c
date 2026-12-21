@@ -50,13 +50,22 @@ static uint32_t *const intc2_eibd_reg = (uint32_t *)DT_REG_ADDR_BY_NAME(DT_NODEL
 static uint32_t *const feinc_feintmsk_reg[] = {
 	DT_FOREACH_CHILD(DT_NODELABEL(feinc), RH850_IRQ_GET_FEINTMSK_REG)};
 
+#ifdef CONFIG_SMP
+/* Every hardware PE needs its own INTC1/FEINC node, in PEID order. */
+BUILD_ASSERT(ARRAY_SIZE(intc1_eic_reg) >= RH850_MAX_NUM_PE,
+	     "Missing intc1_peN node for a PE declared under /cpus");
+BUILD_ASSERT(ARRAY_SIZE(feinc_feintmsk_reg) >= RH850_MAX_NUM_PE,
+		"Missing feinc_peN node for a PE declared under /cpus");
+#endif
+
+static struct k_spinlock rh850_intc_lock;
 void rh850_irq_enable(unsigned int irq)
 {
 	__ASSERT(irq < CONFIG_NUM_IRQS, "trying to enable invalid interrupt (%u)", irq);
 	__ASSERT(irq >= CONFIG_GEN_IRQ_START_VECTOR, "trying to enable reserved interrupt (%u)",
 		 irq);
 
-	uint32_t key = irq_lock();
+	k_spinlock_key_t key = k_spin_lock(&rh850_intc_lock);
 
 	/* Get the current coreID */
 	uint8_t coreID;
@@ -100,7 +109,7 @@ void rh850_irq_enable(unsigned int irq)
 		/* Nothing to do */
 	}
 
-	irq_unlock(key);
+	k_spin_unlock(&rh850_intc_lock, key);
 }
 
 void rh850_irq_disable(unsigned int irq)
@@ -109,7 +118,7 @@ void rh850_irq_disable(unsigned int irq)
 	__ASSERT(irq >= CONFIG_GEN_IRQ_START_VECTOR, "trying to disable reserved interrupt (%u)",
 		 irq);
 
-	uint32_t key = irq_lock();
+	k_spinlock_key_t key = k_spin_lock(&rh850_intc_lock);
 
 	/* Get the current coreID */
 	uint8_t coreID;
@@ -140,7 +149,7 @@ void rh850_irq_disable(unsigned int irq)
 		/* Nothing to do */
 	}
 
-	irq_unlock(key);
+	k_spin_unlock(&rh850_intc_lock, key);
 }
 
 int rh850_irq_is_enabled(unsigned int irq)
@@ -188,7 +197,7 @@ void rh850_irq_priority_set(unsigned int irq, unsigned int prio, uint32_t flags)
 	__ASSERT(prio < CONFIG_NUM_IRQ_PRIO_LEVELS, "invalid priority (%u) for interrupt %u", prio,
 		 irq);
 
-	uint32_t key = irq_lock();
+	k_spinlock_key_t key = k_spin_lock(&rh850_intc_lock);
 
 	if (irq < RH850_IRQ_INT_VECTOR_MAX_ENTRIES) {
 		/* INTC1 */
@@ -218,7 +227,7 @@ void rh850_irq_priority_set(unsigned int irq, unsigned int prio, uint32_t flags)
 		}
 	}
 
-	irq_unlock(key);
+	k_spin_unlock(&rh850_intc_lock, key);
 }
 
 #endif /* CONFIG_RH850_CUSTOM_INTERRUPT_CONTROLLER */

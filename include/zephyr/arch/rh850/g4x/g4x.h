@@ -61,4 +61,12 @@
 #define FXSR_FS_Pos 17U
 #define FXSR_FS     (1UL << FXSR_FS_Pos)
 
+/*
+ * TRAP vector used by irq_offload(). TRAP 0x00-0x0F all enter the TRAP0
+ * exception handler, shared with the yield path (trap 0), with
+ * EIIC = 0x40 + vector. Plain literals: also used by assembly files.
+ */
+#define RH850_TRAP_IRQ_OFFLOAD   1
+#define RH850_EIIC_IRQ_OFFLOAD   (0x40 + RH850_TRAP_IRQ_OFFLOAD)
+
 #endif  /* _G4X_CPU_H */
