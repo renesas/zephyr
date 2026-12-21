@@ -39,6 +39,15 @@ static uint32_t counter_half_span;
 const int32_t z_sys_timer_irq_for_test = DT_IRQN(TIMER_NODE);
 #endif
 
+#ifdef CONFIG_SMP
+void smp_timer_init(void)
+{
+	/* Nothing to do: OSTM is a single system-wide timer with no per-CPU state.
+	 *  Its interrupt (INTC2) is bound to the PE that last called irq_enable().
+	 */
+}
+#endif
+
 static void ostm_irq_handler(timer_callback_args_t *arg);
 static void ostm_period_set(uint32_t period_counts);
 void ostm_int_isr(void);
