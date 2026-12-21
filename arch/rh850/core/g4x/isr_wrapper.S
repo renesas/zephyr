@@ -47,43 +47,36 @@ __isr_wrapper:
 /* Disable interrupts */
   di
 
+isr_common_exit:
+/* IRQ EXIT / SCHEDULING, still on irq_stack */
+/* bool z_rh850_irq_switch(void **switch_to, void **switch_from); */
+  addi    -8, sp, sp
+  mov     sp, r6             /* a1 (r6) = &switch_to */
+  addi    4, sp, r7          /* a2 (r7) = &switch_from */
+  jarl    _z_rh850_irq_switch, lp
+
+/* Keep results in callee-saved regs across isr_stack_exit */
+  mov     r10, r22           /* r22 = need switch */
+  ld.w    0[sp], r20         /* r20 = switch_to */
+  ld.w    4[sp], r21         /* r21 = switch_from */
+  addi    8, sp, sp
+
 /* exit stack switch */
   mov sp, r6
   jarl _z_rh850_isr_stack_exit, lp
 /* sp = thread SP or irq_stack */
   mov r10, sp
 
-/* IRQ EXIT / SCHEDULING */
-/* bool z_rh850_irq_exit(void **switch_to, void **switch_from); */
-  addi    -8, sp, sp         /* allocate 8 bytes local on the current stack */
-  mov     sp, r6             /* a1 (r6) = &switch_to */
-  addi    4, sp, r7          /* a2 (r7) = &switch_from */
-  jarl    _z_rh850_irq_switch, lp
-
-  cmp     0, r10
-  be      no_switch          /* skip switch if z_rh850_irq_exit() returned false */
-
-/* Load the switch handles from the local storage.
- *  switch_to   : new context handle (stack pointer) for the next thread
- *  switch_from : &current->switch_handle
- */
-  ld.w    0[sp], r6          /* r6 = switch_to */
-  ld.w    4[sp], r7          /* r7 = switch_from */
-
-  addi    8, sp, sp          /* free local storage on current stack */
+  cmp     0, r22
+  be      no_switch
 
 /* Perform the ISR-based context switch */
+  mov     r20, r6
+  mov     r21, r7
   jarl    _z_rh850_arch_switch_isr, lp
   br      end_switch
 
 no_switch:
-/* No context switch requested: just free the local storage. */
-  addi    8, sp, sp
-
-end_switch:
-/* No context switch requested: just free the local storage. */
-  jarl    _z_rh850_isr_exit, lp
-
 /* Context restore */
   RESTORE_FULL_CONTEXT_EIRET
   nop
