@@ -6,9 +6,10 @@
 #ifndef ZEPHYR_DRIVERS_MISC_RENESAS_RZA2M_DRW_D1_H_
 #define ZEPHYR_DRIVERS_MISC_RENESAS_RZA2M_DRW_D1_H_
 
-#include <zephyr/device.h>
+#include <stdbool.h>
+#include <stdint.h>
 
-int rza2m_drw_d1_init(const struct device *dev, uintptr_t base, void (*irq_control)(bool enable));
+int rza2m_drw_d1_init(uintptr_t base, void (*irq_control)(bool enable));
 void rza2m_drw_d1_isr(const void *arg);
 
 #endif

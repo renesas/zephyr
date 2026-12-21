@@ -12,13 +12,4 @@ if(CONFIG_RENESAS_RZA2M_DRW)
     message(FATAL_ERROR "Set RZA2M_DAVE2D_LIBRARY to the Cortex-A9 core archive")
   endif()
   zephyr_link_libraries(${RZA2M_DAVE2D_LIBRARY})
-  # Replace SDK polling loops with bounded D1 waits and propagate port faults
-  # through the flush and error-query APIs without modifying the vendor archive.
-  zephyr_ld_options(
-    -Wl,--wrap=d2hw_finish
-    -Wl,--wrap=d2hw_wait
-    -Wl,--wrap=d2_flushframe
-    -Wl,--wrap=d2_geterror
-    -Wl,--wrap=d2_geterrorstring
-  )
 endif()

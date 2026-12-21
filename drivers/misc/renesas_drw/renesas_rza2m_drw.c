@@ -88,7 +88,7 @@ static int rza2m_drw_init(const struct device *dev)
 	}
 
 	IRQ_CONNECT(DT_INST_IRQN(0), DT_INST_IRQ(0, priority), rza2m_drw_d1_isr, NULL, 0);
-	return rza2m_drw_d1_init(dev, DEVICE_MMIO_GET(dev), rza2m_drw_irq_control);
+	return rza2m_drw_d1_init(DEVICE_MMIO_GET(dev), rza2m_drw_irq_control);
 }
 
 #define RZA2M_DRW_DEFINE(inst)                                                                     \

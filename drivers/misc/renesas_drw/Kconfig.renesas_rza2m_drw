@@ -20,13 +20,15 @@ config RENESAS_RZA2M_DRW
 	  after completion. Flush CPU-written textures and command lists
 	  before submitting work that reads them.
 
-	  Only one job and buffers from a dedicated identity-mapped
-	  SRAM pool are supported. External cached buffers and indirect
-	  display lists are not supported. Command lists must be trusted and
-	  immutable, with valid live buffer references; they are not parsed
-	  by the port.
-
 if RENESAS_RZA2M_DRW
+
+config RENESAS_RZA2M_DRW_D1_DLIST_INDIRECT
+	bool "Chain display lists in the D1 interrupt handler"
+	default y
+	help
+	  Let D/AVE2D pass a zero-terminated list of display list addresses.
+	  The interrupt handler starts each following list when the previous
+	  one completes and wakes the waiting thread only after the last.
 
 config RENESAS_RZA2M_DRW_D1_POOL_SIZE
 	int "D1 SRAM pool size"
@@ -37,15 +39,5 @@ config RENESAS_RZA2M_DRW_D1_POOL_SIZE
 	  metadata. Only complete 32-byte blocks are usable. The allocator
 	  bitmap is stored separately. This pool covers CPU, texture, target
 	  and command buffers.
-
-config RENESAS_RZA2M_DRW_D1_TIMEOUT_MS
-	int "Maximum D1 completion wait in milliseconds"
-	default 100
-	range 1 1000
-	help
-	  Bound positive and wait-forever D1 requests. A timed-out job faults
-	  the port and retains allocations until board reboot. There is no
-	  engine-reset recovery API. No-wait polling does not fault a pending
-	  job.
 
 endif # RENESAS_RZA2M_DRW
