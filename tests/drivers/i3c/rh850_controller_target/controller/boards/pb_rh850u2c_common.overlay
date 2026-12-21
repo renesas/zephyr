@@ -1,0 +1,43 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * Controller board: RI3C1 (P17_5 SCL, P17_4 SDA) as primary controller. The target board
+ * (target/boards/pb_rh850u2c_common.overlay, or the target application of the R-Car MCU
+ * test) is declared with static address 0x30, so the bus init assigns its dynamic address
+ * with SETDASA. reg = <SA PID[47:32] PID[31:0]>. Included by every boards/pb_rh850u2c_*.overlay.
+ */
+&ri3c1 {
+	status = "okay";
+};
+
+&iic1 {
+	status = "disabled";
+};
+
+&ssif1 {
+	status = "disabled";
+};
+
+&i3c1 {
+	pinctrl-0 = <&i3c1_default>;
+	pinctrl-names = "default";
+	i3c-scl-hz = <DT_FREQ_M(12)>;
+	i2c-scl-hz = <DT_FREQ_K(400)>;
+	primary-controller-da = <0x08>;
+	tgt-pid = <0x0001 0x00000001>;
+	bcr = <0x46>;
+	dcr = <0x00>;
+	maximum-write = <256>;
+	maximum-read = <256>;
+	status = "okay";
+
+	tgt_board: tgt_board@300000000100000002 {
+		compatible = "vnd,i3c-device";
+		reg = <0x30 0x0001 0x00000002>;
+		assigned-address = <0x30>;
+	};
+};

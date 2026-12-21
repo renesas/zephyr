@@ -1,0 +1,10 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Target board raises IBIs without payload (BCR[2] = 0), with CONFIG_CTRL_TGT_IBI_PAYLOAD=n */
+&i3c1 {
+	bcr = <0x02>;
+};

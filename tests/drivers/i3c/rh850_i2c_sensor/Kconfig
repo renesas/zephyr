@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "I3C RH850/U2C test: legacy I2C sensor"
+
+source "Kconfig.zephyr"
+
+config TEST_I2C_NACK_ADDR
+	hex "7-bit address without a device, for the NACK checks"
+	range 0x08 0x76
+	default 0x50
+	help
+	  The test attaches an I2C device at this address at runtime. No
+	  device may answer at this address or at the next one.

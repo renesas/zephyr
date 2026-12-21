@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+config CTRL_TGT_IBI_PAYLOAD
+	bool "Target board raises IBIs with payload"
+	default y
+	help
+	  The target board has BCR 0x06 (BCR[2] set): each IBI carries the
+	  mandatory data byte and up to 32 payload bytes. Disabled, it has BCR
+	  0x02 and raises IBIs without payload; it is then built with
+	  target/boards/ibi_no_payload.overlay. Both boards must be built with the
+	  same value.
+
+config CTRL_TGT_HANDOFF
+	bool "Target board is a secondary controller"
+	help
+	  The target board (secondary controller) has BCR 0x46 (controller
+	  capable) and both boards are built for the dual role. The controller
+	  board runs the controller handoff suite instead of the IBI suite; the
+	  target board takes the controller role when the controller board hands
+	  it over and writes to and reads from it; the controller board then
+	  raises a controller role request and gets the role back. The target
+	  board is then built with target/boards/handoff.overlay.
+	  Both boards must be built with the same value.

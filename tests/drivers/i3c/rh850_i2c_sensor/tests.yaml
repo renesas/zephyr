@@ -1,0 +1,32 @@
+# Needs a GY-271 magnetometer module (QMC5883P) wired to RI3C1 (P17_5 SCL, P17_4 SDA),
+# see README.txt.
+common:
+  tags:
+    - drivers
+    - i3c
+    - i2c
+  harness: ztest
+  harness_config:
+    fixture: i3c_rh850_gy271_qmc5883p
+  platform_allow:
+    - pb_rh850u2c_100pin/r7f702606afafd-c
+    - pb_rh850u2c_100pin/r7f702608afafd-c
+    - pb_rh850u2c_100pin/r7f702613afafd-c
+    - pb_rh850u2c_100pin/r7f702616afafd-c
+    - pb_rh850u2c_144pin/r7f702606afafb-c
+    - pb_rh850u2c_144pin/r7f702606afafm-c
+    - pb_rh850u2c_144pin/r7f702614afafb-c
+    - pb_rh850u2c_144pin/r7f702614afafm-c
+    - pb_rh850u2c_144pin/r7f702615afafb-c
+    - pb_rh850u2c_144pin/r7f702615afafm-c
+    - pb_rh850u2c_144pin/r7f702616afafb-c
+    - pb_rh850u2c_144pin/r7f702616afafm-c
+    - pb_rh850u2c_292pin/r7f702600afabb-c
+    - pb_rh850u2c_292pin/r7f702606afabb-c
+    - pb_rh850u2c_292pin/r7f702613afabb-c
+    - pb_rh850u2c_292pin/r7f702616afabb-c
+    - pb_rh850u2c_404pin/r7f702z32afdbf-c
+  integration_platforms:
+    - pb_rh850u2c_292pin/r7f702600afabb-c
+tests:
+  drivers.i3c.rh850.i2c_sensor.qmc5883p: {}

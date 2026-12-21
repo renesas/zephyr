@@ -1,0 +1,40 @@
+# Target board for ../controller. Flashed once, it runs no test of its own.
+common:
+  tags:
+    - drivers
+    - i3c
+  build_only: true
+  platform_allow:
+    - pb_rh850u2c_100pin/r7f702606afafd-c
+    - pb_rh850u2c_100pin/r7f702608afafd-c
+    - pb_rh850u2c_100pin/r7f702613afafd-c
+    - pb_rh850u2c_100pin/r7f702616afafd-c
+    - pb_rh850u2c_144pin/r7f702606afafb-c
+    - pb_rh850u2c_144pin/r7f702606afafm-c
+    - pb_rh850u2c_144pin/r7f702614afafb-c
+    - pb_rh850u2c_144pin/r7f702614afafm-c
+    - pb_rh850u2c_144pin/r7f702615afafb-c
+    - pb_rh850u2c_144pin/r7f702615afafm-c
+    - pb_rh850u2c_144pin/r7f702616afafb-c
+    - pb_rh850u2c_144pin/r7f702616afafm-c
+    - pb_rh850u2c_292pin/r7f702600afabb-c
+    - pb_rh850u2c_292pin/r7f702606afabb-c
+    - pb_rh850u2c_292pin/r7f702613afabb-c
+    - pb_rh850u2c_292pin/r7f702616afabb-c
+    - pb_rh850u2c_404pin/r7f702z32afdbf-c
+  integration_platforms:
+    - pb_rh850u2c_292pin/r7f702600afabb-c
+tests:
+  drivers.i3c.rh850.controller_target.target: {}
+  drivers.i3c.rh850.controller_target.target.ibi_no_payload:
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=boards/ibi_no_payload.overlay
+    extra_configs:
+      - CONFIG_CTRL_TGT_IBI_PAYLOAD=n
+  # Secondary controller for scenarios controller.handoff and controller.handoff_entdaa
+  drivers.i3c.rh850.controller_target.target.handoff:
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=boards/handoff.overlay
+    extra_configs:
+      - CONFIG_I3C_DUAL_ROLE=y
+      - CONFIG_CTRL_TGT_HANDOFF=y

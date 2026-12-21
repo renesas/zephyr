@@ -1,0 +1,39 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * RI3C1 (P17_5 SCL, P17_4 SDA) as primary controller of a bus with one legacy I2C device: a
+ * GY-271 module with a QMC5883P at 0x2C. reg = <SA 0 LVR>, LVR 0x50: no 50 ns spike filter
+ * (index 2), Fast-mode.
+ */
+&ri3c1 {
+	status = "okay";
+};
+
+&iic1 {
+	status = "disabled";
+};
+
+&ssif1 {
+	status = "disabled";
+};
+
+&i3c1 {
+	pinctrl-0 = <&i3c1_default>;
+	pinctrl-names = "default";
+	i3c-scl-hz = <DT_FREQ_M(12)>;
+	i2c-scl-hz = <DT_FREQ_K(400)>;
+	primary-controller-da = <0x08>;
+	tgt-pid = <0x0001 0x00000001>;
+	bcr = <0x46>;
+	dcr = <0x00>;
+	status = "okay";
+
+	gy271: magnetometer@2c0000000000000050 {
+		compatible = "vnd,i3c-i2c-device";
+		reg = <0x2c 0x0 0x50>;
+	};
+};

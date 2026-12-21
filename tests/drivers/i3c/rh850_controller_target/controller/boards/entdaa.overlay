@@ -1,0 +1,19 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * Target board without static address: the bus init assigns its dynamic address
+ * with ENTDAA, then moves it to assigned-address with SETNEWDA.
+ */
+/delete-node/ &tgt_board;
+
+&i3c1 {
+	tgt_board: tgt_board@100000002 {
+		compatible = "vnd,i3c-device";
+		reg = <0x00 0x0001 0x00000002>;
+		assigned-address = <0x32>;
+	};
+};

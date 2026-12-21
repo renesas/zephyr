@@ -1,0 +1,10 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Target board as secondary controller (BCR[7:6] = 01b), with CONFIG_CTRL_TGT_HANDOFF=y */
+&i3c1 {
+	bcr = <0x46>;
+};

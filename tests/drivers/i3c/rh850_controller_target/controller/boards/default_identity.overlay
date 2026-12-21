@@ -1,0 +1,10 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Controller board without bcr: it could not request the controller role back after a handoff */
+&i3c1 {
+	/delete-property/ bcr;
+};
