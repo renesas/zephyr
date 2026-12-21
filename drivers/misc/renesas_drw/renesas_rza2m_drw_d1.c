@@ -18,6 +18,8 @@
 #define D1_IRQCTL     48U
 #define D1_DLISTSTART 50U
 
+#define D1_STATUS_BUSY        GENMASK(3, 0)
+#define D1_STATUS_DLISTACTIVE BIT(3)
 #define D1_STATUS_DLISTIRQ    BIT(5)
 #define D1_IRQCTL_DLIST_EN    BIT(1)
 #define D1_IRQCTL_CLEAR_ALL   (BIT(2) | BIT(3) | BIT(5))
@@ -41,11 +43,14 @@ static struct {
 	uintptr_t base;
 	void (*irq_control)(bool enable);
 	/* Next entry of a zero-terminated list of display list addresses. */
-	const uint32_t *volatile dlist_next;
+	const uint32_t *dlist_next;
+	bool dlist_pending;
+	bool dlist_irq_seen;
 	long dlist_indirect;
 } port;
 
 static K_SEM_DEFINE(d1_dlist_sem, 0, 1);
+static struct k_spinlock d1_dlist_lock;
 
 /* D1 allocations use complete 32-byte blocks from cacheable SRAM. */
 uint8_t rza2m_drw_d1_pool[ROUND_UP(CONFIG_RENESAS_RZA2M_DRW_D1_POOL_SIZE, CONFIG_MMU_PAGE_SIZE)]
@@ -134,23 +139,34 @@ int rza2m_drw_d1_init(uintptr_t base, void (*irq_control)(bool enable))
 	return 0;
 }
 
+/* Caller holds d1_dlist_lock; the final IRQ may precede writeback completion. */
+static bool d1_dlist_finished(uint32_t status)
+{
+	if (port.dlist_irq_seen && (status & D1_STATUS_BUSY) == 0U) {
+		port.dlist_pending = false;
+		return true;
+	}
+	return false;
+}
+
 void rza2m_drw_d1_isr(const void *arg __unused)
 {
+	k_spinlock_key_t key = k_spin_lock(&d1_dlist_lock);
 	uint32_t status = d1_reg_read(D1_STATUS);
 
 	d1_reg_write(D1_IRQCTL, D1_IRQCTL_DLIST_START);
-
-	if ((status & D1_STATUS_DLISTIRQ) == 0U) {
-		return;
+	if ((status & D1_STATUS_DLISTIRQ) != 0U && port.dlist_pending && !port.dlist_irq_seen) {
+		if (port.dlist_next != NULL && *port.dlist_next != 0U) {
+			/* Intermediate IRQs advance the chain without signaling completion. */
+			d1_reg_write(D1_DLISTSTART, *port.dlist_next);
+			port.dlist_next++;
+		} else {
+			port.dlist_next = NULL;
+			port.dlist_irq_seen = true;
+			k_sem_give(&d1_dlist_sem);
+		}
 	}
-
-	if (port.dlist_indirect != 0 && port.dlist_next != NULL && *port.dlist_next != 0U) {
-		/* Chain the next display list without waking the waiting thread. */
-		d1_reg_write(D1_DLISTSTART, *port.dlist_next);
-		port.dlist_next++;
-	} else {
-		k_sem_give(&d1_dlist_sem);
-	}
+	k_spin_unlock(&d1_dlist_lock, key);
 }
 
 bool rza2m_drw_d1_unmap_target(void *ptr, uint32_t size)
@@ -173,23 +189,37 @@ bool rza2m_drw_d1_unmap_target(void *ptr, uint32_t size)
 
 d1_device *d1_opendevice(long flags __unused)
 {
-	if (port.base == 0U) {
+	k_spinlock_key_t key = k_spin_lock(&d1_dlist_lock);
+
+	if (port.base == 0U || (port.dlist_pending && !d1_dlist_finished(d1_reg_read(D1_STATUS)))) {
+		k_spin_unlock(&d1_dlist_lock, key);
 		return NULL;
 	}
 	k_sem_reset(&d1_dlist_sem);
 	port.dlist_indirect = 0;
 	port.dlist_next = NULL;
+	port.dlist_pending = false;
+	port.dlist_irq_seen = false;
 	d1_reg_write(D1_IRQCTL, D1_IRQCTL_DLIST_START);
 	port.irq_control(true);
-
+	k_spin_unlock(&d1_dlist_lock, key);
 	return &port;
 }
 
 int d1_closedevice(d1_device *handle __unused)
 {
+	k_spinlock_key_t key = k_spin_lock(&d1_dlist_lock);
+
+	if (port.dlist_pending && !d1_dlist_finished(d1_reg_read(D1_STATUS))) {
+		k_spin_unlock(&d1_dlist_lock, key);
+		return 0;
+	}
 	port.irq_control(false);
 	d1_reg_write(D1_IRQCTL, D1_IRQCTL_CLEAR_ALL);
-
+	port.dlist_next = NULL;
+	port.dlist_irq_seen = false;
+	k_sem_reset(&d1_dlist_sem);
+	k_spin_unlock(&d1_dlist_lock, key);
 	return 1;
 }
 
@@ -201,26 +231,59 @@ int d1_devicesupported(d1_device *handle __unused, int deviceid)
 
 long d1_getregister(d1_device *handle __unused, int deviceid, int index)
 {
+	k_spinlock_key_t key = k_spin_lock(&d1_dlist_lock);
+	long ret = 0;
+
 	switch (deviceid) {
-	case D1_DAVE2D:
-		return (long)(int32_t)d1_reg_read((uint32_t)index);
-	case D1_DLISTINDIRECT:
-		return port.dlist_indirect;
-	default:
-		return 0;
+	case D1_DAVE2D: {
+		uint32_t status = d1_reg_read((uint32_t)index);
+
+		/* Keep SDK polling busy across the gaps between indirect lists. */
+		if (index == D1_STATUS && port.dlist_pending && !d1_dlist_finished(status)) {
+			status |= D1_STATUS_DLISTACTIVE;
+		}
+		ret = (long)(int32_t)status;
+		break;
 	}
+	case D1_DLISTINDIRECT:
+		ret = port.dlist_indirect;
+		break;
+	default:
+		break;
+	}
+	k_spin_unlock(&d1_dlist_lock, key);
+	return ret;
 }
 
 void d1_setregister(d1_device *handle __unused, int deviceid, int index, long value)
 {
+	k_spinlock_key_t key = k_spin_lock(&d1_dlist_lock);
+
 	switch (deviceid) {
 	case D1_DAVE2D:
-		if (index == D1_DLISTSTART && port.dlist_indirect != 0) {
-			/* value points to the list; the ISR starts the remaining entries. */
-			const uint32_t *list = (const uint32_t *)(uintptr_t)value;
+		if (index == D1_DLISTSTART) {
+			uint32_t address = (uint32_t)value;
 
-			port.dlist_next = list + 1;
-			d1_reg_write(D1_DLISTSTART, list[0]);
+			if (port.dlist_pending && !d1_dlist_finished(d1_reg_read(D1_STATUS))) {
+				break;
+			}
+			k_sem_reset(&d1_dlist_sem);
+			port.dlist_next = NULL;
+			port.dlist_pending = false;
+			port.dlist_irq_seen = false;
+			d1_reg_write(D1_IRQCTL, D1_IRQCTL_DLIST_START);
+			if (port.dlist_indirect != 0) {
+				const uint32_t *list = (const uint32_t *)(uintptr_t)value;
+
+				address = list != NULL ? list[0] : 0U;
+				if (address != 0U) {
+					port.dlist_next = list + 1;
+				}
+			}
+			if (address != 0U) {
+				port.dlist_pending = true;
+				d1_reg_write(D1_DLISTSTART, address);
+			}
 		} else {
 			d1_reg_write((uint32_t)index, (uint32_t)value);
 		}
@@ -232,17 +295,36 @@ void d1_setregister(d1_device *handle __unused, int deviceid, int index, long va
 	default:
 		break;
 	}
+	k_spin_unlock(&d1_dlist_lock, key);
 }
 
 int d1_queryirq(d1_device *handle __unused, int irqmask, int timeout)
 {
 	k_timeout_t wait = timeout == d1_to_wait_forever ? K_FOREVER : K_MSEC(timeout);
+	k_timepoint_t end = sys_timepoint_calc(wait);
 
-	if ((irqmask & d1_irq_dlist) == 0) {
+	if ((irqmask & d1_irq_dlist) == 0 || timeout < d1_to_wait_forever) {
 		return 0;
 	}
+	while (true) {
+		k_spinlock_key_t key = k_spin_lock(&d1_dlist_lock);
+		bool finished = d1_dlist_finished(d1_reg_read(D1_STATUS));
+		bool irq_seen = port.dlist_irq_seen;
 
-	return k_sem_take(&d1_dlist_sem, wait) == 0 ? d1_irq_dlist : 0;
+		if (finished) {
+			port.dlist_irq_seen = false;
+			k_sem_reset(&d1_dlist_sem);
+		}
+		k_spin_unlock(&d1_dlist_lock, key);
+		if (finished) {
+			return d1_irq_dlist;
+		}
+		if (sys_timepoint_expired(end)) {
+			return 0;
+		}
+		/* Writeback may drain after the last IRQ, without another interrupt. */
+		(void)k_sem_take(&d1_dlist_sem, irq_seen ? K_MSEC(1) : sys_timepoint_timeout(end));
+	}
 }
 
 /*
