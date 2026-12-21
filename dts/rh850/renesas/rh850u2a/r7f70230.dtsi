@@ -1573,6 +1573,24 @@
 			#dma-cells = <3>;
 			status = "disabled";
 		};
+
+		bootctrl: bootctrl@fffb2000 {
+			compatible = "renesas,rh850-bootctrl";
+			reg = <0xfffb2000 0x4>;
+			status = "okay";
+		};
+
+		ipir: ipir@fffb9000 {
+			compatible = "renesas,rh850-ipir";
+			reg = <0xfffb9000 0xc00>;
+			interrupts-extended = <&intc1_pe0 0 0>,
+					      <&intc1_pe1 0 0>,
+					      <&intc1_pe2 0 0>,
+					      <&intc1_pe3 0 0>;
+			interrupt-names = "ipir0_pe0", "ipir0_pe1",
+					  "ipir0_pe2", "ipir0_pe3";
+			status = "okay";
+		};
 	};
 
 	/* External CAN clock - to be overridden by boards that provide it */

@@ -49,8 +49,12 @@
 
 / {
 	cpus {
-		cpu3: cpu@3 {
-			status = "disabled";
+		cpu1: cpu@1 {
+			status = "okay";
+		};
+
+		cpu2: cpu@2 {
+			status = "okay";
 		};
 	};
 

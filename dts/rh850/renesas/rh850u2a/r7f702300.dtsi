@@ -10,11 +10,11 @@
 / {
 	cpus {
 		cpu2: cpu@2 {
-			status = "disabled";
+			status = "okay";
 		};
 
 		cpu3: cpu@3 {
-			status = "disabled";
+			status = "okay";
 		};
 	};
 

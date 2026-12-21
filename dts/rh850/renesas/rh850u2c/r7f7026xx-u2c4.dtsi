@@ -18,6 +18,12 @@
 };
 
 / {
+	cpus {
+		cpu1: cpu@1 {
+			status = "okay";
+		};
+	};
+
 	soc {
 		/* ETNF0 MAC node */
 		etnf0: ethernet@ff1d0000 {
