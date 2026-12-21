@@ -7,12 +7,6 @@ if SOC_R8A78000_R52
 config SYS_CLOCK_HW_CYCLES_PER_SEC
 	default $(dt_node_int_prop_int,$(dt_nodelabel_path,arch_timer),clock-frequency)
 
-config ARMV7_EXCEPTION_STACK_SIZE
-	default 1024
-
-config IDLE_STACK_SIZE
-	default 712 if !COVERAGE_GCOV
-
 # Mailbox and SCMI depend on GIC. Set their init priority to GIC's.
 # They will be initialized in order according to dts dependencies.
 config MBOX_INIT_PRIORITY
