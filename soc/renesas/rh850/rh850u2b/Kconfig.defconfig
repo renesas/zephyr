@@ -49,4 +49,15 @@ config RH850_RESET_CAUSE_MASK
 config FLASH_FILL_BUFFER_SIZE
 	default 128
 
+# Number of CPUs taken from the enabled cpu nodes in the devicetree.
+config MP_MAX_NUM_CPUS
+	default $(add,$(dt_compat_enabled_num,$(DT_COMPAT_RENESAS_G4MH)),$(dt_compat_enabled_num,$(DT_COMPAT_RENESAS_G4KH))) if SMP
+	default 1
+
+config IDLE_STACK_SIZE
+	default 512 if SMP
+
+config TEST_EXTRA_STACK_SIZE
+	default 1024 if SMP
+
 endif # SOC_SERIES_RH850U2B

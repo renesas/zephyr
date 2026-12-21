@@ -52,4 +52,15 @@ config RH850_RESET_CAUSE_REG_ADDR
 config RH850_RESET_CAUSE_MASK
 	default 0x305D0
 
+# Number of CPUs taken from the enabled cpu nodes in the devicetree.
+config MP_MAX_NUM_CPUS
+	default $(add,$(dt_compat_enabled_num,$(DT_COMPAT_RENESAS_G4MH))) if SMP
+	default 1
+
+config IDLE_STACK_SIZE
+	default 512 if SMP
+
+config TEST_EXTRA_STACK_SIZE
+	default 1024 if SMP
+
 endif # SOC_SERIES_RH850U2A
