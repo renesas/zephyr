@@ -69,6 +69,47 @@
 #define __ATOMIC_SEQ_CST __MEMORY_ORDER_SEQ_CST__
 #endif
 
+/*
+ * ICCRH850 has neither the GCC __atomic builtins nor their memory order
+ * macros. Generic code (e.g. sys/ring_buffer.h on SMP) only needs aligned
+ * loads and stores of up to 32 bits with acquire/release ordering, which
+ * RH850 provides with a plain access plus SYNCM. Read-modify-write builtins
+ * are not provided: atomic_t uses CONFIG_ATOMIC_OPERATIONS_ARCH or _C.
+ */
+#ifndef __ATOMIC_RELAXED
+#define __ATOMIC_RELAXED 0
+#define __ATOMIC_CONSUME 1
+#define __ATOMIC_ACQUIRE 2
+#define __ATOMIC_RELEASE 3
+#define __ATOMIC_ACQ_REL 4
+
+#define __atomic_load_n(ptr, order)						\
+__extension__ ({								\
+	_Static_assert(sizeof(*(ptr)) <= 4, "access wider than 32 bits");	\
+	if ((order) == __ATOMIC_SEQ_CST) {					\
+		__asm volatile("syncm" ::: "memory");				\
+	}									\
+	__typeof__(*(ptr)) __z_atomic_v =					\
+		*(volatile __typeof__(*(ptr)) *)(ptr);				\
+	if ((order) != __ATOMIC_RELAXED) {					\
+		__asm volatile("syncm" ::: "memory");				\
+	}									\
+	__z_atomic_v;								\
+})
+
+#define __atomic_store_n(ptr, val, order)					\
+do {										\
+	_Static_assert(sizeof(*(ptr)) <= 4, "access wider than 32 bits");	\
+	if ((order) != __ATOMIC_RELAXED) {					\
+		__asm volatile("syncm" ::: "memory");				\
+	}									\
+	*(volatile __typeof__(*(ptr)) *)(ptr) = (val);				\
+	if ((order) == __ATOMIC_SEQ_CST) {					\
+		__asm volatile("syncm" ::: "memory");				\
+	}									\
+} while (0)
+#endif /* __ATOMIC_RELAXED */
+
 /* By default, restrict is recognized in Standard C
  * __restrict is always recognized
  */
