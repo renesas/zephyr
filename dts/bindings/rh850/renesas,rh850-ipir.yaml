@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Renesas RH850 IPIR (Inter-Processor Interrupt)
+
+  Used by the architecture SMP support to send scheduler IPIs between PEs.
+  Channel n of the IPIR raises INTIPIRn on the INTC1 of the receiving PE, so
+  interrupts-extended lists the INTIPIR0 line of every PE, in PEID order.
+
+compatible: "renesas,rh850-ipir"
+
+include: base.yaml
+
+properties:
+  reg:
+    required: true
+
+  interrupts-extended:
+    required: true

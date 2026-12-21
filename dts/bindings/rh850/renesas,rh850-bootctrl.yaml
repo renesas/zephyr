@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Renesas RH850 BOOTCTRL (Boot Control Register)
+
+  Starts the PEs other than the boot PE. Used by the architecture SMP support
+  to release secondary PEs.
+
+compatible: "renesas,rh850-bootctrl"
+
+include: base.yaml
+
+properties:
+  reg:
+    required: true
