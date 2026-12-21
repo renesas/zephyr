@@ -20,13 +20,18 @@ _z_rh850_ucpop:
 _z_rh850_mae:
   SAVE_FULL_CONTEXT_FE
 
+/* Keep esf/reason in callee-saved registers across the C call */
+  mov sp, r20
+  mov r0, r21
+
 /* entry stack switch */
-  mov r0, r7
   mov sp, r6
   jarl _z_rh850_isr_stack_enter, lp
 /* sp = returned SP (irq_stack or same) */
   mov r10, sp
 
+  mov r20, r6
+  mov r21, r7
   jarl _z_rh850_fatal_error, lp
 
 /* exit stack switch */
@@ -41,13 +46,18 @@ _z_rh850_mae:
 _z_rh850_fatal:
   SAVE_FULL_CONTEXT_EI
 
+  /* Keep esf/reason in callee-saved registers across the C call */
+  mov sp, r20
+  mov r6, r21
+
 /* entry stack switch */
-  mov r6, r7
   mov sp, r6
   jarl _z_rh850_isr_stack_enter, lp
 /* sp = returned SP (irq_stack or same) */
   mov r10, sp
 
+  mov r20, r6
+  mov r21, r7
   jarl _z_rh850_fatal_error, lp
 
 /* exit stack switch */
