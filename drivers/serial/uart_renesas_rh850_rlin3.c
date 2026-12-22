@@ -11,6 +11,9 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/irq.h>
 #include <zephyr/spinlock.h>
+#include <zephyr/sys/util.h>
+#include <zephyr/pm/device.h>
+#include <zephyr/pm/policy.h>
 #include "r_rlin3_uart.h"
 
 LOG_MODULE_REGISTER(rh850_rlin3_uart, CONFIG_UART_LOG_LEVEL);
@@ -28,6 +31,8 @@ struct uart_rh850_rlin3_int {
 	bool eri_flag;
 	bool irq_rx_enable;
 	bool irq_tx_enable;
+	/* Set by fifo_fill(), cleared by the TXI interrupt of that byte */
+	bool tx_busy;
 	uart_event_t event;
 };
 
@@ -37,12 +42,18 @@ struct uart_rh850_rlin3_data {
 	struct uart_rh850_rlin3_int int_data;
 	struct st_rlin3_uart_instance_ctrl *fsp_ctrl;
 	struct st_uart_cfg *fsp_cfg;
+	struct k_spinlock lock;
 #ifdef CONFIG_UART_INTERRUPT_DRIVEN
 	uart_irq_callback_user_data_t callback;
 	void *callback_data;
 
 	volatile uint16_t *const txi_trigger_reg;
 #endif /* CONFIG_UART_INTERRUPT_DRIVEN */
+	/* LCUC and LUOER saved before LIN reset mode, restored on resume */
+	uint8_t pm_lcuc;
+	uint8_t pm_luoer;
+	/* LEST errors not yet read by err_check() when LIN reset mode cleared them */
+	uint8_t pm_lest;
 };
 
 static void eri_status_clear(struct uart_rh850_rlin3_data *data);
@@ -59,6 +70,7 @@ static void eri_status_clear(struct uart_rh850_rlin3_data *data)
 
 	/* Clear status */
 	fsp_ctrl->p_reg->LEST = 0U;
+	data->pm_lest = 0U;
 
 	/* Dummy read 1 byte to prevent overflow error occurs after the first reception */
 	(void)fsp_ctrl->p_reg->LURDR;
@@ -98,7 +110,8 @@ static void uart_rh850_rlin3_poll_out(const struct device *dev, unsigned char c)
 static int uart_rh850_rlin3_err_check(const struct device *dev)
 {
 	struct uart_rh850_rlin3_data *data = dev->data;
-	uart_event_t event = data->fsp_ctrl->p_reg->LEST;
+	/* Include errors saved before a suspend cleared LEST */
+	uart_event_t event = data->fsp_ctrl->p_reg->LEST | data->pm_lest;
 	int err = 0;
 
 	if ((event & UART_EVENT_ERR_OVERRUN) != 0) {
@@ -175,6 +188,7 @@ static int uart_rh850_rlin3_configure(const struct device *dev, const struct uar
 	struct uart_rh850_rlin3_data *data = dev->data;
 	uart_cfg_t *fsp_cfg = data->fsp_cfg;
 	const rlin3_uart_extended_cfg_t *fsp_config_extend = fsp_cfg->p_extend;
+	k_spinlock_key_t key;
 	int err = 0;
 
 	memcpy(&data->uart_config, cfg, sizeof(struct uart_config));
@@ -205,7 +219,16 @@ static int uart_rh850_rlin3_configure(const struct device *dev, const struct uar
 	data->int_data.txi_flag = false;
 	data->int_data.eri_flag = false;
 	data->int_data.irq_rx_enable = false;
+	pm_device_busy_clear(dev);
 	data->int_data.irq_tx_enable = false;
+
+	/* Avoid a race with the TXI interrupt, which clears tx_busy and puts the lock */
+	key = k_spin_lock(&data->lock);
+	if (data->int_data.tx_busy) {
+		data->int_data.tx_busy = false;
+		pm_policy_state_lock_put(PM_STATE_SUSPEND_TO_IDLE, PM_ALL_SUBSTATES);
+	}
+	k_spin_unlock(&data->lock, key);
 
 	return err;
 }
@@ -225,14 +248,36 @@ static int uart_rh850_rlin3_fifo_fill(const struct device *dev, const uint8_t *t
 {
 	struct uart_rh850_rlin3_data *data = dev->data;
 	rlin3_uart_instance_ctrl_t *fsp_ctrl = data->fsp_ctrl;
+	k_spinlock_key_t key;
+	int sent;
+
+	if (size <= 0) {
+		return 0;
+	}
+
+	/* Avoid a race with the TXI interrupt, which clears tx_busy and puts the lock */
+	key = k_spin_lock(&data->lock);
+
+	if (data->int_data.tx_busy) {
+		k_spin_unlock(&data->lock, key);
+		return 0;
+	}
+
+	/* Keep the system out of suspend-to-idle until TXI */
+	pm_policy_state_lock_get(PM_STATE_SUSPEND_TO_IDLE, PM_ALL_SUBSTATES);
+	/* Cleared by the TXI interrupt once the byte has been transmitted */
+	data->int_data.tx_busy = true;
 
 	fsp_ctrl->tx_src_bytes = size;
 	fsp_ctrl->p_tx_src = tx_data;
 
 	rlin3_uart_txi_isr();
 	data->int_data.txi_flag = false;
+	sent = size - (int)fsp_ctrl->tx_src_bytes;
 
-	return (size - fsp_ctrl->tx_src_bytes);
+	k_spin_unlock(&data->lock, key);
+
+	return sent;
 }
 
 static int uart_rh850_rlin3_fifo_read(const struct device *dev, uint8_t *rx_data, const int size)
@@ -260,6 +305,8 @@ static void uart_rh850_rlin3_irq_rx_enable(const struct device *dev)
 	uart_cfg_t *fsp_cfg = data->fsp_cfg;
 
 	data->int_data.irq_rx_enable = true;
+	/* Keep the module clocked while RX is enabled so that RXI can wake the CPU */
+	pm_device_busy_set(dev);
 	irq_enable(fsp_cfg->rxi_irq);
 }
 
@@ -269,28 +316,36 @@ static void uart_rh850_rlin3_irq_rx_disable(const struct device *dev)
 
 	data->int_data.irq_rx_enable = false;
 	data->int_data.rxi_flag = false;
+	pm_device_busy_clear(dev);
 }
 
 static void uart_rh850_rlin3_irq_tx_enable(const struct device *dev)
 {
 	struct uart_rh850_rlin3_data *data = dev->data;
 	uart_cfg_t *fsp_cfg = data->fsp_cfg;
+	k_spinlock_key_t key;
+
+	/* Avoid a race with the TXI interrupt, which clears tx_busy */
+	key = k_spin_lock(&data->lock);
 
 	data->int_data.irq_tx_enable = true;
 	irq_enable(fsp_cfg->txi_irq);
 
-	/* Trigger transfer complete interrupt */
-	WRITE_BIT(*(data->txi_trigger_reg), 12, 1);
+	/* A byte in flight raises TXI on completion: trigger TXI only when idle */
+	if (!data->int_data.tx_busy) {
+		WRITE_BIT(*(data->txi_trigger_reg), 12, 1);
+	}
+
+	k_spin_unlock(&data->lock, key);
 }
 
 static void uart_rh850_rlin3_irq_tx_disable(const struct device *dev)
 {
 	struct uart_rh850_rlin3_data *data = dev->data;
-	uart_cfg_t *fsp_cfg = data->fsp_cfg;
 
+	/* TXI stays enabled so that tx_busy is cleared when the last byte completes */
 	data->int_data.irq_tx_enable = false;
 	data->int_data.txi_flag = false;
-	irq_disable(fsp_cfg->txi_irq);
 }
 
 static int uart_rh850_rlin3_irq_tx_ready(const struct device *dev)
@@ -337,6 +392,166 @@ static int uart_rh850_rlin3_irq_update(const struct device *dev)
 
 #endif /* CONFIG_UART_INTERRUPT_DRIVEN */
 
+#define RLIN3_PM_MODE_TIMEOUT_US 1000U
+
+/* Check whether the device is idle */
+static bool uart_rh850_rlin3_is_idle(const struct device *dev)
+{
+	struct uart_rh850_rlin3_data *data = dev->data;
+
+	return (data->fsp_ctrl->p_reg->LST_b.UTS == 0U);
+}
+
+/* Request an operation mode through LCUC and wait until LMST.OMM0 reports it */
+static int uart_rh850_rlin3_set_mode(R_RLN30_Type *reg, uint8_t lcuc)
+{
+	reg->LCUC = lcuc;
+
+	if (!WAIT_FOR(reg->LMST_b.OMM0 == (lcuc & R_RLN30_LCUC_OM0_Msk),
+		      RLIN3_PM_MODE_TIMEOUT_US, arch_nop())) {
+		return -ETIMEDOUT;
+	}
+
+	return 0;
+}
+
+static int uart_rh850_rlin3_suspend(const struct device *dev)
+{
+	const struct uart_rh850_rlin3_config *config = dev->config;
+	struct uart_rh850_rlin3_data *data = dev->data;
+	R_RLN30_Type *reg = data->fsp_ctrl->p_reg;
+	k_spinlock_key_t key;
+	int ret;
+
+	/* Block interrupts so that no new byte starts sending during the steps below */
+	key = k_spin_lock(&data->lock);
+
+	/* Suspend only when the device is idle */
+	if (!uart_rh850_rlin3_is_idle(dev)) {
+		ret = -EBUSY;
+		goto unlock;
+	}
+
+	/* LIN reset mode clears LUOER: keep both to restore on resume */
+	data->pm_lcuc = reg->LCUC;
+	data->pm_luoer = reg->LUOER;
+	/* LIN reset mode also clears LEST: accumulate unread errors for err_check() */
+	data->pm_lest |= reg->LEST;
+
+	/* Stop the receiver, which stays enabled while the RX interrupt is off */
+	ret = uart_rh850_rlin3_set_mode(reg, 0U);
+	if (ret != 0) {
+		goto restore;
+	}
+
+	/* Close the clock gate of this RLIN3 channel */
+	ret = clock_control_off(config->clock_dev, config->clock_subsys);
+	if (ret == 0) {
+		goto unlock;
+	}
+
+restore:
+	/* Leave the device active as it was before the suspend attempt */
+	(void)uart_rh850_rlin3_set_mode(reg, data->pm_lcuc);
+	reg->LUOER = data->pm_luoer;
+unlock:
+	k_spin_unlock(&data->lock, key);
+
+	return ret;
+}
+
+static int uart_rh850_rlin3_resume(const struct device *dev)
+{
+	const struct uart_rh850_rlin3_config *config = dev->config;
+	struct uart_rh850_rlin3_data *data = dev->data;
+	R_RLN30_Type *reg = data->fsp_ctrl->p_reg;
+	int ret;
+
+	ret = clock_control_on(config->clock_dev, config->clock_subsys);
+	if (ret != 0) {
+		return ret;
+	}
+
+	/* Leave LIN reset mode and re-enable transmission and reception */
+	ret = uart_rh850_rlin3_set_mode(reg, data->pm_lcuc);
+	if (ret != 0) {
+		/* Stay suspended as the PM core expects: back to reset mode, gate closed */
+		(void)uart_rh850_rlin3_set_mode(reg, 0U);
+		(void)clock_control_off(config->clock_dev, config->clock_subsys);
+		return ret;
+	}
+
+	reg->LUOER = data->pm_luoer;
+
+	return 0;
+}
+
+/* Configure the channel from reset and leave it suspended with the gate closed */
+static int uart_rh850_rlin3_turn_on(const struct device *dev)
+{
+	const struct uart_rh850_rlin3_config *config = dev->config;
+	struct uart_rh850_rlin3_data *data = dev->data;
+	const rlin3_uart_extended_cfg_t *fsp_config_extend = data->fsp_cfg->p_extend;
+	int ret;
+
+	/* FSP accesses the RLIN3 registers, which need the gate open */
+	ret = clock_control_on(config->clock_dev, config->clock_subsys);
+	if (ret < 0) {
+		LOG_ERR("UART module clock enable failed (err %d)", ret);
+		return ret;
+	}
+
+	if (FSP_SUCCESS != config->fsp_api->open(data->fsp_ctrl, data->fsp_cfg)) {
+		ret = -EIO;
+		goto clock_off;
+	}
+
+	if (FSP_SUCCESS != config->fsp_api->baudSet(data->fsp_ctrl,
+				fsp_config_extend->p_baud_setting)) {
+		ret = -EIO;
+		goto close;
+	}
+
+	/* Clear UART error status register */
+	eri_status_clear(data);
+
+	/* Save the configured mode for RESUME and close the gate */
+	ret = uart_rh850_rlin3_suspend(dev);
+	if (ret == 0) {
+		return 0;
+	}
+
+close:
+	(void)config->fsp_api->close(data->fsp_ctrl);
+clock_off:
+	/* Release the gate so a failed channel does not keep its module clocked */
+	(void)clock_control_off(config->clock_dev, config->clock_subsys);
+
+	return ret;
+}
+
+static int uart_rh850_rlin3_pm_action(const struct device *dev, enum pm_device_action action)
+{
+	int ret;
+
+	switch (action) {
+	case PM_DEVICE_ACTION_SUSPEND:
+		ret = uart_rh850_rlin3_suspend(dev);
+		break;
+	case PM_DEVICE_ACTION_RESUME:
+		ret = uart_rh850_rlin3_resume(dev);
+		break;
+	case PM_DEVICE_ACTION_TURN_ON:
+		ret = uart_rh850_rlin3_turn_on(dev);
+		break;
+	default:
+		ret = -ENOTSUP;
+		break;
+	}
+
+	return ret;
+}
+
 static DEVICE_API(uart, uart_rh850_rlin3_driver_api) = {
 	.poll_in = uart_rh850_rlin3_poll_in,
 	.poll_out = uart_rh850_rlin3_poll_out,
@@ -363,9 +578,6 @@ static DEVICE_API(uart, uart_rh850_rlin3_driver_api) = {
 static int uart_rh850_rlin3_init(const struct device *dev)
 {
 	const struct uart_rh850_rlin3_config *config = dev->config;
-	struct uart_rh850_rlin3_data *data = dev->data;
-	uart_cfg_t *fsp_cfg = data->fsp_cfg;
-	const rlin3_uart_extended_cfg_t *fsp_config_extend = fsp_cfg->p_extend;
 	int ret;
 
 	/* Configure dt provided device signals when available */
@@ -379,37 +591,36 @@ static int uart_rh850_rlin3_init(const struct device *dev)
 		return -ENODEV;
 	}
 
-	ret = clock_control_on(config->clock_dev, config->clock_subsys);
-	if (ret < 0) {
-		LOG_ERR("UART module clock enable failed (err %d)", ret);
-		return ret;
-	}
-
 	/* uart_rh850_rlin3_apply_config must be called first before open api */
 	ret = uart_rh850_rlin3_apply_config(dev);
 	if (ret < 0) {
 		return ret;
 	}
 
-	if (FSP_SUCCESS != config->fsp_api->open(data->fsp_ctrl, data->fsp_cfg)) {
-		return -EIO;
-	}
-
-	if (FSP_SUCCESS != config->fsp_api->baudSet(data->fsp_ctrl,
-				fsp_config_extend->p_baud_setting)) {
-		return -EIO;
-	}
-
-	/* Clear UART error status register */
-	eri_status_clear(data);
-
-	return 0;
+	/* TURN_ON configures the hardware, RESUME then opens the gate */
+	return pm_device_driver_init(dev, uart_rh850_rlin3_pm_action);
 }
 
 #if defined(CONFIG_UART_INTERRUPT_DRIVEN)
 static void uart_rh850_rlin3_txi_isr(const struct device *dev)
 {
 	struct uart_rh850_rlin3_data *data = dev->data;
+	k_spinlock_key_t key;
+
+	/* Lock against fifo_fill() and configure() running on another CPU */
+	key = k_spin_lock(&data->lock);
+
+	/* TXI also follows poll_out() bytes, which hold no lock */
+	if (data->int_data.tx_busy) {
+		data->int_data.tx_busy = false;
+		pm_policy_state_lock_put(PM_STATE_SUSPEND_TO_IDLE, PM_ALL_SUBSTATES);
+	}
+
+	k_spin_unlock(&data->lock, key);
+
+	if (!data->int_data.irq_tx_enable) {
+		return;
+	}
 
 	data->int_data.txi_flag = true;
 
@@ -637,8 +848,10 @@ static void uart_rh850_rlin3_event_handler(uart_callback_args_t *p_args)
 		UART_RH850_RLIN3_IRQ_INIT(n)                                                       \
 		return uart_rh850_rlin3_init(dev);                                                 \
 	}                                                                                          \
-	DEVICE_DT_INST_DEFINE(n, &uart_rh850_rlin3_init_##n, NULL, &uart_rh850_rlin3_data_##n,     \
-			      &uart_rh850_rlin3_config_##n, PRE_KERNEL_1,                          \
-			      CONFIG_SERIAL_INIT_PRIORITY, &uart_rh850_rlin3_driver_api);
+	PM_DEVICE_DT_INST_DEFINE(n, uart_rh850_rlin3_pm_action);                                   \
+	DEVICE_DT_INST_DEFINE(n, &uart_rh850_rlin3_init_##n, PM_DEVICE_DT_INST_GET(n),             \
+			      &uart_rh850_rlin3_data_##n, &uart_rh850_rlin3_config_##n,            \
+			      PRE_KERNEL_1, CONFIG_SERIAL_INIT_PRIORITY,                           \
+			      &uart_rh850_rlin3_driver_api);
 
 DT_INST_FOREACH_STATUS_OKAY(UART_RH850_INIT)
