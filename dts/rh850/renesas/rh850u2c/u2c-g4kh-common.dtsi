@@ -19,13 +19,32 @@
 			compatible = "renesas,g4kh";
 			reg = <0>;
 			device_type = "cpu";
+			cpu-power-states = <&u2c_runtime_idle &u2c_suspend_to_idle>;
 			status = "okay";
+		};
+
+		u2c_power_states: power-states {
+			u2c_runtime_idle: runtime-idle {
+				compatible = "zephyr,power-state";
+				power-state-name = "runtime-idle";
+				min-residency-us = <20>;
+				exit-latency-us = <2>;
+				zephyr,pm-device-disabled;
+			};
+
+			u2c_suspend_to_idle: suspend-to-idle {
+				compatible = "zephyr,power-state";
+				power-state-name = "suspend-to-idle";
+				min-residency-us = <200>;
+				exit-latency-us = <10>;
+			};
 		};
 
 		cpu1: cpu@1 {
 			compatible = "renesas,g4kh";
 			reg = <1>;
 			device_type = "cpu";
+			cpu-power-states = <&u2c_runtime_idle &u2c_suspend_to_idle>;
 			status = "disabled";
 		};
 	};
