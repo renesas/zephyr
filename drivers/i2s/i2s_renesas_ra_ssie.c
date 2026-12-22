@@ -507,6 +507,9 @@ static void renesas_ra_ssie_rx_callback(const struct device *dev)
 		goto free;
 	}
 
+	/* The block is queued: a late RX_FULL must not queue it again */
+	i2s_renesas_ra_release_stream(&dev_data->rx_stream);
+
 	if (dev_data->active_dir == I2S_DIR_RX) {
 		if (dev_data->state == I2S_STATE_STOPPING) {
 			goto stop;
@@ -555,6 +558,9 @@ stop:
 		dev_data->state = I2S_STATE_ERROR;
 		goto free;
 	}
+
+	/* The block is queued: a late RX_FULL must not queue it again */
+	i2s_renesas_ra_release_stream(&dev_data->rx_stream);
 
 	if (dev_data->active_dir == I2S_DIR_RX) {
 		if (dev_data->state == I2S_STATE_STOPPING) {
