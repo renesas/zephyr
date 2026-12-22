@@ -35,7 +35,12 @@ extern "C" {
  */
 static inline uint32_t arch_sys_bit_rev32(uint32_t x)
 {
+#if (__GNUC__ < 14)
+	__asm__("rbit %0, %1" : "=r"(x) : "r"(x));
+	return x;
+#else
 	return __rbit(x);
+#endif
 }
 
 /**
