@@ -116,7 +116,7 @@ static int phy_renesas_ct25205_set_plca_cfg(const struct device *dev, struct phy
 	R_ETHER_PHY_Write(data->p_ctrl, ETH_PHY_CT25205_REG_PLCABURST, reg_val);
 
 	R_ETHER_PHY_Read(data->p_ctrl, ETH_PHY_CT25205_REG_PLCACTRL0, &reg_val);
-	reg_val = reg_val | (plca_cfg->enable << 15U);
+	reg_val = (reg_val & ~BIT(15)) | ((uint32_t)plca_cfg->enable << 15U);
 	R_ETHER_PHY_Write(data->p_ctrl, ETH_PHY_CT25205_REG_PLCACTRL0, reg_val);
 
 	return 0;
