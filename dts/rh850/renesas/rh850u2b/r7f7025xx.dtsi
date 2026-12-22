@@ -120,6 +120,7 @@
 			clk-div = <0>;
 			interrupts = <330 1>;
 			interrupt-parent = <&intc2>;
+			pic = <&pic0>;
 			status = "disabled";
 		};
 
@@ -584,6 +585,7 @@
 			clk-div = <0>;
 			interrupts = <11 1>;
 			interrupt-parent = <&intc1_pe0>;
+			pic = <&pic0>;
 			status = "disabled";
 		};
 
@@ -598,6 +600,7 @@
 			clk-div = <0>;
 			interrupts = <346 1>;
 			interrupt-parent = <&intc2>;
+			pic = <&pic0>;
 			status = "disabled";
 		};
 
