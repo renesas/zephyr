@@ -680,6 +680,34 @@ static void renesas_ra_ssie_callback(i2s_callback_args_t *p_args)
 	}
 }
 
+/*
+ * On a transmit underflow, FSP's error ISR reads what is left in the RX FIFO into the receive
+ * buffer and stops the SSIE, but does not raise I2S_EVENT_RX_FULL when that read completes the
+ * buffer. Raise it here, before the IDLE event can restart the transfer. Without DTC only: with
+ * DTC, the FIFO level does not show whether the DTC part of the buffer is complete.
+ */
+static void renesas_ra_ssie_int_isr(void)
+{
+	IRQn_Type irq = R_FSP_CurrentIrqGet();
+	ssi_instance_ctrl_t *fsp_ctrl = R_FSP_IsrContextGet(irq);
+	bool rx_complete = !IS_ENABLED(CONFIG_I2S_RENESAS_RA_SSIE_DTC) &&
+			   fsp_ctrl->p_reg->SSISR_b.IIRQ == 0U &&
+			   fsp_ctrl->p_reg->SSISR_b.TUIRQ == 1U &&
+			   fsp_ctrl->p_reg->SSISR_b.ROIRQ == 0U && fsp_ctrl->p_rx_dest != NULL &&
+			   fsp_ctrl->p_reg->SSIFSR_b.RDC >= fsp_ctrl->rx_dest_samples;
+
+	ssi_int_isr();
+
+	if (rx_complete) {
+		i2s_callback_args_t args = {
+			.event = I2S_EVENT_RX_FULL,
+			.p_context = fsp_ctrl->p_context,
+		};
+
+		renesas_ra_ssie_callback(&args);
+	}
+}
+
 static int renesas_ra_ssie_start_transfer(const struct device *dev, enum i2s_dir dir)
 {
 	struct renesas_ra_ssie_data *const dev_data = dev->data;
@@ -1302,7 +1330,8 @@ static DEVICE_API(i2s, i2s_renesas_ra_drv_api) = {
 			EVENT_SSI_INT(DT_INST_PROP(index, channel));                               \
 		BSP_ASSIGN_EVENT_TO_CURRENT_CORE(EVENT_SSI_INT(DT_INST_PROP(index, channel)));     \
 		IRQ_CONNECT(DT_INST_IRQ_BY_NAME(index, ssi_if, irq),                               \
-			    DT_INST_IRQ_BY_NAME(index, ssi_if, priority), ssi_int_isr, (NULL), 0); \
+			    DT_INST_IRQ_BY_NAME(index, ssi_if, priority), renesas_ra_ssie_int_isr, \
+			    (NULL), 0);                                                            \
 		irq_enable(DT_INST_IRQ_BY_NAME(index, ssi_if, irq));                               \
 	}                                                                                          \
 	PINCTRL_DT_INST_DEFINE(index);                                                             \
