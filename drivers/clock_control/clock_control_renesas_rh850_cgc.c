@@ -47,6 +47,9 @@
  */
 #define RH850_CGC_MSR_BIT_MAX 31U
 
+/* Number of module standby registers, indexed by RH850_MODULE_* */
+#define RH850_CGC_GATE_MODULE_COUNT (RH850_MODULE_DFA + 1)
+
 /* DT uses physical division factors; runtime payloads retain HAL encodings. */
 struct rh850_cgc_pclk_dt_cfg {
 	uint32_t clock_id;
@@ -64,6 +67,8 @@ struct rh850_cgc_data {
 	cgc_instance_ctrl_t cgc_ctrl;
 	atomic_t open_state;
 	uint32_t pclk_cfg_applied_mask;
+	/* Number of on() requests not yet balanced by off(), per module gate */
+	uint8_t gate_users[RH850_CGC_GATE_MODULE_COUNT][RH850_CGC_MSR_BIT_MAX + 1U];
 	struct k_spinlock lock;
 };
 
@@ -232,37 +237,98 @@ static int rh850_cgc_open(const struct device *dev)
 	return rh850_cgc_fsp_err_to_errno(err);
 }
 
-/** Enable one peripheral module gate through the portable HAL. */
+/**
+ * Enable one peripheral module gate through the portable HAL.
+ *
+ * Several devices can share one gate (for example all ADCK units use the
+ * IFC, ABFG and AIR gates), so gates are reference counted: the first on()
+ * opens the gate and the last off() closes it.
+ *
+ * The MSR update is a read-modify-write inside the MSRKCPROT unlock and
+ * relock, so module gate updates are serialized with the driver lock.
+ */
 static int rh850_cgc_pclk_gate_on(const struct device *dev, clock_control_subsys_t sys)
 {
+	struct rh850_cgc_data *data = dev->data;
 	uint32_t module = rh850_cgc_subsys_module(sys);
 	uint32_t channel = rh850_cgc_subsys_channel(sys);
+	k_spinlock_key_t key;
 	fsp_err_t err;
+	bool module_standby;
+	int ret = 0;
 
-	ARG_UNUSED(dev);
-
-	if (channel > RH850_CGC_MSR_BIT_MAX) {
+	if ((module >= RH850_CGC_GATE_MODULE_COUNT) || (channel > RH850_CGC_MSR_BIT_MAX)) {
 		return -EINVAL;
 	}
 
-	err = RP_BSP_ModuleStandbyEnableById(module, channel);
-	return rh850_cgc_fsp_err_to_errno(err);
+	key = k_spin_lock(&data->lock);
+
+	if (data->gate_users[module][channel] == UINT8_MAX) {
+		k_spin_unlock(&data->lock, key);
+		return -EOVERFLOW;
+	}
+
+	if (data->gate_users[module][channel] == 0U) {
+		err = RP_BSP_ModuleStandbyEnableById(module, channel);
+		if (err != FSP_SUCCESS) {
+			ret = rh850_cgc_fsp_err_to_errno(err);
+			goto unlock;
+		}
+
+		/* Read the gate back */
+		err = RP_BSP_ModuleStandbyStatusGetById(module, channel, &module_standby);
+		if (err != FSP_SUCCESS) {
+			ret = rh850_cgc_fsp_err_to_errno(err);
+			goto unlock;
+		}
+
+		/* Still in standby: the gate did not open */
+		if (module_standby) {
+			ret = -EIO;
+			goto unlock;
+		}
+
+		/* Read the key-code protection back: MSR writes must be locked again */
+		if (R_SYS0_STBC->MSRKCPROT != 0U) {
+			ret = -EIO;
+			goto unlock;
+		}
+	}
+
+	data->gate_users[module][channel]++;
+
+unlock:
+	k_spin_unlock(&data->lock, key);
+
+	return ret;
 }
 
-/** Disable one peripheral module gate through the portable HAL. */
+/** Release one peripheral module gate; the last user, or an off() with no user, closes it. */
 static int rh850_cgc_pclk_gate_off(const struct device *dev, clock_control_subsys_t sys)
 {
+	struct rh850_cgc_data *data = dev->data;
 	uint32_t module = rh850_cgc_subsys_module(sys);
 	uint32_t channel = rh850_cgc_subsys_channel(sys);
-	fsp_err_t err;
+	k_spinlock_key_t key;
+	fsp_err_t err = FSP_SUCCESS;
 
-	ARG_UNUSED(dev);
-
-	if (channel > RH850_CGC_MSR_BIT_MAX) {
+	if ((module >= RH850_CGC_GATE_MODULE_COUNT) || (channel > RH850_CGC_MSR_BIT_MAX)) {
 		return -EINVAL;
 	}
 
-	err = RP_BSP_ModuleStandbyDisableById(module, channel);
+	key = k_spin_lock(&data->lock);
+
+	/* With no user, still write standby so that off() always leaves the gate closed */
+	if (data->gate_users[module][channel] <= 1U) {
+		err = RP_BSP_ModuleStandbyDisableById(module, channel);
+	}
+
+	if ((err == FSP_SUCCESS) && (data->gate_users[module][channel] > 0U)) {
+		data->gate_users[module][channel]--;
+	}
+
+	k_spin_unlock(&data->lock, key);
+
 	return rh850_cgc_fsp_err_to_errno(err);
 }
 
