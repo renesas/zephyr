@@ -26,4 +26,5 @@ supported:
   - can
   - psi5
   - sent
+  - smp
 vendor: renesas

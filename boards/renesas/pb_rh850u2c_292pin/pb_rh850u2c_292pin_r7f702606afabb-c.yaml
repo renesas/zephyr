@@ -27,4 +27,5 @@ supported:
   - i2c
   - i2s
   - sent
+  - smp
 vendor: renesas

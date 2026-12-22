@@ -24,4 +24,5 @@ supported:
   - can
   - clock
   - sent
+  - smp
 vendor: renesas

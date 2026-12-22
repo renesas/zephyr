@@ -25,4 +25,5 @@ supported:
   - clock
   - sent
   - psi5
+  - smp
 vendor: renesas

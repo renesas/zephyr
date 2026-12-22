@@ -22,4 +22,5 @@ supported:
   - pwm
   - can
   - ethernet
+  - smp
 vendor: renesas

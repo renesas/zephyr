@@ -24,4 +24,5 @@ supported:
   - adc
   - can
   - clock
+  - smp
 vendor: renesas
