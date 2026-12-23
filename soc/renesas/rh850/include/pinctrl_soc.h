@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#ifndef ZEPHYR_SOC_RENESAS_RH850_COMMON_PINCTRL_SOC_H_
-#define ZEPHYR_SOC_RENESAS_RH850_COMMON_PINCTRL_SOC_H_
+#ifndef ZEPHYR_SOC_RENESAS_RH850_INCLUDE_PINCTRL_SOC_H_
+#define ZEPHYR_SOC_RENESAS_RH850_INCLUDE_PINCTRL_SOC_H_
 
 #include <zephyr/devicetree.h>
 #include <zephyr/types.h>
@@ -275,4 +275,4 @@ static const uint32_t rh850_input_buffer_tbl[] = {
 	((pincfg & (RH850_PORT_PCRn_m_PCR_PIBC_Msk | RH850_PORT_PCRn_m_PCR_PIS_Msk |               \
 		RH850_PORT_PCRn_m_PCR_PISA_Msk)) >> RH850_PORT_PCRn_m_PCR_PIBC_POS)
 
-#endif /* ZEPHYR_SOC_RENESAS_RH850_COMMON_PINCTRL_SOC_H_ */
+#endif /* ZEPHYR_SOC_RENESAS_RH850_INCLUDE_PINCTRL_SOC_H_ */
