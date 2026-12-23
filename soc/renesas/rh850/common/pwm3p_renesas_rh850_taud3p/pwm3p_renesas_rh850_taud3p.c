@@ -95,6 +95,8 @@ struct pwm_rh850_taud3p_data {
 	uint32_t duty_u;
 	uint32_t duty_v;
 	uint32_t duty_w;
+	/* Set when a period change could not write the rescaled duty cycles to the hardware. */
+	bool duty_reapply_pending;
 	bool output_enabled;
 
 	/* State of pwm3p_set_callback(). The callback runs from the per-period interrupt and is
@@ -547,35 +549,39 @@ static int pwm3p_rh850_set_period_cycles(const struct device *dev, uint32_t peri
 		return -EINVAL;
 	}
 
-	/* Nothing to do if the period does not change. */
-	if (period_cycles == old_period) {
+	/* Nothing to do if the period does not change and no duty rewrite is left to do. */
+	if ((period_cycles == old_period) && !data->duty_reapply_pending) {
 		return 0;
 	}
 
-	err = g_timer_on_taud.periodSet((timer_ctrl_t *)&data->master_pwm_ctrl, period_cycles);
-	if (err != FSP_SUCCESS) {
-		LOG_ERR("%s: period update failed: %d", dev->name, err);
-		return pwm3p_fsp_err_to_errno(err);
+	if (period_cycles != old_period) {
+		err = g_timer_on_taud.periodSet((timer_ctrl_t *)&data->master_pwm_ctrl,
+						period_cycles);
+		if (err != FSP_SUCCESS) {
+			LOG_ERR("%s: period update failed: %d", dev->name, err);
+			return pwm3p_fsp_err_to_errno(err);
+		}
+
+		data->master_pwm_cfg.period_counts = period_cycles;
+		data->period_counts = period_cycles;
+
+		/* The duty cycles are counts relative to the period, so they are rescaled to
+		 * keep the same ratio. The cache is updated first so that it holds the intended
+		 * state even if the write below fails.
+		 */
+		data->duty_u = pwm3p_duty_rescale(data->duty_u, old_period, period_cycles,
+						  data->deadtime_counts);
+		data->duty_v = pwm3p_duty_rescale(data->duty_v, old_period, period_cycles,
+						  data->deadtime_counts);
+		data->duty_w = pwm3p_duty_rescale(data->duty_w, old_period, period_cycles,
+						  data->deadtime_counts);
 	}
 
-	data->master_pwm_cfg.period_counts = period_cycles;
-	data->period_counts = period_cycles;
-
-	/* The duty cycles are counts relative to the period, so they are rescaled to keep the
-	 * same ratio. The cache is updated first so that it holds the intended state even if
-	 * the write below fails.
-	 */
-	data->duty_u = pwm3p_duty_rescale(data->duty_u, old_period, period_cycles,
-					  data->deadtime_counts);
-	data->duty_v = pwm3p_duty_rescale(data->duty_v, old_period, period_cycles,
-					  data->deadtime_counts);
-	data->duty_w = pwm3p_duty_rescale(data->duty_w, old_period, period_cycles,
-					  data->deadtime_counts);
-
 	ret = pwm3p_duty_apply(dev, data->duty_u, data->duty_v, data->duty_w);
+	data->duty_reapply_pending = (ret < 0);
 	if (ret < 0) {
-		LOG_ERR("%s: period changed to %u but duty re-application failed (%d), call "
-			"pwm3p_set_duty_cycles() again", dev->name, period_cycles, ret);
+		LOG_ERR("%s: period changed to %u but duty re-application failed (%d), retry the "
+			"call after the next PWM period", dev->name, period_cycles, ret);
 		return ret;
 	}
 
@@ -611,6 +617,7 @@ static int pwm3p_rh850_set_duty_cycles(const struct device *dev, uint32_t duty_u
 	data->duty_u = duty_u;
 	data->duty_v = duty_v;
 	data->duty_w = duty_w;
+	data->duty_reapply_pending = false;
 
 	return 0;
 }
@@ -688,9 +695,12 @@ static int pwm3p_rh850_set_callback(const struct device *dev, pwm3p_callback_t c
 		return -ENOTSUP;
 	}
 
+	/* Stop the interrupt first so the handler never sees a callback that does not match its
+	 * user data.
+	 */
+	irq_disable(config->cycle_end_irq);
+
 	if (callback == NULL) {
-		/* Stop the interrupt first so the callback is not called while it is cleared. */
-		irq_disable(config->cycle_end_irq);
 		data->app_callback = NULL;
 		data->app_callback_user_data = NULL;
 
