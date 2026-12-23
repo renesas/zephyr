@@ -1,0 +1,81 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/ {
+	zephyr,user {
+		io-channels = <&test_adc 0>, <&test_adc 1>, <&test_adc 2>, <&test_adc 3>;
+		select-readback-physical-channels = <TEST_SELECT0_READBACK_CHANNEL
+						     TEST_SELECT1_READBACK_CHANNEL>;
+	};
+};
+
+&test_adc {
+	pinctrl-0 = <&test_multiplexer_pins>;
+	pinctrl-names = "default";
+
+	vref-mv = <5000>;
+	channel-available-mask = <0xf>;
+
+	renesas,scan-group = <1>;
+	renesas,start-virtual-channel = <0>;
+	renesas,end-virtual-channel = <3>;
+	renesas,data-format = "12-bit-unsigned-right-justified";
+	renesas,trigger-method = "software";
+	renesas,wait-time-cycles = <2000>;
+	status = "okay";
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_VDD_1";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+		zephyr,vref-mv = <5000>;
+		renesas,virtual-channel = <0>;
+		renesas,physical-channel = <TEST_SELECT0_READBACK_CHANNEL>;
+		renesas,conversion-type = "mpx-normal";
+		renesas,mpx-value = <1>;
+		renesas,wait-table = <1>;
+	};
+
+	channel@1 {
+		reg = <1>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_VDD_1";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+		zephyr,vref-mv = <5000>;
+		renesas,virtual-channel = <1>;
+		renesas,physical-channel = <TEST_SELECT1_READBACK_CHANNEL>;
+	};
+
+	channel@2 {
+		reg = <2>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_VDD_1";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+		zephyr,vref-mv = <5000>;
+		renesas,virtual-channel = <2>;
+		renesas,physical-channel = <TEST_SELECT1_READBACK_CHANNEL>;
+		renesas,conversion-type = "mpx-normal";
+		renesas,mpx-value = <2>;
+		renesas,wait-table = <1>;
+	};
+
+	channel@3 {
+		reg = <3>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_VDD_1";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+		zephyr,vref-mv = <5000>;
+		renesas,virtual-channel = <3>;
+		renesas,physical-channel = <TEST_SELECT0_READBACK_CHANNEL>;
+	};
+};

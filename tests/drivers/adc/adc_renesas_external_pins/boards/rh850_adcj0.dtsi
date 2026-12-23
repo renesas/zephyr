@@ -1,0 +1,16 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/pic/renesas/pic-rh850-common.h>
+
+#define TEST_PIC_ADC_TRIG(sg, src) RH850_PIC_ADC_TRIG(ADC0, sg, RISING, src)
+
+test_multiplexer_pins: &adcj0_mpx_default {};
+
+test_trigger0_pins: &adcj0_trg0_default {};
+
+test_adc: &adcj0 {};
+
+#include "external_pins_common.dtsi"

@@ -1,0 +1,26 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+test_multiplexer_pins: &adcka_mpx_default {};
+
+test_trigger0_pins: &adcka_trg0_default {};
+
+test_adc: &adcka {
+	renesas,trigger-source = "external-pin";
+};
+
+&mspi0 {
+	status = "disabled";
+};
+
+&mspi1 {
+	status = "disabled";
+};
+
+&canfd0 {
+	status = "disabled";
+};
+
+#include "external_pins_common.dtsi"

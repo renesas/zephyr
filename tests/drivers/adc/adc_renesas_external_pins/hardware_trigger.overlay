@@ -1,0 +1,17 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+&test_adc {
+	pinctrl-0 = <&test_trigger0_pins>;
+	renesas,scan-group = <0>;
+	renesas,trigger-method = "hardware";
+};
+
+#ifdef TEST_PIC_ADC_TRIG
+&pic0 {
+	adc-trigger-selection = <TEST_PIC_ADC_TRIG(SG0, ADCTRG0)>;
+	status = "okay";
+};
+#endif

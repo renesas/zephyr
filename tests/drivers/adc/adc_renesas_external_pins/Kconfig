@@ -1,0 +1,30 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "Renesas ADC external multiplexer and trigger pin test"
+
+source "Kconfig.zephyr"
+
+config TEST_ADC_RENESAS_SELECT_HIGH_MIN_PERCENT
+	int "Minimum SELx readback of a logic one"
+	range 1 100
+	default 50
+	help
+	  Lowest reading, in percent of the ADC full scale, accepted for a
+	  SELx output driven high.
+
+config TEST_ADC_RENESAS_SELECT_LOW_MAX_PERCENT
+	int "Maximum SELx readback of a logic zero"
+	range 0 99
+	default 20
+	help
+	  Highest reading, in percent of the ADC full scale, accepted for a
+	  SELx output driven low.
+
+config TEST_ADC_RENESAS_TRIGGER_PULSE_US
+	int "Trigger pulse width"
+	range 1 1000
+	default 1000
+	help
+	  High time and low time, in microseconds, of each pulse driven on
+	  trigger-gpios.

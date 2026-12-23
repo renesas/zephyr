@@ -1,0 +1,27 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#define TEST_SELECT0_READBACK_CHANNEL 4
+#define TEST_SELECT1_READBACK_CHANNEL 5
+
+#include "rh850_adcj0.dtsi"
+
+&test_trigger0_pins {
+	group2 {
+		psels = <RH850_PSEL(PORT_20, 5, ALT_OUT5)>,
+			<RH850_PSEL(PORT_20, 6, ALT_OUT5)>,
+			<RH850_PSEL(PORT_20, 7, ALT_OUT5)>;
+	};
+};
+
+/ {
+	zephyr,user {
+		trigger-gpios = <&ioport20 15 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+&ioport20 {
+	status = "okay";
+};
