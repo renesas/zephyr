@@ -156,6 +156,11 @@ tests:
       - longan_nano
     integration_platforms:
       - gd32e103v_eval
+  sample.drivers.watchdog.rcar_swdt:
+    extra_args: EXTRA_DTC_OVERLAY_FILE=boards/rcar_ironhide_x5h_r8a78000_r52_swdt.overlay
+    extra_configs:
+      - CONFIG_BOOT_DELAY=2500
+    platform_allow: rcar_ironhide_x5h/r8a78000/r52
   sample.drivers.watchdog.nxp_s32_swt:
     build_only: true
     platform_allow:
