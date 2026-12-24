@@ -33,7 +33,7 @@ config RENESAS_RZA2M_DRW_D1_DLIST_INDIRECT
 config RENESAS_RZA2M_DRW_D1_POOL_SIZE
 	int "D1 SRAM pool size"
 	default 32768
-	range 1024 2097152
+	range 1024 4194304
 	help
 	  Total bytes reserved for D1 allocations, including per-allocation
 	  metadata. Only complete 32-byte blocks are usable. The allocator
