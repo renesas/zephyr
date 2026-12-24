@@ -622,7 +622,7 @@ static void counter_rcar_ostm_ovf_isr(const struct device *dev)
 	ostm_int_isr(data->fsp_ctrl);
 }
 
-#define RCAR_OSTM(idx) DT_DRV_INST(idx)
+#define RCAR_OSTM(idx) DT_INST_PARENT(idx)
 
 #define RCAR_OSTM_GET_IRQ_FLAGS(idx, irq_name) DT_IRQ_BY_NAME(RCAR_OSTM(idx), irq_name, flags)
 
@@ -651,8 +651,8 @@ static void counter_rcar_ostm_ovf_isr(const struct device *dev)
 				.channels = 1,                                                     \
 			},                                                                         \
 		.fsp_api = &g_timer_on_ostm,                                                       \
-		.clock_dev = DEVICE_DT_GET(DT_INST_CLOCKS_CTLR(inst)),                             \
-		.mod_clk = RCAR_DT_INST_CLOCKS_CELL_BY_IDX(inst, 0),                               \
+		.clock_dev = DEVICE_DT_GET(DT_CLOCKS_CTLR(RCAR_OSTM(inst))),                       \
+		.mod_clk = RCAR_DT_CLOCKS_CELL_BY_IDX(RCAR_OSTM(inst), 0),                         \
 	};                                                                                         \
 	static struct counter_rcar_ostm_data counter_rcar_ostm_data_##inst = {                     \
 		.fsp_cfg = &g_timer##inst##_cfg,                                                   \

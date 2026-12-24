@@ -335,4 +335,8 @@
 
 &ostm0 {
 	status = "okay";
+
+	counter {
+		status = "okay";
+	};
 };
