@@ -1,0 +1,11 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* The test initializes the SWDT after the RPU 2nd IPL has stopped it */
+&swdt {
+	status = "okay";
+	zephyr,deferred-init;
+};

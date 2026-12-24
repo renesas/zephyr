@@ -16,6 +16,15 @@ tests:
       - drivers
       - watchdog
     depends_on: watchdog
+  drivers.watchdog.reset_none_rcar_swdt:
+    platform_allow: rcar_ironhide_x5h/r8a78000/r52
+    extra_args: EXTRA_DTC_OVERLAY_FILE="boards/rcar_ironhide_x5h_r8a78000_r52_swdt.overlay"
+    extra_configs:
+      - CONFIG_BOOT_DELAY=2500
+    tags:
+      - drivers
+      - watchdog
+    depends_on: watchdog
   drivers.watchdog.reset_none_ewm:
     filter: dt_compat_enabled("nxp,ewm")
     platform_allow:

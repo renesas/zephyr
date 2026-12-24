@@ -169,6 +169,11 @@ tests:
     filter: dt_compat_enabled("ti,tps382x")
     platform_allow: mimxrt1050_evk/mimxrt1052/hyperflash
     extra_args: DTC_OVERLAY_FILE="boards/mimxrt1050_evk_ti_tps382x.overlay"
+  drivers.watchdog.rcar_swdt:
+    platform_allow: rcar_ironhide_x5h/r8a78000/r52
+    extra_args: EXTRA_DTC_OVERLAY_FILE="boards/rcar_ironhide_x5h_r8a78000_r52_swdt.overlay"
+    extra_configs:
+      - CONFIG_BOOT_DELAY=2500
   drivers.watchdog.nxp_sram_noecc:
     extra_args: EXTRA_DTC_OVERLAY_FILE="sram_noecc.overlay"
     platform_allow:
