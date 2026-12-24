@@ -46,3 +46,11 @@ tests:
       - sixg301_rb4407a
     extra_configs:
       - CONFIG_PM=y
+  drivers.watchdog.wdt_error_cases_rcar_swdt:
+    platform_allow: rcar_ironhide_x5h/r8a78000/r52
+    extra_args: EXTRA_DTC_OVERLAY_FILE="boards/rcar_ironhide_x5h_r8a78000_r52_swdt.overlay"
+    extra_configs:
+      - CONFIG_BOOT_DELAY=2500
+      - CONFIG_TEST_WDT_FLAG_RESET_NONE_SUPPORTED=y
+      # 65536 counts with divider 4096 at OSCCLK 130209 Hz
+      - CONFIG_TEST_WDT_WINDOW_MAX_ALLOWED=0x1F7505
