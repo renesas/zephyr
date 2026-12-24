@@ -6,5 +6,5 @@ config SOC_SERIES_RZA2M
 	select CPU_CORTEX_A9
 	select NEON
 	select VFP_DP_D32
-	select ATOMIC_OPERATIONS_C
+	select ATOMIC_OPERATIONS_C if !DCACHE
 	select SOC_RESET_HOOK
