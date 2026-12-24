@@ -9,3 +9,35 @@ config WDT_RENESAS_RCAR
 	select USE_RCARSOC_DRV_ECM
 	help
 	  Enable Window Watchdog Timer driver for Renesas R-Car
+
+menuconfig WDT_RENESAS_RCAR_SWDT
+	bool "System Watchdog Timer Driver for Renesas R-Car"
+	default y
+	depends on DT_HAS_RENESAS_RCAR_SWDT_ENABLED
+	select USE_RCARSOC_DRV_WATCHDOG
+	select RESET
+	select SYSCON
+	help
+	  Enable System Watchdog Timer driver for Renesas R-Car
+
+	  wdt_setup() with WDT_FLAG_RESET_SOC clears the flag that records an
+	  earlier SWDT reset (RESF.SRES1F5), so read the reset cause before
+	  starting the watchdog.
+
+if WDT_RENESAS_RCAR_SWDT
+
+config WDT_RENESAS_RCAR_SWDT_INIT_DELAY_MS
+	int "SWDT initialization delay in milliseconds"
+	default 2000
+	range 0 10000
+	help
+	  Delay the driver initialization. This is useful when the bootloader
+	  is using the watchdog, allowing initialization to be deferred until
+	  the bootloader has finished using it. 0 disables the delay.
+	  Every watchdog API call returns -EAGAIN until the delay expires, and
+	  -EIO if the bootloader is still using the watchdog at that time.
+	  Users that do not retry on -EAGAIN, such as the task watchdog, must
+	  start after the delay, or use zephyr,deferred-init, which ignores
+	  this option.
+
+endif # WDT_RENESAS_RCAR_SWDT
