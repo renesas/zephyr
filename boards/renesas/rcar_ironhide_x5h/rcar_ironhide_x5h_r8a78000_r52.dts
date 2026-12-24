@@ -282,6 +282,11 @@
 	clock-frequency = <DT_FREQ_K(712500)>;
 };
 
+/* Main OSC 16.6666 MHz (X5) / 128 = 130208.33 Hz, rounded up */
+&oscclk {
+	clock-frequency = <130209>;
+};
+
 &adg0 {
 	pinctrl-0 = <&audio_clka_default &audio0_clkout0_default>;
 	pinctrl-names = "default";
