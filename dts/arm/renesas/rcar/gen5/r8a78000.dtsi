@@ -516,6 +516,13 @@
 					  "ch12", "ch13", "ch14", "ch15";
 		};
 
+		swdt: watchdog@1c050000 {
+			interrupts = <GIC_SPI 675 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clocks = <&oscclk>;
+			resets = <&scmi_reset R8A78000_RESET_SWDT0>,
+				 <&scmi_reset R8A78000_RESET_SWDT1>;
+		};
+
 		wwdt0: watchdog@1c100000 {
 			interrupts = <GIC_SPI 655 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
 			clocks = <&rclk>;
@@ -1534,6 +1541,12 @@
 		};
 
 		audio_clk_c: audio-clk-c {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <0>;
+		};
+
+		oscclk: oscclk {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
 			clock-frequency = <0>;

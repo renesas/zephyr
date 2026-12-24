@@ -1065,6 +1065,18 @@
 			status = "disabled";
 		};
 
+		rst: syscon@c1320000 {
+			compatible = "syscon";
+			reg = <0xc1320000 0x500>;
+		};
+
+		swdt: watchdog@1c050000 {
+			compatible = "renesas,rcar-swdt";
+			reg = <0x1c050000 0xc>;
+			renesas,rst = <&rst>;
+			status = "disabled";
+		};
+
 		wwdt0: watchdog@1c100000 {
 			compatible = "renesas,rcar-wwdt";
 			reg = <0x1c100000 0x18>;
