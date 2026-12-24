@@ -586,7 +586,7 @@ config USE_RCARSOC_DRV_MFIS
 config USE_RCARSOC_DRV_WATCHDOG
 	bool
 	help
-	  Enable RCAR hal WWWDT driver
+	  Enable RCAR hal WWDT and SWDT drivers
 
 config USE_RCARSOC_DRV_ECM
 	bool
