@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+description: Renesas R-Car System Watchdog Timer (SWDT)
+
+compatible: "renesas,rcar-swdt"
+
+include: [base.yaml, "reset-device.yaml"]
+
+properties:
+  reg:
+    required: true
+
+  renesas,rst:
+    type: phandle
+    required: true
+    description: Reset Controller syscon node
+
+  interrupts:
+    required: true
+    description: SWDT overflow interrupt
+
+  clocks:
+    required: true
+    description: Counter clock
+
+  resets:
+    required: true
+    description: The two module reset domains of the SWDT
