@@ -4,11 +4,9 @@
  */
 
 #include <zephyr/device.h>
-#include <zephyr/spinlock.h>
 #include <zephyr/drivers/timer/system_timer.h>
 #include <zephyr/drivers/clock_control.h>
 #include <zephyr/irq.h>
-#include <zephyr/sys/clock.h>
 #include <zephyr/logging/log.h>
 #include <r_ostm.h>
 
@@ -17,23 +15,6 @@ LOG_MODULE_REGISTER(renesas_rh850_ostm_timer);
 #define DT_DRV_COMPAT renesas_rh850_ostm_timer
 #define TIMER_NODE    DT_INST_PARENT(0)
 #define TIMER_REG     ((R_OSTMn_Type *)DT_REG_ADDR(TIMER_NODE))
-#define COUNTER_MAX   (~(uint32_t)0)
-
-/*
- * Tick <-> cycle:
- *
- *  - CONFIG_SYS_CLOCK_TICKS_PER_SEC: System tick frequency (in ticks/second)
- *  - CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC: System clock's h/w timer frequency
- *
- *  => CYC_PER_TICK = cycle / tick
- */
-/* Compute MAX_TICK, CYC_PER_TICK at driver init to avoid recomputing in function calls  */
-static uint64_t max_tick;
-static uint32_t cyc_per_tick;
-static uint32_t counter_half_span;
-#define MAX_TICKS         max_tick
-#define CYC_PER_TICK      cyc_per_tick
-#define COUNTER_HALF_SPAN counter_half_span
 
 #if defined(CONFIG_TEST)
 const int32_t z_sys_timer_irq_for_test = DT_IRQN(TIMER_NODE);
@@ -48,8 +29,31 @@ void smp_timer_init(void)
 }
 #endif
 
-static void ostm_irq_handler(timer_callback_args_t *arg);
-static void ostm_period_set(uint32_t period_counts);
+/*
+ * OSTM in free-run mode: a 32-bit up-counter (CNT) with an absolute compare
+ * register (CMP) that raises the interrupt only when CNT equals CMP, so a
+ * target written after CNT has passed it is missed for a whole counter period.
+ * CMP must lead CNT by more than one count for the match to be caught.
+ */
+#define TIMER_CORE_BACKEND_COMPARE_EXACT
+#define TIMER_CORE_COUNTER_WIDTH     32
+#define TIMER_CORE_ALARM_LEAD_CYCLES 2
+
+static inline uint32_t timer_driver_cycle_get(void)
+{
+	return TIMER_REG->OSTMnCNT;
+}
+
+static inline void timer_driver_set_compare(uint32_t cycles)
+{
+	TIMER_REG->OSTMnCMP = cycles;
+}
+
+#include "system_timer_generic.h"
+
+BUILD_ASSERT(CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC % CONFIG_SYS_CLOCK_TICKS_PER_SEC == 0,
+	     "OSTM clock must be an integer multiple of the tick rate");
+
 void ostm_int_isr(void);
 
 static const struct device *g_os_timer_dev = DEVICE_DT_INST_GET(0);
@@ -63,8 +67,6 @@ struct rh850_os_timer_config {
 struct rh850_os_timer_data {
 	timer_cfg_t *fsp_cfg;
 	timer_ctrl_t *fsp_ctrl;
-	struct k_spinlock lock;
-	uint32_t last_cycle;
 };
 
 void rh850_os_timer_ostm_isr(const struct device *arg)
@@ -77,132 +79,24 @@ static void ostm_irq_handler(timer_callback_args_t *arg)
 {
 	ARG_UNUSED(arg);
 
-	struct rh850_os_timer_data *data = (struct rh850_os_timer_data *)g_os_timer_dev->data;
-	k_spinlock_key_t key = k_spin_lock(&data->lock);
-
-	uint32_t now_cycle = sys_clock_cycle_get_32();
-	uint32_t delta_ticks = (now_cycle - data->last_cycle) / CYC_PER_TICK;
-
-	data->last_cycle += delta_ticks * CYC_PER_TICK;
-
-	if (!IS_ENABLED(CONFIG_TICKLESS_KERNEL)) {
-		uint32_t next_cycle = data->last_cycle + CYC_PER_TICK;
-
-		ostm_period_set(next_cycle);
-	} else {
-		irq_disable(DT_IRQN(TIMER_NODE));
-	}
-	k_spin_unlock(&data->lock, key);
-
-	/* Announce to the kernel */
-	sys_clock_announce(delta_ticks);
-}
-
-static void ostm_period_set(uint32_t period_counts)
-{
-	TIMER_REG->OSTMnCMP = period_counts;
-	uint32_t now = sys_clock_cycle_get_32();
-
-	/* Ensure compare value is not set in the past count */
-	if ((int32_t)(period_counts - now) <= 1) {
-		uint32_t bump = 1;
-
-		do {
-			bump <<= 1;
-			period_counts = now + bump;
-			TIMER_REG->OSTMnCMP = period_counts;
-			now = sys_clock_cycle_get_32();
-
-		} while ((((int32_t)(period_counts - now)) <= 1));
-	}
-
-	/* Update period member of FSP timer ctrl struct */
-	struct rh850_os_timer_data *data = (struct rh850_os_timer_data *)g_os_timer_dev->data;
-	ostm_instance_ctrl_t *g_timer0_ctrl = (ostm_instance_ctrl_t *)data->fsp_ctrl;
-
-	g_timer0_ctrl->period = period_counts;
-}
-
-void sys_clock_set_timeout(uint32_t ticks, bool idle)
-{
-	ARG_UNUSED(idle);
-
-	if (!IS_ENABLED(CONFIG_TICKLESS_KERNEL)) {
-		return;
-	}
-
-	struct rh850_os_timer_data *data = (struct rh850_os_timer_data *)g_os_timer_dev->data;
-
-	k_spinlock_key_t key = k_spin_lock(&data->lock);
-
-	/* Clamp the ticks value to a valid range */
-	ticks = CLAMP(ticks, 1U, (uint32_t)MAX_TICKS) - 1U;
-
-	/* Calculate the timer delay in cycles */
-	uint32_t now = sys_clock_cycle_get_32();
-	uint32_t elapsed = now - data->last_cycle;
-	uint32_t delay_cycles = ticks * CYC_PER_TICK;
-
-	/* Force tick interrupt as soon as possible if
-	 * there has been no call to sys_clock_announce
-	 * for more than half the 32-bit timer duration.
-	 * This is to prevent losing of timer rollover
-	 * event.
-	 */
-	if (elapsed >= COUNTER_HALF_SPAN) {
-		delay_cycles = 0;
-	}
-
-	/* Adjust delay to align with tick boundaries */
-	delay_cycles += elapsed;
-	delay_cycles = DIV_ROUND_UP(delay_cycles, CYC_PER_TICK) * CYC_PER_TICK;
-	delay_cycles -= elapsed;
-
-	uint32_t next_cycle = now + delay_cycles;
-
-	ostm_period_set(next_cycle);
-
-	k_spin_unlock(&data->lock, key);
-	irq_enable(DT_IRQN(TIMER_NODE));
-}
-
-uint32_t sys_clock_elapsed(void)
-{
-	if (!IS_ENABLED(CONFIG_TICKLESS_KERNEL)) {
-		return 0;
-	}
-
-	struct rh850_os_timer_data *data = (struct rh850_os_timer_data *)g_os_timer_dev->data;
-	k_spinlock_key_t key = k_spin_lock(&data->lock);
-	uint32_t delta_cycles = sys_clock_cycle_get_32() - data->last_cycle;
-	uint32_t delta_ticks = delta_cycles / CYC_PER_TICK;
-
-	k_spin_unlock(&data->lock, key);
-
-	return delta_ticks;
+	/* ostm_int_isr() has already cleared the interrupt status. */
+	timer_core_announce();
 }
 
 void sys_clock_disable(void)
 {
-	struct rh850_os_timer_config *config =
-		(struct rh850_os_timer_config *)g_os_timer_dev->config;
-	struct rh850_os_timer_data *data = (struct rh850_os_timer_data *)g_os_timer_dev->data;
+	const struct rh850_os_timer_config *config = g_os_timer_dev->config;
+	struct rh850_os_timer_data *data = g_os_timer_dev->data;
 
 	config->fsp_api->close(data->fsp_ctrl);
-}
-
-uint32_t sys_clock_cycle_get_32(void)
-{
-	return TIMER_REG->OSTMnCNT;
 }
 
 static int sys_clock_driver_init(void)
 {
 	fsp_err_t ret;
 	int err;
-	struct rh850_os_timer_config *config =
-		(struct rh850_os_timer_config *)g_os_timer_dev->config;
-	struct rh850_os_timer_data *data = (struct rh850_os_timer_data *)g_os_timer_dev->data;
+	const struct rh850_os_timer_config *config = g_os_timer_dev->config;
+	struct rh850_os_timer_data *data = g_os_timer_dev->data;
 
 	if (!device_is_ready(config->clock_dev)) {
 		LOG_ERR("OSTM clock device is not ready");
@@ -218,27 +112,28 @@ static int sys_clock_driver_init(void)
 	IRQ_CONNECT(DT_IRQN(TIMER_NODE), DT_IRQ(TIMER_NODE, priority), rh850_os_timer_ostm_isr,
 		    DEVICE_DT_INST_GET(0), 0);
 
-	data->last_cycle = 0;
-
-	cyc_per_tick = DIV_ROUND_UP(sys_clock_hw_cycles_per_sec(), CONFIG_SYS_CLOCK_TICKS_PER_SEC);
-	counter_half_span = COUNTER_MAX / 2;
-	max_tick = (COUNTER_HALF_SPAN - CYC_PER_TICK) / CYC_PER_TICK;
-
-	data->fsp_cfg->period_counts = CYC_PER_TICK;
+	data->fsp_cfg->period_counts = TIMER_CORE_CYC_PER_TICK;
 	ret = config->fsp_api->open(data->fsp_ctrl, data->fsp_cfg);
-
 	if (ret != FSP_SUCCESS) {
 		LOG_ERR("timer initialize failed");
 		return -EIO;
 	}
 
-	irq_enable(DT_IRQN(TIMER_NODE));
+	/* R_OSTM_Open() also enables the IRQ; keep it masked until
+	 * timer_core_init() has seeded the announce baseline.
+	 */
+	irq_disable(DT_IRQN(TIMER_NODE));
 
 	ret = config->fsp_api->start(data->fsp_ctrl);
 	if (ret != FSP_SUCCESS) {
 		LOG_ERR("timer start failed");
 		return -EIO;
 	}
+
+	timer_core_init();
+
+	/* Enable OSTM interrupts after initializing the timer core. */
+	irq_enable(DT_IRQN(TIMER_NODE));
 
 	return 0;
 }
@@ -256,7 +151,7 @@ static int sys_clock_driver_init(void)
 		.period_counts = 0,                                                                \
 		.channel = DT_PROP(TIMER_NODE, channel),                                           \
 		.p_callback = ostm_irq_handler,                                                    \
-		.p_context = (void *) DEVICE_DT_INST_GET(0),                                       \
+		.p_context = (void *)DEVICE_DT_INST_GET(0),                                        \
 		.p_extend = &g_timer0_extend,                                                      \
 		.cycle_end_ipl = DT_IRQ(TIMER_NODE, priority),                                     \
 		.cycle_end_irq = DT_IRQN(TIMER_NODE),                                              \
