@@ -1,4 +1,4 @@
-From a8afa43c62ab0a3e1f137d89f049abbada822a14 Mon Sep 17 00:00:00 2001
+From 51b8bcecf0e9e0b3d5ccd9030c9ae8a90c080d11 Mon Sep 17 00:00:00 2001
 From: Huy Le Anh <huy.le.ud@bp.renesas.com>
 Date: Wed, 23 Dec 2026 09:41:40 +0700
 Subject: [PATCH 01/14] feat(draw/dave2d): accelerate RGB565 fills and blits on
@@ -11,9 +11,9 @@ Signed-off-by: Huy Le Anh <huy.le.ud@bp.renesas.com>
 ---
  lv_conf_template.h                            |  14 +
  src/draw/renesas/dave2d/lv_draw_dave2d.c      | 312 ++++++++++++++++--
- src/draw/renesas/dave2d/lv_draw_dave2d.h      |  15 +-
+ src/draw/renesas/dave2d/lv_draw_dave2d.h      |   9 +
  src/draw/renesas/dave2d/lv_draw_dave2d_line.c |   2 -
- 4 files changed, 315 insertions(+), 28 deletions(-)
+ 4 files changed, 310 insertions(+), 27 deletions(-)
 
 diff --git a/lv_conf_template.h b/lv_conf_template.h
 index 20cae19b1..1e54f04ac 100644
@@ -506,14 +506,13 @@ index b2cc57399..3ee217238 100644
  
      return result;
 diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d.h b/src/draw/renesas/dave2d/lv_draw_dave2d.h
-index a46900b33..e448c93e1 100644
+index 62535d4f7..e448c93e1 100644
 --- a/src/draw/renesas/dave2d/lv_draw_dave2d.h
 +++ b/src/draw/renesas/dave2d/lv_draw_dave2d.h
-@@ -16,7 +16,20 @@ extern "C" {
+@@ -16,6 +16,15 @@ extern "C" {
  #include "../../../lvgl_public.h"
  #if LV_USE_DRAW_DAVE2D
  #include "../../lv_draw_private.h"
--#include <bsp_api.h>
 +#ifndef LV_DAVE2D_USE_D1_ALLOC
 +    #define LV_DAVE2D_USE_D1_ALLOC 0
 +#endif
@@ -523,14 +522,9 @@ index a46900b33..e448c93e1 100644
 +#if LV_DAVE2D_USE_D1_SYNC && !LV_DAVE2D_USE_D1_ALLOC
 +    #error "Synchronous D1 rendering requires D1 draw-buffer allocation"
 +#endif
-+#ifdef LV_DAVE2D_PLATFORM_INCLUDE
-+    #include LV_DAVE2D_PLATFORM_INCLUDE
-+#else
-+    #include <bsp_api.h>
-+#endif
- #include <dave_driver.h>
- 
- #if LV_USE_FLOAT
+ #ifdef LV_DAVE2D_PLATFORM_INCLUDE
+     #include LV_DAVE2D_PLATFORM_INCLUDE
+ #else
 diff --git a/src/draw/renesas/dave2d/lv_draw_dave2d_line.c b/src/draw/renesas/dave2d/lv_draw_dave2d_line.c
 index 60af61ef6..7df3d5967 100644
 --- a/src/draw/renesas/dave2d/lv_draw_dave2d_line.c
