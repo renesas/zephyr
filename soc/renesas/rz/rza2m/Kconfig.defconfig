@@ -37,4 +37,7 @@ configdefault USE_DT_CODE_PARTITION
 configdefault BUILD_OUTPUT_HEX
 	default y
 
+configdefault ARM_PL310
+	default n if !XIP
+
 endif # SOC_SERIES_RZA2M
