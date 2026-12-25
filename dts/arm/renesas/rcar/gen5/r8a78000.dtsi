@@ -1400,6 +1400,50 @@
 				 <&scmi_reset R8A78000_RESET_MPPHY31>;
 		};
 
+		kcrc0: crc@19100000 {
+			clocks = <&scmi_clk R8A78000_CLK_KCRC0>;
+		};
+
+		kcrc1: crc@19110000 {
+			clocks = <&scmi_clk R8A78000_CLK_KCRC1>;
+		};
+
+		kcrc2: crc@19120000 {
+			clocks = <&scmi_clk R8A78000_CLK_KCRC2>;
+		};
+
+		kcrc3: crc@19130000 {
+			clocks = <&scmi_clk R8A78000_CLK_KCRC3>;
+		};
+
+		kcrc4: crc@19140000 {
+			clocks = <&scmi_clk R8A78000_CLK_KCRC4>;
+		};
+
+		kcrc5: crc@19150000 {
+			clocks = <&scmi_clk R8A78000_CLK_KCRC5>;
+		};
+
+		kcrc6: crc@19160000 {
+			clocks = <&scmi_clk R8A78000_CLK_KCRC6>;
+		};
+
+		kcrc7: crc@19170000 {
+			clocks = <&scmi_clk R8A78000_CLK_KCRC7>;
+		};
+
+		kcrc8: crc@19180000 {
+			clocks = <&scmi_clk R8A78000_CLK_KCRC8>;
+		};
+
+		kcrc9: crc@19190000 {
+			clocks = <&scmi_clk R8A78000_CLK_KCRC9>;
+		};
+
+		kcrc10: crc@191a0000 {
+			clocks = <&scmi_clk R8A78000_CLK_KCRC10>;
+		};
+
 		mfis_common: mailbox@18800000 {
 			interrupts =
 				     /* ch0 S->R */

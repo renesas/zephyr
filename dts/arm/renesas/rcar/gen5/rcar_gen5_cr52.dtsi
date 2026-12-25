@@ -1577,5 +1577,82 @@
 				status = "disabled";
 			};
 		};
+
+		kcrc0: crc@19100000 {
+			compatible = "renesas,rcar-kcrc";
+			reg = <0x19100000 0x100>;
+			channel = <0>;
+			status = "disabled";
+		};
+
+		kcrc1: crc@19110000 {
+			compatible = "renesas,rcar-kcrc";
+			reg = <0x19110000 0x100>;
+			channel = <1>;
+			status = "disabled";
+		};
+
+		kcrc2: crc@19120000 {
+			compatible = "renesas,rcar-kcrc";
+			reg = <0x19120000 0x100>;
+			channel = <2>;
+			status = "disabled";
+		};
+
+		kcrc3: crc@19130000 {
+			compatible = "renesas,rcar-kcrc";
+			reg = <0x19130000 0x100>;
+			channel = <3>;
+			status = "disabled";
+		};
+
+		kcrc4: crc@19140000 {
+			compatible = "renesas,rcar-kcrc";
+			reg = <0x19140000 0x100>;
+			channel = <4>;
+			status = "disabled";
+		};
+
+		kcrc5: crc@19150000 {
+			compatible = "renesas,rcar-kcrc";
+			reg = <0x19150000 0x100>;
+			channel = <5>;
+			status = "disabled";
+		};
+
+		kcrc6: crc@19160000 {
+			compatible = "renesas,rcar-kcrc";
+			reg = <0x19160000 0x100>;
+			channel = <6>;
+			status = "disabled";
+		};
+
+		kcrc7: crc@19170000 {
+			compatible = "renesas,rcar-kcrc";
+			reg = <0x19170000 0x100>;
+			channel = <7>;
+			status = "disabled";
+		};
+
+		kcrc8: crc@19180000 {
+			compatible = "renesas,rcar-kcrc";
+			reg = <0x19180000 0x100>;
+			channel = <8>;
+			status = "disabled";
+		};
+
+		kcrc9: crc@19190000 {
+			compatible = "renesas,rcar-kcrc";
+			reg = <0x19190000 0x100>;
+			channel = <9>;
+			status = "disabled";
+		};
+
+		kcrc10: crc@191a0000 {
+			compatible = "renesas,rcar-kcrc";
+			reg = <0x191a0000 0x100>;
+			channel = <10>;
+			status = "disabled";
+		};
 	};
 };
