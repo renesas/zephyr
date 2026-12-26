@@ -43,6 +43,18 @@ tests:
       - userspace
     integration_platforms:
       - mps2/an385
+  kernel.common.stack_protection_rh850_fpu_sharing:
+    extra_args: CONF_FILE=prj_rh850_fpu_sharing.conf
+    arch_allow: rh850
+    filter: CONFIG_ARCH_HAS_STACK_PROTECTION and CONFIG_CPU_HAS_FPU
+    tags:
+      - fpu
+      - kernel
+      - userspace
+    integration_platforms:
+      - pb_rh850u2a_516pin/r7f702300bebbc-c
+      - pb_rh850u2b_468pin/r7f70254xafabg-c
+      - pb_rh850u2c_292pin/r7f702600afabb-c
   kernel.common.stack_protection_armv8m_mpu_stack_guard:
     extra_args: CONF_FILE=prj_armv8m_mpu_stack_guard.conf
     filter: CONFIG_ARM_MPU and CONFIG_ARMV8_M_MAINLINE
