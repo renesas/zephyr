@@ -14,16 +14,6 @@ zephyr_library()
 # <mpu/rh850_mpu.h>
 zephyr_library_include_directories(${ZEPHYR_BASE}/arch/rh850/include)
 
-# Renesas FSP BSP MPU API (bsp_mpu.h).
-# Harmless if the hal_renesas module already exports this directory.
-if(DEFINED ZEPHYR_HAL_RENESAS_MODULE_DIR)
-  set(RH850_FSP_BSP_MCU_ALL_DIR
-    ${ZEPHYR_HAL_RENESAS_MODULE_DIR}/drivers/rh850/fsp/src/bsp/mcu/all)
-  if(EXISTS ${RH850_FSP_BSP_MCU_ALL_DIR})
-    zephyr_library_include_directories(${RH850_FSP_BSP_MCU_ALL_DIR})
-  endif()
-endif()
-
 zephyr_library_sources(
   rh850_mpu.c
   mpu_regions.c
