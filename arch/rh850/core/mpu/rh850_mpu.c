@@ -556,8 +556,6 @@ int z_rh850_mpu_init(void)
 				return -EINVAL;
 			}
 
-
-
 			region_to_fsp(&fsp_regions[n], ma[i].dt_name, base, size,
 				      bits, n);
 			n++;
