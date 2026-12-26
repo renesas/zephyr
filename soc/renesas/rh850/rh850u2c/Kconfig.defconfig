@@ -62,4 +62,13 @@ config IDLE_STACK_SIZE
 config TEST_EXTRA_STACK_SIZE
 	default 1024 if SMP
 
+# Hardware MPU region slots (MPCFG.NMPUE + 1).
+config RH850_MPU_NUM_REGIONS
+	default 24
+
+# Restore architecture state (MPU disabled) at boot when the image is
+# restarted by a debugger or chain-loaded.
+config INIT_ARCH_HW_AT_BOOT
+	default y
+
 endif # SOC_SERIES_RH850U2C
