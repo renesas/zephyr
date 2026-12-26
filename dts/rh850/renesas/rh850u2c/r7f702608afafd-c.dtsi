@@ -17,6 +17,11 @@
 			reg = <0xfe000000 DT_SIZE_K(160)>;
 		};
 
+		/* Up to the last peripheral area (0xFFFCBFFF); reserved above. */
+		peripherals: peripherals@ff000000 {
+			reg = <0xff000000 0x00fcc000>;
+		};
+
 		/* Delete rlin3 uart node:
 		 * from rlin37 to rlin310
 		 */

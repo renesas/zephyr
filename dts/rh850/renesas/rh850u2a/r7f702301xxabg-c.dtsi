@@ -16,6 +16,11 @@
 			reg = <0xfe000000 DT_SIZE_K(512)>;
 		};
 
+		/* Up to the last peripheral area (0xFFFD3FFF); reserved above. */
+		peripherals: peripherals@ff000000 {
+			reg = <0xff000000 0x00fd4000>;
+		};
+
 		/* Delete gpio node P0, P8, P11, AP5 */
 		/delete-node/ gpio@ffd90000;
 		/delete-node/ gpio@ffd90200;

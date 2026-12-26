@@ -27,6 +27,11 @@
 			reg = <0xfe000000 DT_SIZE_K(512)>;
 		};
 
+		/* Up to the last peripheral area (0xFFFD3FFF); reserved above. */
+		peripherals: peripherals@ff000000 {
+			reg = <0xff000000 0x00fd4000>;
+		};
+
 		ostm6: ostm6@ffbf0600 {
 			compatible = "renesas,rh850-ostm";
 			reg = <0xffbf0600 0x20>;

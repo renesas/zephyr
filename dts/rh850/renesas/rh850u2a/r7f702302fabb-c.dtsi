@@ -5,6 +5,7 @@
  */
 
 #include <rh850/renesas/rh850u2a/r7f702302.dtsi>
+#include <zephyr/dt-bindings/memory-attr/memory-attr-rh850.h>
 
 / {
 	soc {
@@ -16,10 +17,16 @@
 			compatible = "renesas,rh850-code-flash";
 			reg = <0x00400000 DT_SIZE_M(3)>;
 			renesas,programming-enable;
+			zephyr,memory-attr = <DT_MEM_RH850(ATTR_MPU_FLASH)>;
 		};
 
 		sram0: memory@fe000000 {
 			reg = <0xfe000000 DT_SIZE_K(512)>;
+		};
+
+		/* Up to the last peripheral area (0xFFFD3FFF); reserved above. */
+		peripherals: peripherals@ff000000 {
+			reg = <0xff000000 0x00fd4000>;
 		};
 	};
 };
