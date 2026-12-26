@@ -18,6 +18,12 @@
 #ifdef CONFIG_MPU_STACK_GUARD
   extern _z_rh850_fault_stack
   extern _z_rh850_mpu_fault_depth
+  extern _z_rh850_isr_saved_sp
+#ifdef CONFIG_SMP
+  extern _z_rh850_mpu_irq_stack_top
+#else
+  extern __kernel
+#endif
 #endif
   section .text:CODE(2)
   public _z_rh850_rie
@@ -99,13 +105,15 @@ _z_rh850_mip_mdp:
   stsr MEI, r23
   mov sp, r20
 
+#ifdef CONFIG_MPU_STACK_GUARD
+  ENTER_IRQ_STACK
   jarl _z_rh850_isr_enter, lp
-
-/* entry stack switch */
+#else
+  jarl _z_rh850_isr_enter, lp
   mov sp, r6
   jarl _z_rh850_isr_stack_enter, lp
-/* sp = returned SP (irq_stack or same) */
   mov r10, sp
+#endif
 
 /* z_rh850_mpu_fault(esf, feic, mea, mei) */
   mov r20, r6
@@ -168,14 +176,21 @@ _z_rh850_fatal:
   mov r6, r21
 
 #ifdef CONFIG_RH850_MPU
+#ifdef CONFIG_MPU_STACK_GUARD
+  ENTER_IRQ_STACK
   jarl _z_rh850_isr_enter, lp
-#endif
-
-/* entry stack switch */
+#else
+  jarl _z_rh850_isr_enter, lp
   mov sp, r6
   jarl _z_rh850_isr_stack_enter, lp
-/* sp = returned SP (irq_stack or same) */
   mov r10, sp
+#endif
+#else
+/* Baseline path without the MPU. */
+  mov sp, r6
+  jarl _z_rh850_isr_stack_enter, lp
+  mov r10, sp
+#endif
 
   mov r20, r6
   mov r21, r7
@@ -187,7 +202,6 @@ _z_rh850_fatal:
 /* exit stack switch */
   mov sp, r6
   jarl _z_rh850_isr_stack_exit, lp
-/* sp = thread SP or irq_stack */
   mov r10, sp
 #endif
 

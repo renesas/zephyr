@@ -13,6 +13,14 @@
   extern _z_rh850_arch_switch_isr
   extern _z_rh850_isr_stack_enter
   extern _z_rh850_isr_stack_exit
+#ifdef CONFIG_MPU_STACK_GUARD
+  extern _z_rh850_isr_saved_sp
+#ifdef CONFIG_SMP
+  extern _z_rh850_mpu_irq_stack_top
+#else
+  extern __kernel
+#endif
+#endif
 #ifdef CONFIG_IRQ_OFFLOAD
   extern _z_irq_do_offload
 #endif
@@ -26,14 +34,17 @@ __isr_wrapper:
 /* Context save */
   SAVE_FULL_CONTEXT_EI
 
-/* nested++ for the current CPU */
+#ifdef CONFIG_MPU_STACK_GUARD
+/* Switch stacks without calling C while SP may be at the thread guard. */
+  ENTER_IRQ_STACK
   jarl _z_rh850_isr_enter, lp
-
-/* entry stack switch */
+#else
+/* Keep the baseline entry order when no stack guard can fault. */
+  jarl _z_rh850_isr_enter, lp
   mov sp, r6
   jarl _z_rh850_isr_stack_enter, lp
-/* sp = returned SP (irq_stack or same) */
   mov r10, sp
+#endif
 
 /* Get irq number and call corresponding handler */
 /* Get current irq number */
@@ -110,10 +121,15 @@ no_switch:
 #ifdef CONFIG_IRQ_OFFLOAD
 /* irq_offload: entered from TRAP0 handler (trap 1), context already saved */
 _z_rh850_offload_isr:
+#ifdef CONFIG_MPU_STACK_GUARD
+  ENTER_IRQ_STACK
+  jarl    _z_rh850_isr_enter, lp
+#else
   jarl    _z_rh850_isr_enter, lp
   mov     sp, r6
   jarl    _z_rh850_isr_stack_enter, lp
   mov     r10, sp
+#endif
   jarl    _z_irq_do_offload, lp
   br      isr_common_exit
 #endif /* CONFIG_IRQ_OFFLOAD */

@@ -11,10 +11,21 @@
 #include <mpu/rh850_mpu.h>
 #endif
 
-/* Per-CPU saved SP of the outermost interrupted thread.
- * Index by arch_curr_cpu()->id, which is set in z_init_cpu().
- */
-static uintptr_t rh850_isr_saved_sp[CONFIG_MP_MAX_NUM_CPUS];
+/* Saved SP of the outermost interrupt. Assembly indexes this by hardware PEID. */
+#ifdef CONFIG_SMP
+uintptr_t z_rh850_isr_saved_sp[RH850_MAX_NUM_PE];
+#else
+uintptr_t z_rh850_isr_saved_sp[1];
+#endif
+
+static inline uint32_t rh850_isr_saved_sp_index(void)
+{
+#ifdef CONFIG_SMP
+	return rh850_get_core_id();
+#else
+	return 0U;
+#endif
+}
 
 #ifndef CONFIG_RH850_CUSTOM_INTERRUPT_CONTROLLER
 
@@ -265,7 +276,8 @@ bool z_rh850_irq_switch(void **switch_to, void **switch_from)
 	 * as the old thread's switch_handle, so the exit paths (isr_wrapper.S,
 	 * FAULT_EXIT_RESCHEDULE) do not store it again.
 	 */
-	void *interrupted_handle = (void *)rh850_isr_saved_sp[cpu->id];
+	void *interrupted_handle =
+		(void *)z_rh850_isr_saved_sp[rh850_isr_saved_sp_index()];
 #else
 	void *interrupted_handle = current->switch_handle;
 #endif
@@ -310,6 +322,11 @@ void z_rh850_isr_exit(void)
 
 	__ASSERT(cpu->nested > 0U, "ISR nested underflow");
 	cpu->nested--;
+#ifdef CONFIG_MPU_STACK_GUARD
+	if (cpu->nested == 0U) {
+		z_rh850_isr_saved_sp[rh850_isr_saved_sp_index()] = 0U;
+	}
+#endif
 }
 
 uintptr_t z_rh850_isr_stack_enter(uintptr_t current_sp)
@@ -323,7 +340,7 @@ uintptr_t z_rh850_isr_stack_enter(uintptr_t current_sp)
 		__ASSERT(id < CONFIG_MP_MAX_NUM_CPUS, "Invalid CPU ID");
 
 		/* Save original thread SP in per-CPU storage. */
-		rh850_isr_saved_sp[id] = current_sp;
+		z_rh850_isr_saved_sp[rh850_isr_saved_sp_index()] = current_sp;
 
 		/* Switch to per-CPU IRQ stack that Zephyr already initialized
 		 * in z_init_cpu(): cpu->irq_stack points to the top of that stack.
@@ -352,7 +369,7 @@ uintptr_t z_rh850_isr_stack_exit(uintptr_t current_sp)
 		__ASSERT(id < CONFIG_MP_MAX_NUM_CPUS, "Invalid CPU ID");
 
 		/* Restore the original thread SP. */
-		return rh850_isr_saved_sp[id];
+		return z_rh850_isr_saved_sp[rh850_isr_saved_sp_index()];
 	}
 
 	/* Nested ISR exit: stay on IRQ stack. */

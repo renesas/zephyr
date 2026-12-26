@@ -145,6 +145,42 @@ RESTORE_FULL_CONTEXT_FERET MACRO
 
 #ifdef CONFIG_MPU_STACK_GUARD
 
+/*
+ * Move an outermost interrupt to its IRQ stack without calling C or storing
+ * through the interrupted SP. A nonzero saved SP marks an active outer ISR.
+ * r6-r9 may be clobbered: their interrupted values are already in the frame.
+ */
+ENTER_IRQ_STACK MACRO
+    LOCAL irq_stack_selected
+#ifdef CONFIG_SMP
+    stsr 0, r6, 2
+    andi 0x1F, r6, r6
+    shl 2, r6
+    mov r6, r8
+    mov _z_rh850_isr_saved_sp, r7
+    add r7, r6
+    ld.w 0[r6], r9
+    cmp 0, r9
+    bne irq_stack_selected
+    st.w sp, 0[r6]
+    mov _z_rh850_mpu_irq_stack_top, r7
+    add r7, r8
+    ld.w 0[r8], r9
+#else
+    mov _z_rh850_isr_saved_sp, r6
+    ld.w 0[r6], r9
+    cmp 0, r9
+    bne irq_stack_selected
+    st.w sp, 0[r6]
+    mov __kernel, r6
+    ld.w ___cpu_t_irq_stack_OFFSET[r6], r9
+#endif
+    cmp 0, r9
+    be irq_stack_selected
+    mov r9, sp
+irq_stack_selected:
+ ENDM
+
 /* Move the first MIP/MDP to the fault stack before storing through SP. */
 #ifdef CONFIG_SMP
 /* Only SP is free here, so branch on PEID instead of indexing with a register. */
