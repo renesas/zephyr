@@ -14,7 +14,6 @@
   extern _z_rh850_irq_switch
   extern _z_rh850_isr_enter
   extern _z_rh850_isr_exit
-  extern _z_rh850_arch_switch_isr
 #endif
 #ifdef CONFIG_MPU_STACK_GUARD
   extern _z_rh850_fault_stack
@@ -44,12 +43,18 @@
  * which is parked in r23. z_rh850_isr_exit() (nested--) then runs while SP is
  * still on the ISR stack, so its prologue never touches the thread stack. SP
  * moves to the thread stack last. r22 tells whether a switch is requested.
+ * z_get_next_switch_handle() already stored the interrupted frame as the
+ * switch_handle of the old thread, so a switch only moves SP to the new frame.
  */
 FAULT_EXIT_RESCHEDULE MACRO
     LOCAL fault_exit_no_switch
     addi -8, sp, sp
     mov sp, r6
     addi 4, sp, r7
+#ifdef CONFIG_SMP
+/* The interrupted frame is published as the switch handle: make it visible. */
+    syncm
+#endif
     jarl _z_rh850_irq_switch, lp
     mov r10, r22
     ld.w 0[sp], r20
@@ -69,9 +74,7 @@ FAULT_EXIT_RESCHEDULE MACRO
 
     cmp 0, r22
     be fault_exit_no_switch
-    mov r20, r6
-    mov r21, r7
-    jarl _z_rh850_arch_switch_isr, lp
+    mov r20, sp
 fault_exit_no_switch:
  ENDM
 

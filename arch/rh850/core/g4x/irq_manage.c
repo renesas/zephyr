@@ -258,7 +258,13 @@ bool z_rh850_irq_switch(void **switch_to, void **switch_from)
 #ifdef CONFIG_RH850_MPU
 	__ASSERT(cpu->id < CONFIG_MP_MAX_NUM_CPUS, "Invalid CPU ID");
 
-	/* Fault exits reach here without a saved switch_handle: use the saved SP. */
+	/* Pass the frame saved at the interrupt/exception entry. If the current
+	 * thread was aborted in this exception, _current is now _thread_dummy and
+	 * current->switch_handle is a stale value of the dummy thread
+	 * (z_dummy_thread_init() does not reset it). The kernel stores this frame
+	 * as the old thread's switch_handle, so the exit paths (isr_wrapper.S,
+	 * FAULT_EXIT_RESCHEDULE) do not store it again.
+	 */
 	void *interrupted_handle = (void *)rh850_isr_saved_sp[cpu->id];
 #else
 	void *interrupted_handle = current->switch_handle;

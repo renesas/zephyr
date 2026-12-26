@@ -60,6 +60,12 @@ isr_common_exit:
   addi    -8, sp, sp
   mov     sp, r6             /* a1 (r6) = &switch_to */
   addi    4, sp, r7          /* a2 (r7) = &switch_from */
+#if defined(CONFIG_RH850_MPU) && defined(CONFIG_SMP)
+/* z_rh850_irq_switch() publishes the interrupted frame as the switch handle:
+ * make the saved context visible to the other CPUs first.
+ */
+  syncm
+#endif
   jarl    _z_rh850_irq_switch, lp
 
 /* Keep results in callee-saved regs across isr_stack_exit */
@@ -68,7 +74,6 @@ isr_common_exit:
   ld.w    4[sp], r21         /* r21 = switch_from */
   addi    8, sp, sp
 
-#ifdef CONFIG_MPU_STACK_GUARD
 /* exit stack switch: get the target SP (needs nested == 1), stay on irq_stack */
   mov sp, r6
   jarl _z_rh850_isr_stack_exit, lp
@@ -79,26 +84,24 @@ isr_common_exit:
 
 /* SP moves to the thread stack last */
   mov     r23, sp
-#else
-/* exit stack switch */
-  mov sp, r6
-  jarl _z_rh850_isr_stack_exit, lp
-/* sp = thread SP or irq_stack */
-  mov r10, sp
-#endif
 
   cmp     0, r22
   be      no_switch
 
 /* Perform the ISR-based context switch */
+#ifdef CONFIG_RH850_MPU
+/* z_get_next_switch_handle() already stored the interrupted frame as the
+ * switch_handle of the old thread. Storing it again here could publish it
+ * after another CPU has resumed that thread: only move SP to the new frame.
+ */
+  mov     r20, sp
+#else
   mov     r20, r6
   mov     r21, r7
   jarl    _z_rh850_arch_switch_isr, lp
+#endif
 
 no_switch:
-#ifndef CONFIG_MPU_STACK_GUARD
-  jarl    _z_rh850_isr_exit, lp
-#endif
 
 /* Context restore */
   RESTORE_FULL_CONTEXT_EIRET
