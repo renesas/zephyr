@@ -33,6 +33,18 @@
 
 #define ARCH_STACK_PTR_ALIGN 4
 
+/*
+ * MPU stack guard (CONFIG_MPU_STACK_GUARD): a no-access guard at the
+ * lowest addresses of every kernel stack object, ISR stack included. With
+ * USERSPACE=n, K_THREAD_STACK_* == K_KERNEL_STACK_*, so this reservation
+ * applies to every thread stack. Kept outside _ASMLANGUAGE (no C types).
+ */
+#if defined(CONFIG_MPU_STACK_GUARD)
+#define Z_RH850_STACK_GUARD_SIZE    CONFIG_RH850_MPU_STACK_GUARD_SIZE
+#define ARCH_KERNEL_STACK_RESERVED  Z_RH850_STACK_GUARD_SIZE
+#define ARCH_KERNEL_STACK_OBJ_ALIGN CONFIG_RH850_MPU_REGION_MIN_ALIGN_AND_SIZE
+#endif
+
 #ifndef _ASMLANGUAGE
 
 #ifdef __cplusplus
