@@ -6,6 +6,9 @@
 menu "Renesas RH850 Options"
 	depends on RH850
 
+config RH850
+	select ARCH_SUPPORTS_ARCH_HW_INIT
+
 config ARCH
 	string
 	default "rh850"
