@@ -1,0 +1,35 @@
+common:
+  arch_allow: rh850
+  filter: CONFIG_RH850_MPU and CONFIG_MPU_STACK_GUARD
+  integration_platforms:
+    - pb_rh850u2a_516pin/r7f702300bebbc-c
+    - pb_rh850u2b_468pin/r7f70254xafabg-c
+    - pb_rh850u2c_292pin/r7f702600afabb-c
+  tags:
+    - arch
+    - rh850
+    - mpu
+  ignore_faults: true
+
+tests:
+  arch.rh850.mpu.mt.isr-stack-guard:
+    extra_args: EXTRA_CFLAGS=-DSTACK_GUARD_TEST_FUNC_IDX=0
+    extra_configs:
+      - CONFIG_MULTITHREADING=y
+  arch.rh850.mpu.mt.main-stack-guard:
+    extra_args: EXTRA_CFLAGS=-DSTACK_GUARD_TEST_FUNC_IDX=1
+    extra_configs:
+      - CONFIG_MULTITHREADING=y
+  arch.rh850.mpu.mt.boot-isr-stack-guard:
+    extra_args: EXTRA_CFLAGS=-DSTACK_GUARD_TEST_BOOT
+    extra_configs:
+      - CONFIG_MULTITHREADING=y
+      - CONFIG_EARLY_CONSOLE=y
+    harness: console
+    harness_config:
+      type: multi_line
+      ordered: true
+      regex:
+        - "Caught system error -- reason 2, expected 2, fault expected 1"
+        - "PASS - test_boot_isr_stack_guard"
+        - "PROJECT EXECUTION SUCCESSFUL"

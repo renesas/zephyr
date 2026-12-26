@@ -1,0 +1,80 @@
+/*
+ * Copyright (c) 2026 Renesas Electronics Corporation
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/memory-attr/memory-attr.h>
+#include <zephyr/dt-bindings/memory-attr/memory-attr-rh850.h>
+
+/*
+ * Common to every U2A, U2B and U2C board. The layout fits the smallest
+ * device (system RAM 160 KB, code flash 2 MB).
+ *
+ * The last 32 KB of the smallest system RAM (FE02 0000h - FE02 7FFFh) are
+ * taken out of zephyr,sram, like tests/subsys/mem_mgmt/mem_attr_heap. No
+ * boot-time region grants access to this RAM, so an access there only
+ * succeeds if a devicetree node is applied. The nodes are not adjacent to
+ * each other nor to zephyr,sram.
+ */
+&sram0 {
+	reg = <0xfe000000 0x20000>;
+};
+
+/ {
+	/*
+	 * Skipped: write over zephyr,flash (FR-1.2). The node covers the
+	 * smallest code flash; on a larger flash it still overlaps it.
+	 */
+	flash_rw: memory@0 {
+		compatible = "vnd,memory-attr";
+		reg = <0x0 0x200000>;
+		zephyr,memory-attr = <DT_MEM_RH850(ATTR_MPU_SR | ATTR_MPU_SW)>;
+	};
+
+	/* Skipped: execute over zephyr,sram (FR-1.2). */
+	sram_rx: memory@fe000000 {
+		compatible = "vnd,memory-attr";
+		reg = <0xfe000000 0x20000>;
+		zephyr,memory-attr = <DT_MEM_RH850(ATTR_MPU_SR | ATTR_MPU_SX)>;
+	};
+
+	/*
+	 * Stack guard on: skipped, any access over zephyr,sram (FR-3.3).
+	 * Stack guard off: accepted; system RAM already grants SR | SW.
+	 */
+	sram_rw: memory@fe000100 {
+		compatible = "vnd,memory-attr";
+		reg = <0xfe000100 0x1ff00>;
+		zephyr,memory-attr = <DT_MEM_RH850(ATTR_MPU_SR | ATTR_MPU_SW)>;
+	};
+
+	/* Accepted: supervisor read + write. */
+	region_rw: memory@fe021000 {
+		compatible = "vnd,memory-attr";
+		reg = <0xfe021000 0x1000>;
+		zephyr,memory-attr = <DT_MEM_RH850(ATTR_MPU_SR | ATTR_MPU_SW)>;
+	};
+
+	/* Skipped: arch bit outside UR..SX. */
+	region_unknown: memory@fe023000 {
+		compatible = "vnd,memory-attr";
+		reg = <0xfe023000 0x1000>;
+		zephyr,memory-attr = <DT_MEM_RH850(ATTR_MPU_SR | ATTR_MPU_SW | (1 << 6))>;
+	};
+
+	/* No RH850 bits: no MPU slot. */
+	region_generic: memory@fe025000 {
+		compatible = "vnd,memory-attr";
+		reg = <0xfe025000 0x1000>;
+		zephyr,memory-attr = <DT_MEM_CACHEABLE>;
+	};
+
+	/* Disabled: not returned by mem_attr_get_regions(). */
+	region_disabled: memory@fe027000 {
+		compatible = "vnd,memory-attr";
+		reg = <0xfe027000 0x1000>;
+		zephyr,memory-attr = <DT_MEM_RH850(ATTR_MPU_SR | ATTR_MPU_SW)>;
+		status = "disabled";
+	};
+};

@@ -1,0 +1,24 @@
+common:
+  filter: CONFIG_RH850_MPU and CONFIG_MEM_ATTR
+  arch_allow:
+    - rh850
+  tags:
+    - rh850
+    - mpu
+  # Accesses that only a skipped devicetree node would grant fault on purpose.
+  ignore_faults: true
+  extra_args: DTC_OVERLAY_FILE=boards/rh850_u2x.overlay
+  integration_platforms:
+    - pb_rh850u2a_516pin/r7f702300bebbc-c
+    - pb_rh850u2b_468pin/r7f70254xafabg-c
+    - pb_rh850u2c_292pin/r7f702600afabb-c
+
+tests:
+  # To verify the zephyr,memory-attr regions with the MPU stack guard on
+  arch.rh850.mpu.mem_attr:
+    filter: CONFIG_MPU_STACK_GUARD
+  # To verify the zephyr,memory-attr regions with the MPU stack guard off
+  arch.rh850.mpu.mem_attr_no_guard:
+    filter: not CONFIG_MPU_STACK_GUARD
+    extra_configs:
+      - CONFIG_TEST_HW_STACK_PROTECTION=n

@@ -1,0 +1,28 @@
+common:
+  arch_allow: rh850
+  filter: CONFIG_RH850_MPU
+  integration_platforms:
+    - pb_rh850u2a_516pin/r7f702300bebbc-c
+    - pb_rh850u2b_468pin/r7f70254xafabg-c
+    - pb_rh850u2c_292pin/r7f702600afabb-c
+  tags:
+    - arch
+    - rh850
+    - mpu
+
+tests:
+  arch.rh850.mpu.region-init: {}
+  arch.rh850.mpu.region-init.spid:
+    extra_configs:
+      - CONFIG_RH850_MPU_SPID_ACCESS_CONTROL=y
+      - CONFIG_RH850_MPU_SPID_NUM=3
+      - CONFIG_RH850_MPU_SPID0=0
+      - CONFIG_RH850_MPU_SPID1=1
+      - CONFIG_RH850_MPU_SPID2=2
+  arch.rh850.mpu.region-init.spid2:
+    extra_configs:
+      - CONFIG_RH850_MPU_SPID_ACCESS_CONTROL=y
+      - CONFIG_RH850_MPU_SPID_NUM=3
+      - CONFIG_RH850_MPU_SPID0=0
+      - CONFIG_RH850_MPU_SPID1=1
+      - CONFIG_RH850_MPU_SPID2=2
