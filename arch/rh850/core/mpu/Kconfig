@@ -18,9 +18,10 @@ config RH850_MPU
 
 	  Fixed SoC regions (code flash, peripherals, and RAM when
 	  MPU_STACK_GUARD is off) and, with MEM_ATTR, zephyr,memory-attr
-	  devicetree regions are programmed
-	  once, before the kernel starts, through the Renesas FSP HAL
-	  R_BSP_MPUEnable().
+	  devicetree regions are programmed once, before the kernel starts,
+	  through the Renesas FSP HAL R_BSP_MPUEnable(). With
+	  MPU_STACK_GUARD, the RAM regions are dynamic and are reloaded at
+	  every context switch.
 
 	  The MPU is enabled with supervisor access restriction (MPM.SVP = 1):
 	  every memory range used by the kernel must be covered by a region.
