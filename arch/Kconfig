@@ -267,6 +267,7 @@ config RX
 config RH850
 	bool
 	select ARCH_IS_SET
+	select ARCH_SUPPORTS_ARCH_HW_INIT
 	select ATOMIC_OPERATIONS_C if !SMP
 	select ATOMIC_OPERATIONS_ARCH if SMP
 	select USE_SWITCH
