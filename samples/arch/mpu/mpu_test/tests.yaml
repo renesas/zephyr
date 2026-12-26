@@ -9,3 +9,14 @@ tests:
     harness: shell
     integration_platforms:
       - mps2/an385
+  sample.mpu.mpu_test_rh850:
+    arch_allow: rh850
+    filter: CONFIG_RH850_MPU
+    tags:
+      - mpu
+      - rh850
+    harness: shell
+    integration_platforms:
+      - pb_rh850u2a_516pin/r7f702300bebbc-c
+      - pb_rh850u2b_468pin/r7f70254xafabg-c
+      - pb_rh850u2c_292pin/r7f702600afabb-c
