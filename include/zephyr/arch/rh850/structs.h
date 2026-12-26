@@ -20,8 +20,6 @@ struct _cpu_arch {
 #if defined(CONFIG_MPU_STACK_GUARD)
 	/* Dynamic MPU slots enabled by the previous apply on this CPU, d0 included. */
 	uint8_t mpu_dyn_used;
-	/* Set while this CPU rewrites its dynamic MPU slots. */
-	volatile uint32_t mpu_apply_busy;
 #endif
 };
 

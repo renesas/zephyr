@@ -387,10 +387,9 @@ int rh850_core_mpu_configure_dynamic_regions(const struct rh850_mpu_region *r, u
 		}
 	}
 
-	/* irq_lock masks EI only; the flag marks the rewrite for the MIP/MDP handler. */
+	/* irq_lock masks EI only. */
 	key = arch_irq_lock();
 	cpu = &arch_curr_cpu()->arch;
-	cpu->mpu_apply_busy = 1U;
 
 	/* 1. d0 = full RAM: RAM stays reachable during the whole rewrite. */
 	__RH850_MPU_MpuIdSet(mpu_dyn_base);
@@ -425,7 +424,6 @@ int rh850_core_mpu_configure_dynamic_regions(const struct rh850_mpu_region *r, u
 	/* 4. Synchronize, then leave the critical section. */
 	mpu_sync();
 	cpu->mpu_dyn_used = used;
-	cpu->mpu_apply_busy = 0U;
 	arch_irq_unlock(key);
 
 	return 0;
