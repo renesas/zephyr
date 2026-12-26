@@ -8,6 +8,10 @@
 #include <kswap.h>
 #include <zephyr/arch/rh850/g4x/g4x.h>
 
+#ifdef CONFIG_MPU_STACK_GUARD
+#include <mpu/rh850_mpu.h>
+#endif
+
 static k_thread_entry_t s_main_entry;
 
 /* ---- Export offsets so switch.S can load them at runtime (no hardcode) ---- */
@@ -38,6 +42,11 @@ void arch_switch_to_main_thread(struct k_thread *main_thread, char *stack_ptr,
 				k_thread_entry_t _main)
 {
 	z_current_thread_set(main_thread);
+
+#ifdef CONFIG_MPU_STACK_GUARD
+	/* First thread: load its RAM pieces before running on its stack. */
+	z_rh850_mpu_thread_switch(main_thread);
+#endif
 
 	s_main_entry = _main;
 

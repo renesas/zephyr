@@ -7,6 +7,7 @@
 /* Common context save/restore macros for RH850 G4X (IAR) */
 
 #include <zephyr/arch/rh850/g4x/g4x.h>
+#include <zephyr/offsets.h>
 
 /* Exception stack frame layout (top of stack = ctpc)
  *
@@ -142,3 +143,188 @@ RESTORE_FULL_CONTEXT_FERET MACRO
     feret
  ENDM
 
+#ifdef CONFIG_MPU_STACK_GUARD
+
+/* Move the first MIP/MDP to the fault stack before storing through SP. */
+#ifdef CONFIG_SMP
+/* Only SP is free here, so branch on PEID instead of indexing with a register. */
+ENTER_FE_FAULT_STACK MACRO
+    LOCAL fe_fault_nested, fe_fault_selected
+#if CONFIG_MP_MAX_NUM_CPUS > 1
+    LOCAL fe_pe1
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 2
+    LOCAL fe_pe2
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 3
+    LOCAL fe_pe3
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 4
+    LOCAL fe_pe4
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 5
+    LOCAL fe_pe5
+#endif
+    ldsr sp, FEWR
+    stsr 0, sp, 2
+    andi 0x1F, sp, sp
+#if CONFIG_MP_MAX_NUM_CPUS > 1
+    cmp 1, sp
+    be fe_pe1
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 2
+    cmp 2, sp
+    be fe_pe2
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 3
+    cmp 3, sp
+    be fe_pe3
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 4
+    cmp 4, sp
+    be fe_pe4
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 5
+    cmp 5, sp
+    be fe_pe5
+#endif
+    mov _z_rh850_mpu_fault_depth, sp
+    ld.w 0[sp], sp
+    cmp 0, sp
+    bne fe_fault_nested
+    mov _z_rh850_fault_stack + CONFIG_RH850_MPU_FAULT_STACK_SIZE, sp
+    br fe_fault_selected
+#if CONFIG_MP_MAX_NUM_CPUS > 1
+fe_pe1:
+    mov _z_rh850_mpu_fault_depth + 4, sp
+    ld.w 0[sp], sp
+    cmp 0, sp
+    bne fe_fault_nested
+    mov _z_rh850_fault_stack + 2 * CONFIG_RH850_MPU_FAULT_STACK_SIZE, sp
+    br fe_fault_selected
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 2
+fe_pe2:
+    mov _z_rh850_mpu_fault_depth + 8, sp
+    ld.w 0[sp], sp
+    cmp 0, sp
+    bne fe_fault_nested
+    mov _z_rh850_fault_stack + 3 * CONFIG_RH850_MPU_FAULT_STACK_SIZE, sp
+    br fe_fault_selected
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 3
+fe_pe3:
+    mov _z_rh850_mpu_fault_depth + 12, sp
+    ld.w 0[sp], sp
+    cmp 0, sp
+    bne fe_fault_nested
+    mov _z_rh850_fault_stack + 4 * CONFIG_RH850_MPU_FAULT_STACK_SIZE, sp
+    br fe_fault_selected
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 4
+fe_pe4:
+    mov _z_rh850_mpu_fault_depth + 16, sp
+    ld.w 0[sp], sp
+    cmp 0, sp
+    bne fe_fault_nested
+    mov _z_rh850_fault_stack + 5 * CONFIG_RH850_MPU_FAULT_STACK_SIZE, sp
+    br fe_fault_selected
+#endif
+#if CONFIG_MP_MAX_NUM_CPUS > 5
+fe_pe5:
+    mov _z_rh850_mpu_fault_depth + 20, sp
+    ld.w 0[sp], sp
+    cmp 0, sp
+    bne fe_fault_nested
+    mov _z_rh850_fault_stack + 6 * CONFIG_RH850_MPU_FAULT_STACK_SIZE, sp
+    br fe_fault_selected
+#endif
+fe_fault_nested:
+    stsr FEWR, sp
+fe_fault_selected:
+ ENDM
+
+/* Raise/lower the MIP/MDP depth of this PE; clobbers r6 and r7. */
+FE_FAULT_DEPTH_INC MACRO
+    stsr 0, r6, 2
+    andi 0x1F, r6, r6
+    shl 2, r6
+    mov _z_rh850_mpu_fault_depth, r7
+    add r7, r6
+    ld.w 0[r6], r7
+    add 1, r7
+    st.w r7, 0[r6]
+ ENDM
+
+FE_FAULT_DEPTH_DEC MACRO
+    stsr 0, r6, 2
+    andi 0x1F, r6, r6
+    shl 2, r6
+    mov _z_rh850_mpu_fault_depth, r7
+    add r7, r6
+    ld.w 0[r6], r7
+    add -1, r7
+    st.w r7, 0[r6]
+ ENDM
+#else /* !CONFIG_SMP */
+ENTER_FE_FAULT_STACK MACRO
+    LOCAL fe_fault_nested, fe_fault_selected
+    ldsr sp, FEWR
+    mov _z_rh850_mpu_fault_depth, sp
+    ld.w 0[sp], sp
+    cmp 0, sp
+    bne fe_fault_nested
+    mov _z_rh850_fault_stack + CONFIG_RH850_MPU_FAULT_STACK_SIZE, sp
+    br fe_fault_selected
+fe_fault_nested:
+    stsr FEWR, sp
+fe_fault_selected:
+ ENDM
+
+/* Raise/lower MIP/MDP depth after saving and before restoring the frame. */
+FE_FAULT_DEPTH_INC MACRO
+    mov _z_rh850_mpu_fault_depth, r6
+    ld.w 0[r6], r7
+    add 1, r7
+    st.w r7, 0[r6]
+ ENDM
+
+FE_FAULT_DEPTH_DEC MACRO
+    mov _z_rh850_mpu_fault_depth, r6
+    ld.w 0[r6], r7
+    add -1, r7
+    st.w r7, 0[r6]
+ ENDM
+#endif /* CONFIG_SMP */
+
+/* Restore the interrupted SP parked in the frame's FEWR slot. */
+RESTORE_FULL_CONTEXT_FERET_FAULT MACRO
+    popsp r14-r19
+    ldsr r19, CTPC
+    ldsr r18, CTPSW
+    ldsr r17, FEWR
+    ldsr r16, FEPC
+    ldsr r15, FEPSW
+    mov r14, lp
+
+    stsr FEWR, r18
+    ldsr r18, FEIC
+
+#ifdef CONFIG_FXU
+    popsp r18-r19
+    ldsr r19, CPU_REG_FXXC, 10
+    ldsr r18, CPU_REG_FXSR, 10
+#endif
+
+#ifdef CONFIG_FPU_SHARING
+    popsp r18-r19
+    ldsr r19, FPEPC
+    ldsr r18, FPSR
+#endif
+
+    popsp r5-r30
+    popsp r1-r2
+    stsr FEWR, sp
+    feret
+ ENDM
+#endif /* CONFIG_MPU_STACK_GUARD */

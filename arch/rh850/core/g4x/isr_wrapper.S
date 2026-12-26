@@ -68,11 +68,24 @@ isr_common_exit:
   ld.w    4[sp], r21         /* r21 = switch_from */
   addi    8, sp, sp
 
+#ifdef CONFIG_MPU_STACK_GUARD
+/* exit stack switch: get the target SP (needs nested == 1), stay on irq_stack */
+  mov sp, r6
+  jarl _z_rh850_isr_stack_exit, lp
+  mov r10, r23
+
+/* nested-- while SP is still on irq_stack */
+  jarl    _z_rh850_isr_exit, lp
+
+/* SP moves to the thread stack last */
+  mov     r23, sp
+#else
 /* exit stack switch */
   mov sp, r6
   jarl _z_rh850_isr_stack_exit, lp
 /* sp = thread SP or irq_stack */
   mov r10, sp
+#endif
 
   cmp     0, r22
   be      no_switch
@@ -83,7 +96,9 @@ isr_common_exit:
   jarl    _z_rh850_arch_switch_isr, lp
 
 no_switch:
+#ifndef CONFIG_MPU_STACK_GUARD
   jarl    _z_rh850_isr_exit, lp
+#endif
 
 /* Context restore */
   RESTORE_FULL_CONTEXT_EIRET

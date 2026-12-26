@@ -17,6 +17,10 @@
 
 #include <zephyr/kernel.h>
 
+#ifdef CONFIG_RH850_MPU
+#include <mpu/rh850_mpu.h>
+#endif
+
 /**
  * @brief Prepare to and run C code
  *
@@ -28,6 +32,15 @@ FUNC_NORETURN void z_prep_c(void)
 {
 	arch_bss_zero();
 	arch_data_copy();
+
+#ifdef CONFIG_RH850_MPU
+	/* Program the boot regions and enable the MPU before the kernel starts. */
+	if (z_rh850_mpu_init() != 0) {
+		/* MPU is mandatory once selected: never start unprotected. */
+		for (;;) {
+		}
+	}
+#endif /* CONFIG_RH850_MPU */
 
 	z_cstart();
 

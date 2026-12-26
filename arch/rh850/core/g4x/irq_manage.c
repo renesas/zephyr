@@ -7,6 +7,10 @@
 #include <zephyr/kernel.h>
 #include <kswap.h>
 
+#ifdef CONFIG_MPU_STACK_GUARD
+#include <mpu/rh850_mpu.h>
+#endif
+
 /* Per-CPU saved SP of the outermost interrupted thread.
  * Index by arch_curr_cpu()->id, which is set in z_init_cpu().
  */
@@ -251,13 +255,25 @@ bool z_rh850_irq_switch(void **switch_to, void **switch_from)
 	}
 
 	struct k_thread *current = cpu->current;
+#ifdef CONFIG_RH850_MPU
+	__ASSERT(cpu->id < CONFIG_MP_MAX_NUM_CPUS, "Invalid CPU ID");
+
+	/* Fault exits reach here without a saved switch_handle: use the saved SP. */
+	void *interrupted_handle = (void *)rh850_isr_saved_sp[cpu->id];
+#else
 	void *interrupted_handle = current->switch_handle;
+#endif
 
 	void *next_handle = z_get_next_switch_handle(interrupted_handle);
 
 	if (next_handle == interrupted_handle) {
 		return false;
 	}
+
+#ifdef CONFIG_MPU_STACK_GUARD
+	/* cpu->current is now the next thread: load its RAM pieces. */
+	z_rh850_mpu_thread_switch(cpu->current);
+#endif
 
 	if (switch_to != NULL) {
 		*switch_to = next_handle;
@@ -306,7 +322,10 @@ uintptr_t z_rh850_isr_stack_enter(uintptr_t current_sp)
 		/* Switch to per-CPU IRQ stack that Zephyr already initialized
 		 * in z_init_cpu(): cpu->irq_stack points to the top of that stack.
 		 */
-		return (uintptr_t)cpu->irq_stack;
+		/* Before z_init_cpu() irq_stack is NULL: keep the current SP. */
+		if (cpu->irq_stack != NULL) {
+			return (uintptr_t)cpu->irq_stack;
+		}
 	}
 
 	/* Nested ISR: we are already running on IRQ stack, keep current SP. */

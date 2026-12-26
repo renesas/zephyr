@@ -14,6 +14,14 @@
 /* -----------------------------------------------------------------------------
  * TRAP0: yield path
  *-----------------------------------------------------------------------------*/
+#ifdef CONFIG_MPU_STACK_GUARD
+#ifdef CONFIG_SMP
+  extern _z_rh850_mpu_irq_stack_top
+#else
+  extern __kernel
+#endif
+  extern _z_rh850_mpu_switch_current
+#endif
   public _z_rh850_switch
 _z_rh850_switch:
   SAVE_FULL_CONTEXT_EI
@@ -30,6 +38,30 @@ do_switch:
 #endif
 /* Perform context switch */
   jarl _z_rh850_arch_switch_isr, lp
+
+#ifdef CONFIG_MPU_STACK_GUARD
+/* SP is now the frame of the incoming thread (_current is already the
+ * incoming thread). Reload its MPU regions on the interrupt stack, so that the
+ * thread stacks hold only the exception frame. TRAP0 sets PSW.ID and z_swap()
+ * never runs in an ISR, so the interrupt stack is free. r20 is restored from
+ * the incoming frame afterwards.
+ */
+  mov sp, r20
+#ifdef CONFIG_SMP
+/* Interrupt stack of the running PE: z_rh850_mpu_irq_stack_top[PEID]. */
+  stsr 0, r6, 2
+  andi 0x1F, r6, r6
+  shl 2, r6
+  mov _z_rh850_mpu_irq_stack_top, r7
+  add r7, r6
+  ld.w 0[r6], sp
+#else
+  mov __kernel, r6
+  ld.w ___cpu_t_irq_stack_OFFSET[r6], sp
+#endif
+  jarl _z_rh850_mpu_switch_current, lp
+  mov r20, sp
+#endif
 
   RESTORE_FULL_CONTEXT_EIRET
 

@@ -16,6 +16,9 @@
   extern _z_rh850_rie
   extern _z_rh850_ucpop
   extern _z_rh850_mae
+#ifdef CONFIG_RH850_MPU
+  extern _z_rh850_mip_mdp
+#endif
   extern _z_rh850_fatal
   extern _z_rh850_switch
 
@@ -48,7 +51,11 @@
   jr  _z_rh850_ucpop
 /* MIP/MDP */
   align  4
+#ifdef CONFIG_RH850_MPU
+  jr  _z_rh850_mip_mdp
+#else
   jr  _z_irq_spurious
+#endif
 /* PIE */
   align  4
   jr  _z_irq_spurious

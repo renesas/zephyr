@@ -64,6 +64,9 @@ config RH850_MPU_REGION_MIN_ALIGN_AND_SIZE
 
 endif # CPU_HAS_MPU
 
+# Memory Protection Unit options (RH850_MPU, RH850_MPU_NUM_REGIONS, ...).
+rsource "core/mpu/Kconfig"
+
 config CPU_HAS_FXU
 	bool
 	depends on CPU_G4MH

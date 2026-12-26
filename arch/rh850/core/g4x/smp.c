@@ -9,6 +9,9 @@
 #include <ipi.h>
 #include <zephyr/sys/barrier.h>
 #include <zephyr/sys/sys_io.h>
+#if defined(CONFIG_RH850_MPU)
+#include <mpu/rh850_mpu.h>
+#endif
 
 /* IPIR and BOOTCTRL are described in the SoC devicetree */
 #define G4X_IPIR_NODE      DT_COMPAT_GET_ANY_STATUS_OKAY(renesas_rh850_ipir)
@@ -197,6 +200,15 @@ FUNC_NORETURN void arch_secondary_cpu_init(uint32_t peid)
 
 	/* Consume stack/function/argument published by the primary PE. */
 	barrier_dmem_fence_full();
+
+#if defined(CONFIG_RH850_MPU)
+	/* Fail closed: CPU0 keeps waiting for the boot flag of this PE. */
+	if (z_rh850_mpu_init_secondary((unsigned int)cpu_num) != 0) {
+		for (;;) {
+			__asm__ volatile("halt");
+		}
+	}
+#endif
 	fn = g4x_cpu_init[peid].fn;
 	arg = g4x_cpu_init[peid].arg;
 

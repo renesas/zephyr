@@ -1,0 +1,142 @@
+# RH850 Memory Protection Unit configuration options
+
+# Copyright (c) 2026 Renesas Electronics Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# RH850_MPU_REGION_MIN_ALIGN_AND_SIZE is defined in arch/rh850/Kconfig.
+
+if CPU_HAS_MPU
+
+config RH850_MPU
+	bool "RH850 MPU support"
+	select MPU
+	select ARCH_HAS_STACK_PROTECTION
+	imply MEM_ATTR
+	depends on HAS_RENESAS_RH850_FSP
+	help
+	  Enable the RH850 G4MH/G4KH Memory Protection Unit.
+
+	  Fixed SoC regions (code flash, peripherals, and RAM when
+	  MPU_STACK_GUARD is off) and, with MEM_ATTR, zephyr,memory-attr
+	  devicetree regions are programmed
+	  once, before the kernel starts, through the Renesas FSP HAL
+	  R_BSP_MPUEnable().
+
+	  The MPU is enabled with supervisor access restriction (MPM.SVP = 1):
+	  every memory range used by the kernel must be covered by a region.
+
+if RH850_MPU
+
+config RH850_MPU_NUM_REGIONS
+	int "Number of hardware MPU regions"
+	range 1 32
+	help
+
+	  Number of hardware MPU region slots of the PE (MPCFG.NMPUE + 1).
+	  Set per SoC series (U2A/U2B: 32, U2C: 24). At boot the driver reads
+	  RH850_MPU_NumberofRegionsGet() and fails init with -EINVAL if the
+	  hardware has fewer slots than this value.
+
+config MPU_STACK_GUARD
+	bool "Thread Stack Guards"
+	depends on ARCH_HAS_STACK_PROTECTION
+	default y if HW_STACK_PROTECTION
+	select THREAD_STACK_INFO
+	help
+	  No-access MPU guard below every thread stack and below the ISR
+	  stack (ARCH_KERNEL_STACK_RESERVED). A supervisor stack overflow
+	  raises MDP and is reported as K_ERR_STACK_CHK_FAIL.
+
+	  The RH850 MPU grants access when any region allows it (OR policy),
+	  so system RAM is not a fixed region with this option: it is granted
+	  by dynamic regions split around the thread guard and the ISR guard,
+	  reloaded on every context switch.
+
+config RH850_MPU_STACK_GUARD_SIZE
+	int "Stack guard size (bytes)"
+	depends on MPU_STACK_GUARD
+	default 256
+	range 136 4096
+	help
+	  Size of the guard below each stack. Multiple of 4 and at least
+	  sizeof(struct arch_esf) (136 B, 152 B with FXU and FPU sharing),
+	  checked at build time: a smaller guard can be jumped over by
+	  PREPARE or a large stack frame.
+
+config RH850_MPU_FAULT_STACK_SIZE
+	int "MPU fault stack size (bytes)"
+	depends on MPU_STACK_GUARD
+	default 1024
+	range 256 8192
+	help
+	  Static stack used by the MIP/MDP entry, so that a fault on an
+	  overflowed stack does not save its frame into the guard again.
+	  Multiple of 4.
+
+config RH850_MPU_SPID_ACCESS_CONTROL
+	bool "Restrict MPU regions to configured SPIDs"
+	help
+	  n: every MPU region grants any SPID (MPAT.RG = MPAT.WG = 1) and the
+	  MPID registers are not written.
+
+	  y: every MPU region grants only the SPIDs RH850_MPU_SPID0 ..
+	  RH850_MPU_SPID<n-1>, written to MPID0 .. MPID<n-1> before the MPU
+	  is enabled. The boot stops before the MPU is enabled if a configured
+	  SPID is not set in SPIDLIST or if the running SPID is not one of them.
+
+if RH850_MPU_SPID_ACCESS_CONTROL
+
+config RH850_MPU_SPID_NUM
+	int "Number of SPIDs allowed to access the kernel regions"
+	default 1
+	range 1 8
+	help
+	  Number of configured SPIDs, one MPID register each.
+
+config RH850_MPU_SPID0
+	int "SPID 0"
+	range 0 31
+	help
+	  SPID written to MPID0. No default: the value depends on the device
+	  and must be set by the user.
+
+config RH850_MPU_SPID1
+	int "SPID 1"
+	range 0 31
+	depends on RH850_MPU_SPID_NUM > 1
+
+config RH850_MPU_SPID2
+	int "SPID 2"
+	range 0 31
+	depends on RH850_MPU_SPID_NUM > 2
+
+config RH850_MPU_SPID3
+	int "SPID 3"
+	range 0 31
+	depends on RH850_MPU_SPID_NUM > 3
+
+config RH850_MPU_SPID4
+	int "SPID 4"
+	range 0 31
+	depends on RH850_MPU_SPID_NUM > 4
+
+config RH850_MPU_SPID5
+	int "SPID 5"
+	range 0 31
+	depends on RH850_MPU_SPID_NUM > 5
+
+config RH850_MPU_SPID6
+	int "SPID 6"
+	range 0 31
+	depends on RH850_MPU_SPID_NUM > 6
+
+config RH850_MPU_SPID7
+	int "SPID 7"
+	range 0 31
+	depends on RH850_MPU_SPID_NUM > 7
+
+endif # RH850_MPU_SPID_ACCESS_CONTROL
+
+endif # RH850_MPU
+
+endif # CPU_HAS_MPU

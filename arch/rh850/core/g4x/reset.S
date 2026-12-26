@@ -93,6 +93,17 @@ _PE_RESET:
   mov 0x20, r6
   ldsr r6, PSW
 
+#if defined(CONFIG_INIT_ARCH_HW_AT_BOOT)
+#if defined(CONFIG_CPU_HAS_MPU)
+/* Every PE: disable an MPU left enabled by a debugger restart or chain load. */
+  stsr 0, r1, 5            /* r1 = MPM (SR0, selID 5) */
+  mov  -2, r12             /* ~MPM.MPE */
+  and  r12, r1
+  ldsr r1, 0, 5            /* MPM = MPM & ~MPE */
+  synci                    /* Apply MPM to instruction fetch (U2B p.444) */
+#endif /* CONFIG_CPU_HAS_MPU */
+#endif /* CONFIG_INIT_ARCH_HW_AT_BOOT */
+
 /* Jump to PEn Startup Routine */
   stsr CPU_REG_PEID, r10, 2
   andi 0x07, r10, r10
@@ -195,6 +206,14 @@ skip_init_sram:
 /* PE0 Initialization */
 /* Initialization of the stack pointer */
   mov _z_interrupt_stacks, r1
+#ifdef CONFIG_MPU_STACK_GUARD
+/* Same top as cpu->irq_stack (K_KERNEL_STACK_BUFFER + K_KERNEL_STACK_SIZEOF):
+ * skip the reserved guard at the bottom of z_interrupt_stacks. The C/asm
+ * agreement is pinned by BUILD_ASSERTs in rh850_core_mpu.c.
+ */
+  mov CONFIG_RH850_MPU_STACK_GUARD_SIZE, r6
+  add r6, r1
+#endif
   mov CONFIG_ISR_STACK_SIZE, r6
   add r6, r1
   mov r1, sp
