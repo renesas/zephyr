@@ -4,7 +4,7 @@
  */
 
 /*
- * FR-3.1, FR-3.2: write one word into a stack guard, as
+ * Write one word into a stack guard, as
  * tests/arch/riscv/pmp/isr-stack-guard. The guard is the first
  * ARCH_KERNEL_STACK_RESERVED bytes of a kernel stack object. The fatal error
  * handler passes only if the fault was expected and the reason is
@@ -71,13 +71,13 @@ static void write_guard(uintptr_t addr)
 	*guard = 42U;
 }
 
-/* 0: interrupt-stack guard, start of z_interrupt_stacks[0] (FR-3.2). */
+/* 0: interrupt-stack guard, start of z_interrupt_stacks[0]. */
 static void check_isr_stack_guard(void)
 {
 	write_guard((uintptr_t)z_interrupt_stacks[0]);
 }
 
-/* 1: guard of the current thread (FR-3.1). */
+/* 1: guard of the current thread. */
 static void check_main_stack_guard(void)
 {
 	struct k_thread *current_thread_ptr = k_current_get();
@@ -87,7 +87,7 @@ static void check_main_stack_guard(void)
 
 #ifdef STACK_GUARD_TEST_BOOT
 /*
- * Interrupt-stack guard during boot (FR-3.2): PRE_KERNEL_2 runs on the
+ * Interrupt-stack guard during boot: PRE_KERNEL_2 runs on the
  * interrupt stack, before the first thread switch. The stack pointer is near
  * the top of the interrupt stack, far from the guard. If the write does not
  * fault, stop here: the ztest case would otherwise fault later and pass.

@@ -4,10 +4,10 @@
  */
 
 /*
- * FR-1.1, FR-1.5: read the MPU registers after boot and check them against
+ * Read the MPU registers after boot and check them against
  * regions built by the test itself, independently of the driver: code flash
- * (zephyr,flash) and the peripheral window (design F1 section 4),
- * and the SPID attribute of every enabled slot (design F1 section 9).
+ * (zephyr,flash) and the peripheral window,
+ * and the SPID attribute of every enabled slot.
  */
 
 #include <zephyr/kernel.h>
@@ -28,7 +28,7 @@
 
 #define MAX_SLOTS 32U
 
-/* Bits 1 and 0 of MPLA / MPUA are not significant (HC-05). */
+/* Bits 1 and 0 of MPLA / MPUA are not significant. */
 #define ADDR_MASK (~3U)
 
 #define PERM_MASK                                                                  \
@@ -58,7 +58,7 @@ static void snapshot(void)
 	key = irq_lock();
 	for (uint32_t i = 0U; i < num_slots; i++) {
 		__set_MPIDX(i);
-		/* MPLA, MPUA and MPAT need a sync after an MPIDX update (HC-09). */
+		/* MPLA, MPUA and MPAT need a sync after an MPIDX update. */
 		__SYNCP();
 		__SYNCI();
 		slots[i].mpla = __get_MPLA();

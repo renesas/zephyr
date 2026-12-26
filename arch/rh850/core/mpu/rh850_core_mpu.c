@@ -163,7 +163,7 @@ void z_rh850_mpu_thread_switch(struct k_thread *thread)
 	uint8_t n;
 
 	/*
-	 * Fail closed (FR-3.1, DECISION-rh850-mpu-stack-guard-fail-closed.md):
+	 * Fail closed:
 	 * a stack placed outside zephyr,sram gets no guard, so an overflow of
 	 * it would not raise a fault; if the stack also lies inside another
 	 * writable region the overflow is silent. Do not run a supervisor

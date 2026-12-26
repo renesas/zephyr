@@ -519,7 +519,7 @@ int z_rh850_mpu_init(void)
 	 * Each region is checked by mem_attr_is_allowed(): no write over code
 	 * flash, no execute over system RAM, and with the stack
 	 * guard no access over system RAM. A node that fails a check is skipped
-	 * and uses no slot (FR-1.4); the dynamic-slot minimum below is
+	 * and uses no slot; the dynamic-slot minimum below is
 	 * applied after them.
 	 */
 	{
@@ -545,7 +545,7 @@ int z_rh850_mpu_init(void)
 				return -EINVAL;
 			}
 
-			/* Would weaken FR-1.2 / FR-3.3: skipped, the boot continues. */
+			/* Would weaken the protection: skipped, the boot continues. */
 			if (!mem_attr_is_allowed(ma[i].dt_name, base, size, bits)) {
 				continue;
 			}

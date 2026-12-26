@@ -74,7 +74,7 @@ ZTEST(rh850_mpu_mem_attr, test_disabled_node_no_slot)
 }
 
 /**
- * @brief A node granting write over zephyr,flash is skipped (FR-1.2).
+ * @brief A node granting write over zephyr,flash is skipped.
  */
 ZTEST(rh850_mpu_mem_attr, test_flash_write_node_skipped)
 {
@@ -82,7 +82,7 @@ ZTEST(rh850_mpu_mem_attr, test_flash_write_node_skipped)
 }
 
 /**
- * @brief A node granting execute over zephyr,sram is skipped (FR-1.2).
+ * @brief A node granting execute over zephyr,sram is skipped.
  */
 ZTEST(rh850_mpu_mem_attr, test_sram_exec_node_skipped)
 {
@@ -102,7 +102,7 @@ ZTEST(rh850_mpu_mem_attr, test_sram_exec_node_skipped)
 /**
  * @brief With the stack guard on, a node granting supervisor write over
  *        zephyr,sram is skipped and the thread stack guard stays not
- *        writable (FR-3.3).
+ *        writable.
  */
 ZTEST(rh850_mpu_mem_attr, test_stack_guard_not_writable)
 {

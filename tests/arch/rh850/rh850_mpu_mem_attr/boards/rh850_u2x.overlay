@@ -23,7 +23,7 @@
 
 / {
 	/*
-	 * Skipped: write over zephyr,flash (FR-1.2). The node covers the
+	 * Skipped: write over zephyr,flash. The node covers the
 	 * smallest code flash; on a larger flash it still overlaps it.
 	 */
 	flash_rw: memory@0 {
@@ -32,7 +32,7 @@
 		zephyr,memory-attr = <DT_MEM_RH850(ATTR_MPU_SR | ATTR_MPU_SW)>;
 	};
 
-	/* Skipped: execute over zephyr,sram (FR-1.2). */
+	/* Skipped: execute over zephyr,sram. */
 	sram_rx: memory@fe000000 {
 		compatible = "vnd,memory-attr";
 		reg = <0xfe000000 0x20000>;
@@ -40,7 +40,7 @@
 	};
 
 	/*
-	 * Stack guard on: skipped, any access over zephyr,sram (FR-3.3).
+	 * Stack guard on: skipped, any access over zephyr,sram.
 	 * Stack guard off: accepted; system RAM already grants SR | SW.
 	 */
 	sram_rw: memory@fe000100 {
