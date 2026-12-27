@@ -49,15 +49,24 @@
 		};
 	};
 
-	pwm_default: pwm_default {
+	pwm_ch1_default: pwm_ch1_default {
 		group1 {
-			psels = <RH850_PSEL(PORT_00, 1, ALT_OUT6)>,	/* ch1 */
-				<RH850_PSEL(PORT_00, 2, ALT_OUT6)>;	/* ch2 */
+			psels = <RH850_PSEL(PORT_00, 1, ALT_OUT6)>;	/* ch1 synchronized */
 			drive-strength = "medium";
 		};
+	};
 
-		group2 {
-			psels = <RH850_PSEL(PORT_10, 6, ALT_IN11)>;	/* ch6 */
+	pwm_ch2_default: pwm_ch2_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_00, 2, ALT_OUT6)>;	/* ch2 synchronized */
+			drive-strength = "medium";
+		};
+	};
+
+	pwm_ch6_default: pwm_ch6_default {
+		group1 {
+			psels = <RH850_PSEL(PORT_10, 6, ALT_IN11)>;	/* ch6 independent */
+			drive-strength = "medium";
 		};
 	};
 

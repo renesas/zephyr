@@ -96,20 +96,24 @@
 };
 
 &pwm0_ch0 {
-	pinctrl-0 = <&pwm_default>;
-	pinctrl-names = "default";
 	status = "okay";
 };
 
 &pwm0_ch1 {
+	pinctrl-0 = <&pwm_ch1_default>;
+	pinctrl-names = "default";
 	status = "okay";
 };
 
 &pwm0_ch2 {
+	pinctrl-0 = <&pwm_ch2_default>;
+	pinctrl-names = "default";
 	status = "okay";
 };
 
 &pwm0_ch6 {
+	pinctrl-0 = <&pwm_ch6_default>;
+	pinctrl-names = "default";
 	status = "okay";
 };
 
