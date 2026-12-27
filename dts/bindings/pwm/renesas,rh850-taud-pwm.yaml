@@ -171,19 +171,41 @@ child-binding:
     - Synchronized with the primary: shares its period/frequency
     - Has its own duty cycle (pwm_set_cycles with this channel)
     - Started and stopped together with the primary
-    - Output pin routing specified in parent's pinctrl configuration
+    - Output pin routing specified in this channel's or parent's pinctrl configuration
 
     "independent":
     - Not synchronized with the primary: runs on its own input trigger
     - Used as a PWM capture input (TAUDnTTINm) through the capture API
     - Started and stopped by pwm_enable_capture()/pwm_disable_capture()
-    - Input pin routing specified in parent's pinctrl configuration
+    - Input pin routing specified in this channel's or parent's pinctrl configuration
 
-    All child pins (outputs and capture inputs) are routed through the parent
-    node's pinctrl configuration. Child-level pinctrl properties are not
-    supported; specify all pins in the parent's pinctrl groups.
+    Child pins (outputs and capture inputs) can be routed through either:
+    1. This child node's pinctrl configuration (recommended for per-channel control)
+    2. The parent node's pinctrl groups (for shared/grouped pin configuration)
+
+    The two are not combined. When the parent node has a pinctrl-0 property, it
+    selects the complete set of pins and the pinctrl properties of all child nodes
+    are ignored. An application can therefore set pinctrl-0 on the parent to replace
+    the per-channel pins selected by the board and leave out the unused ones.
 
   properties:
+    pinctrl-0:
+      type: phandle
+      description: |
+        Pinctrl configuration for this channel's pins.
+        Ignored when the parent node has pinctrl-0, and for "independent" channels
+        when CONFIG_PWM_CAPTURE is disabled.
+        MUST be paired with pinctrl-names = "default".
+        Optional; if omitted, pins must be configured in the parent's pinctrl groups.
+
+    pinctrl-names:
+      type: string-array
+      description: |
+        Pinctrl state names for this channel.
+        REQUIRED when pinctrl-0 is specified, and must be "default", the only state
+        the driver applies. The driver rejects a missing or different name at build
+        time.
+
     reg:
       type: int
       required: true
