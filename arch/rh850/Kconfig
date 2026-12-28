@@ -6,9 +6,6 @@
 menu "Renesas RH850 Options"
 	depends on RH850
 
-config RH850
-	select ARCH_SUPPORTS_ARCH_HW_INIT
-
 config ARCH
 	string
 	default "rh850"
@@ -40,11 +37,13 @@ config CPU_G3MH
 
 config CPU_G4MH
 	bool
+	select ARCH_SUPPORTS_ARCH_HW_INIT
 	help
 	  Set if the processor supports the Renesas G4MH instruction set.
 
 config CPU_G4KH
 	bool
+	select ARCH_SUPPORTS_ARCH_HW_INIT
 	help
 	  Set if the processor supports the Renesas G4KH instruction set.
 
