@@ -50,6 +50,15 @@ description: |
             };
     };
 
+  The digital noise filter of a capture input is configured in the pinctrl group
+  that routes the pin, with the renesas,dnf-* properties described in the
+  renesas,rh850-pinctrl binding:
+    &pwm_ch6_default {
+            group1 {
+                    renesas,dnf-signals = <RH850_DNF_TAUD0I6>;
+            };
+    };
+
 compatible: "renesas,rh850-taud-pwm"
 
 include: [base.yaml, pwm-controller.yaml, pinctrl-device.yaml]
@@ -58,15 +67,7 @@ properties:
   reg:
     type: array
     required: true
-    description: |
-      Primary channel register base address. On RH850/U2A, a second register
-      block named "dnfa" contains DNFACTLn and DNFAENn.
-
-  reg-names:
-    type: string-array
-    description: |
-      Register block names. RH850/U2A uses "taud" for the primary channel
-      registers and "dnfa" for the digital noise-filter registers.
+    description: Primary channel register base address.
 
   unit:
     type: int
@@ -79,10 +80,10 @@ properties:
       - RH850/U2B: 0-3 (4 units maximum)
       - RH850/U2C: 0-2 (3 units maximum)
 
-      Each unit has 16 channels. The prescaler (TAUDnTPS) and
-      noise filter settings are shared by all channels in a unit.
+      Each unit has 16 channels. The prescaler (TAUDnTPS) is shared by
+      all channels in a unit.
       Multiple primary channels within the same unit must use
-      identical clock-divider and noise-filter-prescaler values.
+      identical clock-divider values.
 
   channel:
     type: int
@@ -133,17 +134,6 @@ properties:
       Important: The prescaler (TAUDnTPS) is shared by all channels in a unit.
       All primary nodes in the same unit MUST have the same clock-divider value.
       The driver rejects conflicting values at build time.
-
-  noise-filter-prescaler:
-    type: int
-    default: 0
-    description: |
-      Digital Noise Filter (DNFA) prescaler value (DNFACTLn, 8-bit register).
-      Specifies the sampling clock for noise filtering on capture input pins.
-      The primary node must provide a "dnfa" register block. Shared by all
-      channels in the TAUD unit, so all primary nodes in the same unit MUST use
-      the same prescaler value. The driver rejects conflicting values and a
-      missing "dnfa" register block at build time.
 
   "#pwm-cells":
     const: 3
@@ -241,12 +231,3 @@ child-binding:
           capture uses the Input Pulse Interval Measurement function and
           pulse capture uses the Input Signal Width Measurement function.
           Requires CONFIG_PWM_CAPTURE, otherwise the channel is ignored.
-
-    noise-filter-enable:
-      type: boolean
-      description: |
-        Enable the digital noise filter (DNFA) on this channel's capture input pin.
-        The parent node must provide a "dnfa" register block. Should be enabled
-        when the input pin is subject to noise or EMI. Enabling this property
-        without a "dnfa" register block causes a build-time error. The property
-        has no effect on non-independent channels.
