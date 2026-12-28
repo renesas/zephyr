@@ -16,7 +16,9 @@
 	};
 };
 
-/* The input pin noise filter must be enabled on U2A for the capture input (TAUD0I6) */
-&pwm0_ch6 {
-	noise-filter-enable;
+/* Enable the input noise filter of the capture input (TAUD0I6, P11_6) through pinctrl */
+&pwm_ch6_default {
+	group1 {
+		renesas,dnf-signals = <RH850_DNF_TAUD0I6>;
+	};
 };
