@@ -72,11 +72,6 @@ struct pwm_rh850_channel_config {
 	/* FSP synchronized channel list */
 	const timer_instance_t **synchronized_instances;
 
-	/* Noise filter: DNFACTL value shared by the unit, DNFAEN enable bit per capture channel */
-	uint8_t noise_filter_prescaler;
-	uint16_t noise_filter_mask;
-	uintptr_t dnfa_addr;
-
 #ifdef CONFIG_PWM_CAPTURE
 	/* Indexed by TAUD channel, NULL for channels without capture */
 	struct pwm_rh850_capture_data *const *captures;
@@ -107,30 +102,6 @@ static void pwm_rh850_channel_isr(const struct device *dev)
 {
 	ARG_UNUSED(dev);
 	taud_int_isr();
-}
-
-/* Enable the input noise filter of the channels selected in devicetree */
-/* Configure digital noise filter (DNFA) for PWM capture input pins. */
-static int pwm_rh850_configure_noise_filter(const struct device *dev)
-{
-	const struct pwm_rh850_channel_config *cfg = dev->config;
-
-	/* No channels have noise filter enabled; nothing to configure */
-	if (cfg->noise_filter_mask == 0U) {
-		return 0;
-	}
-
-	/* Access DNFA registers: control and enable for this TAUD unit */
-	/* Write prescaler to DNFACTLn (shared by all channels in unit) */
-	sys_write8(cfg->noise_filter_prescaler, cfg->dnfa_addr);
-
-	/* Set enable bits in DNFAENn for each capture channel with filter enabled */
-	sys_write16(sys_read16(cfg->dnfa_addr + 4U) | cfg->noise_filter_mask, cfg->dnfa_addr + 4U);
-
-	LOG_DBG("%s: DNFA config: prescaler=%u, enable_mask=0x%04x.", dev->name,
-		cfg->noise_filter_prescaler, cfg->noise_filter_mask);
-
-	return 0;
 }
 
 /* Initialize a primary PWM channel and register synchronized children */
@@ -205,13 +176,6 @@ static int pwm_rh850_channel_init(const struct device *dev)
 			LOG_ERR("%s: pinctrl failed for channel %u: %d.", dev->name, i, ret);
 			return ret;
 		}
-	}
-
-	/* Configure noise filter BEFORE opening FSP channel */
-	ret = pwm_rh850_configure_noise_filter(dev);
-	if (ret < 0) {
-		LOG_ERR("%s: noise filter configuration failed: %d", dev->name, ret);
-		return ret;
 	}
 
 	/* Open the primary channel */
@@ -797,25 +761,7 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 				n, PWM_RH850_CHILD_PINCTRL_ENTRY)[TAUD_MAX_NUM_CHANNELS] = NULL,   \
 	};
 
-/* Accumulate DNFA enable bits (one per channel) from child nodes with noise-filter-enable=true.
- * BIT(channel_reg) sets the corresponding bit in DNFAENn register.
- */
-#define PWM_RH850_NF_MASK(child)                                                                   \
-	COND_CODE_1(PWM_RH850_IS_INDEPENDENT(child),                                             \
-		    (COND_CODE_1(DT_PROP(child, noise_filter_enable),                         \
-				 (BIT(DT_REG_ADDR(child)) |), ())), ())
-
-#define PWM_RH850_NF_DNFA_ASSERT(n)                                                                \
-	BUILD_ASSERT((DT_INST_FOREACH_CHILD_STATUS_OKAY(n, PWM_RH850_NF_MASK) 0U) == 0U ||         \
-			     DT_INST_REG_ADDR_BY_NAME_OR(n, dnfa, 0) != 0U,                        \
-		     "noise-filter-enable requires a dnfa register block");
-
 #define PWM_RH850_SHARED_CONFIG_MATCH(other, n)                                                    \
-	BUILD_ASSERT(                                                                              \
-		(DT_PROP(other, unit) != DT_INST_PROP(n, unit)) ||                                 \
-			(DT_PROP(other, noise_filter_prescaler) ==                                 \
-			 DT_INST_PROP(n, noise_filter_prescaler)),                                 \
-		"TAUD primary nodes in the same unit must use the same noise-filter-prescaler");   \
 	BUILD_ASSERT((DT_PROP(other, unit) != DT_INST_PROP(n, unit)) ||                            \
 			     (DT_PROP(other, clock_divider) == DT_INST_PROP(n, clock_divider)),    \
 		     "TAUD primary nodes in the same unit must use the same clock-divider");
@@ -829,7 +775,6 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 	BUILD_ASSERT(DT_INST_CHILD_NUM_STATUS_OKAY(n) <= TAUD_MAX_NUM_SLAVE_CHANNELS,              \
 		     "Too many TAUD child channels");                                              \
 	DT_FOREACH_STATUS_OKAY_VARGS(DT_DRV_COMPAT, PWM_RH850_SHARED_CONFIG_MATCH, n)              \
-	PWM_RH850_NF_DNFA_ASSERT(n)                                                                \
 	PWM_RH850_PRIMARY_INTSEL_ASSERT(n)                                                         \
 	PINCTRL_DT_INST_DEFINE(n);                                                                 \
 	DT_INST_FOREACH_CHILD_STATUS_OKAY_VARGS(n, PWM_RH850_CHILD_DEFINE, n)                      \
@@ -870,9 +815,6 @@ static DEVICE_API(pwm, pwm_rh850_driver_api) = {
 		.pinctrl_dev = PINCTRL_DT_INST_DEV_CONFIG_GET(n),                                  \
 		.child_pinctrl = pwm_rh850_child_pinctrl_##n,                                      \
 		.synchronized_instances = g_ext_cfg_##n.p_slave_channel_instances,                 \
-		.noise_filter_prescaler = DT_INST_PROP(n, noise_filter_prescaler),                 \
-		.noise_filter_mask = (DT_INST_FOREACH_CHILD_STATUS_OKAY(n, PWM_RH850_NF_MASK) 0U), \
-		.dnfa_addr = DT_INST_REG_ADDR_BY_NAME_OR(n, dnfa, 0),                              \
 		PWM_RH850_CAPTURE_CFG(n)};                                                         \
 	static struct pwm_rh850_channel_data pwm_rh850_channel_data_##n = {                        \
 		.ctrl = &g_ctrl_##n,                                                               \
