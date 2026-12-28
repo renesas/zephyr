@@ -14,6 +14,38 @@
 #define PINCTRL_STATE_NOEDGE (PINCTRL_STATE_PRIV_START + 1U)
 #define PINCTRL_STATE_FCLA   (PINCTRL_STATE_PRIV_START + 2U)
 
+/*
+ * Signals and registers under test, matching the board overlay. Parts without
+ * TAUD and TAPA use the ERRORIN inputs and SENT0RX, which has no edge detector.
+ */
+#if defined(BSP_FEATURE_TAUD_IS_AVAILABLE) && (BSP_FEATURE_TAUD_IS_AVAILABLE == 0U)
+#define TEST_SIG_DEFAULT   IOPORT_FILTER_SIGNAL_ERRORIN0
+#define TEST_SIG_SHARED    IOPORT_FILTER_SIGNAL_ERRORIN1
+#define TEST_SIG_FCLA      IOPORT_FILTER_SIGNAL_SENT0RX
+#define TEST_FCLA_EDGE     IOPORT_FILTER_DETECTION_DISABLE_EDGE
+#define TEST_GROUP_DNFACTL (R_DNFACTL->DNFACTL_ECM)
+#define TEST_GROUP_DNFAEN  (R_DNFACTL->DNFAEN_ECM)
+#define TEST_DEFAULT_BIT   0U
+#define TEST_SHARED_BIT    1U
+#define TEST_NOEDGE_BIT    2U
+#define TEST_FCLA_DNFACTL  (R_DNFACTL->DNFACTL_RSENT_0)
+#define TEST_FCLA_FCLACTL  (R_DNFACTL->FCLACTL0_RSENT_0)
+#define TEST_FCLA_DNFAEN   (R_DNFACTL->DNFAEN_RSENT_0)
+#else
+#define TEST_SIG_DEFAULT   IOPORT_FILTER_SIGNAL_TAUD0I6
+#define TEST_SIG_SHARED    IOPORT_FILTER_SIGNAL_TAUD0I7
+#define TEST_SIG_FCLA      IOPORT_FILTER_SIGNAL_INTTAPA0ESO_TAPA0ESO
+#define TEST_FCLA_EDGE     IOPORT_FILTER_DETECTION_FALLING_EDGE
+#define TEST_GROUP_DNFACTL (R_DNFACTL->DNFACTL_TAUD0)
+#define TEST_GROUP_DNFAEN  (R_DNFACTL->DNFAEN_TAUD0)
+#define TEST_DEFAULT_BIT   6U
+#define TEST_SHARED_BIT    7U
+#define TEST_NOEDGE_BIT    5U
+#define TEST_FCLA_DNFACTL  (R_DNFACTL->DNFACTL_TAPA)
+#define TEST_FCLA_FCLACTL  (R_DNFACTL->FCLACTL0_TAPA)
+#define TEST_FCLA_DNFAEN   (R_DNFACTL->DNFAEN_TAPA)
+#endif
+
 #define TEST_DEVICE DT_NODELABEL(test_device)
 PINCTRL_DT_DEFINE(TEST_DEVICE);
 
@@ -33,7 +65,7 @@ ZTEST(pinctrl_rh850_dnf, test_dt_extract)
 	zassert_equal(scfg->id, PINCTRL_STATE_DEFAULT);
 	zassert_equal(scfg->pin_cnt, 1U);
 	zassert_not_equal(scfg->pins[0].dnf_sig & RH850_DNF_VALID, 0U);
-	zassert_equal(RH850_DNF_IDX(scfg->pins[0].dnf_sig), IOPORT_FILTER_SIGNAL_TAUD0I6);
+	zassert_equal(RH850_DNF_IDX(scfg->pins[0].dnf_sig), TEST_SIG_DEFAULT);
 	zassert_equal(FIELD_GET(RH850_DNF_CFG_SAMPLES_MSK, scfg->pins[0].dnf_cfg),
 		      IOPORT_FILTER_SAMPLE_3);
 	zassert_equal(FIELD_GET(RH850_DNF_CFG_DIV_MSK, scfg->pins[0].dnf_cfg),
@@ -45,7 +77,7 @@ ZTEST(pinctrl_rh850_dnf, test_dt_extract)
 
 	scfg = &pcfg->states[1];
 	zassert_equal(scfg->id, PINCTRL_STATE_SHARED);
-	zassert_equal(RH850_DNF_IDX(scfg->pins[0].dnf_sig), IOPORT_FILTER_SIGNAL_TAUD0I7);
+	zassert_equal(RH850_DNF_IDX(scfg->pins[0].dnf_sig), TEST_SIG_SHARED);
 
 	scfg = &pcfg->states[2];
 	zassert_equal(scfg->id, PINCTRL_STATE_NOEDGE);
@@ -55,14 +87,14 @@ ZTEST(pinctrl_rh850_dnf, test_dt_extract)
 	scfg = &pcfg->states[3];
 	zassert_equal(scfg->id, PINCTRL_STATE_FCLA);
 	zassert_equal(RH850_DNF_IDX(scfg->pins[0].dnf_sig),
-		      IOPORT_FILTER_SIGNAL_INTTAPA0ESO_TAPA0ESO);
+		      TEST_SIG_FCLA);
 	zassert_equal(FIELD_GET(RH850_DNF_CFG_EDGE_MSK, scfg->pins[0].dnf_cfg),
-		      IOPORT_FILTER_DETECTION_FALLING_EDGE);
+		      TEST_FCLA_EDGE);
 	zassert_equal(FIELD_GET(RH850_DNF_CFG_BYPASS_MSK, scfg->pins[0].dnf_cfg),
 		      IOPORT_FILTER_SELECT_BYPASS_SIGNAL);
 }
 
-/* The TAUD0 steps depend on each other: DNFACTL_TAUD0 is shared by the three signals */
+/* The group steps depend on each other: the three signals share one DNFACTL register */
 ZTEST(pinctrl_rh850_dnf, test_apply)
 {
 	const struct pinctrl_dev_config *pcfg = PINCTRL_DT_DEV_CONFIG_GET(TEST_DEVICE);
@@ -70,29 +102,29 @@ ZTEST(pinctrl_rh850_dnf, test_apply)
 
 	ret = pinctrl_apply_state(pcfg, PINCTRL_STATE_DEFAULT);
 	zassert_equal(ret, 0, "default state: %d", ret);
-	zassert_equal(R_DNFACTL->DNFACTL_TAUD0, DNFACTL_VALUE(3U, 4U));
-	zassert_not_equal(R_DNFACTL->DNFAEN_TAUD0 & BIT(6), 0U);
+	zassert_equal(TEST_GROUP_DNFACTL, DNFACTL_VALUE(3U, 4U));
+	zassert_not_equal(TEST_GROUP_DNFAEN & BIT(TEST_DEFAULT_BIT), 0U);
 
 	/* The last configured signal of a group sets DNFACTL for the group */
 	ret = pinctrl_apply_state(pcfg, PINCTRL_STATE_SHARED);
 	zassert_equal(ret, 0, "shared state: %d", ret);
-	zassert_equal(R_DNFACTL->DNFACTL_TAUD0, DNFACTL_VALUE(4U, 4U));
-	zassert_not_equal(R_DNFACTL->DNFAEN_TAUD0 & BIT(7), 0U);
-	zassert_not_equal(R_DNFACTL->DNFAEN_TAUD0 & BIT(6), 0U, "TAUD0I6 filter disabled");
+	zassert_equal(TEST_GROUP_DNFACTL, DNFACTL_VALUE(4U, 4U));
+	zassert_not_equal(TEST_GROUP_DNFAEN & BIT(TEST_SHARED_BIT), 0U);
+	zassert_not_equal(TEST_GROUP_DNFAEN & BIT(TEST_DEFAULT_BIT), 0U,
+			  "default signal filter disabled");
 
 	/* renesas,dnf-edge on a signal without FCLACTL does not fail the state */
 	ret = pinctrl_apply_state(pcfg, PINCTRL_STATE_NOEDGE);
 	zassert_equal(ret, 0, "noedge state: %d", ret);
-	zassert_equal(R_DNFACTL->DNFACTL_TAUD0, DNFACTL_VALUE(4U, 4U));
-	zassert_not_equal(R_DNFACTL->DNFAEN_TAUD0 & BIT(5), 0U);
+	zassert_equal(TEST_GROUP_DNFACTL, DNFACTL_VALUE(4U, 4U));
+	zassert_not_equal(TEST_GROUP_DNFAEN & BIT(TEST_NOEDGE_BIT), 0U);
 
-	/* TAPA0ESO (filter type F1): sampling in DNFACTL, bypass and edge detection in FCLACTL */
+	/* Signal with bypass support: sampling in DNFACTL, bypass and edge detection in FCLACTL */
 	ret = pinctrl_apply_state(pcfg, PINCTRL_STATE_FCLA);
 	zassert_equal(ret, 0, "fcla state: %d", ret);
-	zassert_equal(R_DNFACTL->DNFACTL_TAPA, DNFACTL_VALUE(5U, 1U));
-	zassert_equal(R_DNFACTL->FCLACTL0_TAPA,
-		      FCLACTL_VALUE(1U, (uint8_t)IOPORT_FILTER_DETECTION_FALLING_EDGE));
-	zassert_not_equal(R_DNFACTL->DNFAEN_TAPA & BIT(0), 0U);
+	zassert_equal(TEST_FCLA_DNFACTL, DNFACTL_VALUE(5U, 1U));
+	zassert_equal(TEST_FCLA_FCLACTL, FCLACTL_VALUE(1U, (uint8_t)TEST_FCLA_EDGE));
+	zassert_not_equal(TEST_FCLA_DNFAEN & BIT(0), 0U);
 }
 
 ZTEST_SUITE(pinctrl_rh850_dnf, NULL, NULL, NULL, NULL, NULL);
