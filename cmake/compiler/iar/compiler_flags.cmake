@@ -58,6 +58,13 @@ set(IAR_SUPPRESSED_WARNINGS)
 list(APPEND IAR_SUPPRESSED_WARNINGS
      --diag_suppress=Pe068,Pe1143,Pe111,Pe1675,Pe054,Pe223)
 
+if("${IAR_TOOLCHAIN_VARIANT}" STREQUAL "iccrh850")
+  # Pe1901: use of a const variable in a constant expression is nonstandard in C
+  # iccrh850 reports it for __builtin_constant_p() in Z_DIV64_IF_CONST() when a
+  # time conversion such as K_MSEC() gets a const variable at run time.
+  list(APPEND IAR_SUPPRESSED_WARNINGS --diag_suppress=Pe1901)
+endif()
+
 # Since IAR does not turn on warnings we do this backwards
 # by not suppressing warnings on higher levels.
 if(NOT W MATCHES "3")
