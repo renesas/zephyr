@@ -11,4 +11,3 @@ properties:
   renesas,programming-enable:
     type: boolean
     description: Enable flash programming configuration for code flash
-
