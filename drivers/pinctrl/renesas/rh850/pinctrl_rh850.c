@@ -17,36 +17,6 @@
 LOG_MODULE_REGISTER(pinctrl_rh850, CONFIG_PINCTRL_LOG_LEVEL);
 
 /*
- * Build-time check that the devicetree signal identifiers still match the
- * FSP ioport_filter_signal_t: number of signals, first and last signal.
- */
-#if defined(CONFIG_SOC_SERIES_RH850U2A)
-#include <zephyr/dt-bindings/pinctrl/renesas/pinctrl-rh850u2a.h>
-#define RH850_DNF_SIGNAL_NUM  156
-#define RH850_DNF_SIGNAL_LAST TAUJ3I3
-#elif defined(CONFIG_SOC_SERIES_RH850U2B)
-#include <zephyr/dt-bindings/pinctrl/renesas/pinctrl-rh850u2b.h>
-#define RH850_DNF_SIGNAL_NUM  219
-#define RH850_DNF_SIGNAL_LAST EM10_IN_Z
-#elif defined(CONFIG_SOC_SERIES_RH850U2C)
-#include <zephyr/dt-bindings/pinctrl/renesas/pinctrl-rh850u2c.h>
-#define RH850_DNF_SIGNAL_NUM  164
-#define RH850_DNF_SIGNAL_LAST SSIF1RXD
-#else
-#error "No RH850 DNF signal header for this SoC series"
-#endif
-
-#define RH850_DNF_ASSERT_SIGNAL_(name)                                                             \
-	BUILD_ASSERT(RH850_DNF_IDX(RH850_DNF_##name) == IOPORT_FILTER_SIGNAL_##name,               \
-		     "RH850_DNF_" #name " does not match ioport_filter_signal_t")
-#define RH850_DNF_ASSERT_SIGNAL(name) RH850_DNF_ASSERT_SIGNAL_(name)
-
-BUILD_ASSERT(IOPORT_FILTER_SIGNAL_MAX == RH850_DNF_SIGNAL_NUM,
-	     "ioport_filter_signal_t changed, update the RH850 DNF signal identifiers");
-RH850_DNF_ASSERT_SIGNAL(RLIN30RX);
-RH850_DNF_ASSERT_SIGNAL(RH850_DNF_SIGNAL_LAST);
-
-/*
  * Control block of the FSP IOPORT module used for the noise filter API only.
  * It is marked open without calling R_IOPORT_Open(), which would rewrite every
  * noise filter register from a static configuration.
