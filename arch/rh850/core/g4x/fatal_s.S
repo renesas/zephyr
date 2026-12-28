@@ -186,10 +186,11 @@ _z_rh850_fatal:
   mov r10, sp
 #endif
 #else
-/* Baseline path without the MPU. */
-  mov sp, r6
-  jarl _z_rh850_isr_stack_enter, lp
-  mov r10, sp
+/* Without the MPU, keep the current stack. From a thread (nested == 0)
+ * z_rh850_isr_stack_enter() would keep SP anyway. From an ISR exit (stack
+ * sentinel check, nested == 1) SP is already on the irq_stack: switching
+ * would overwrite the saved thread SP and the frames of the interrupted ISR.
+ */
 #endif
 
   mov r20, r6
@@ -198,11 +199,6 @@ _z_rh850_fatal:
 
 #ifdef CONFIG_RH850_MPU
   FAULT_EXIT_RESCHEDULE
-#else
-/* exit stack switch */
-  mov sp, r6
-  jarl _z_rh850_isr_stack_exit, lp
-  mov r10, sp
 #endif
 
   RESTORE_FULL_CONTEXT_EIRET
