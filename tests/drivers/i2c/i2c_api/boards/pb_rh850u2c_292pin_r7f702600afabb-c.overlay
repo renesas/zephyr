@@ -11,6 +11,10 @@
 	};
 };
 
+&ri3c1 {
+	status = "okay";
+};
+
 &iic1 {
 	status = "okay";
 };
