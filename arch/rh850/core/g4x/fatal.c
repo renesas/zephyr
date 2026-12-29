@@ -18,11 +18,17 @@ BUILD_ASSERT((CONFIG_RH850_MPU_FAULT_STACK_SIZE % 4) == 0,
 	     "CONFIG_RH850_MPU_FAULT_STACK_SIZE must be a multiple of 4");
 
 #if defined(CONFIG_SMP)
-/* context_macros.inc indexes the fault state by PEID, for at most 6 PEs. */
-#define RH850_PEID_IN_RANGE(node) (DT_REG_ADDR(node) < CONFIG_MP_MAX_NUM_CPUS)
-BUILD_ASSERT((DT_FOREACH_CPU_STATUS_OKAY_SEP(RH850_PEID_IN_RANGE, (&&))) &&
-	     (CONFIG_MP_MAX_NUM_CPUS <= 6),
-	     "MPU fault stacks need PEID < CONFIG_MP_MAX_NUM_CPUS <= 6");
+/*
+ * context_macros.inc indexes the MPU fault and IRQ stack state by PEID,
+ * and ENTER_FE_FAULT_STACK only has branches for PEID < N (N <= 6, with
+ * N = CONFIG_MP_MAX_NUM_CPUS). The started PEs must be PE0..PEn-1.
+ */
+#define RH850_PE_SELECTED(node)  + (DT_REG_ADDR(node) < CONFIG_MP_MAX_NUM_CPUS)
+
+BUILD_ASSERT((CONFIG_MP_MAX_NUM_CPUS <= 6) &&
+	     ((0 DT_FOREACH_CPU_STATUS_OKAY(RH850_PE_SELECTED)) ==
+	      CONFIG_MP_MAX_NUM_CPUS),
+	     "MPU stack guard needs PE0..PEn-1 enabled, n <= 6");
 #endif /* CONFIG_SMP */
 
 /* Per-PE MIP/MDP fault stack used when the interrupted SP may be in a guard. */

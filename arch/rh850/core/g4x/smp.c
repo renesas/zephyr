@@ -107,8 +107,25 @@ uint8_t rh850_peid_to_cpu[RH850_MAX_NUM_PE];
 /* Count the enabled CPU nodes: expands to (1 + 1 + ...) */
 #define G4X_CPU_ONE(node) 1
 
-BUILD_ASSERT((DT_FOREACH_CPU_STATUS_OKAY_SEP(G4X_CPU_ONE, (+))) == CONFIG_MP_MAX_NUM_CPUS,
-	     "CONFIG_MP_MAX_NUM_CPUS must match the enabled CPU nodes");
+BUILD_ASSERT((DT_FOREACH_CPU_STATUS_OKAY_SEP(G4X_CPU_ONE, (+))) >= CONFIG_MP_MAX_NUM_CPUS,
+	     "CONFIG_MP_MAX_NUM_CPUS exceeds the enabled CPU nodes");
+
+/*
+ * kernel/smp/smp.c reads zephyr,deferred-start by position among all cpu
+ * nodes, while RH850 numbers only the enabled PEs, boot PE (PE0) first.
+ * The RH850 SoC devicetrees list cpu@0..cpu@n in reg order, so both orders
+ * match for logical CPUs 0..N-1 only if cpu@0..cpu@N-1 are all enabled
+ * (N = CONFIG_MP_MAX_NUM_CPUS). With a gap there, no CPU may be deferred.
+ */
+#define G4X_CPU_GAP(node)                                                  \
+	+ ((DT_REG_ADDR(node) < CONFIG_MP_MAX_NUM_CPUS) &&                 \
+	   !DT_NODE_HAS_STATUS_OKAY(node))
+#define G4X_CPU_DEFERRED(node)  + DT_PROP_OR(node, zephyr_deferred_start, 0)
+
+BUILD_ASSERT(((0 DT_FOREACH_CPU(G4X_CPU_GAP)) == 0) ||
+	     ((0 DT_FOREACH_CPU(G4X_CPU_DEFERRED)) == 0),
+	     "zephyr,deferred-start needs cpu@0..cpu@N-1 enabled, "
+	     "N = CONFIG_MP_MAX_NUM_CPUS");
 
 static int g4x_cpu_id(uint32_t peid)
 {
