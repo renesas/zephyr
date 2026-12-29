@@ -23,6 +23,7 @@ config SOC_R8A78000_A720
 	select CPU_CORTEX_A720
 	select CLOCK_CONTROL_ARM_SCMI if CLOCK_CONTROL
 	select ARM_ARCH_TIMER
+	select HAS_RENESAS_RCARSOC_DRV
 
 config RCAR_GEN5_R52_ITCM_NET_HOT_PATH
 	bool "Run the network per-packet path from ITCM"
