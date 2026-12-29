@@ -11,7 +11,6 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/irq.h>
 #include <zephyr/spinlock.h>
-#include <zephyr/sys/util.h>
 #include <zephyr/pm/device.h>
 #include <zephyr/pm/policy.h>
 #include "r_rlin3_uart.h"
@@ -392,7 +391,8 @@ static int uart_rh850_rlin3_irq_update(const struct device *dev)
 
 #endif /* CONFIG_UART_INTERRUPT_DRIVEN */
 
-#define RLIN3_PM_MODE_TIMEOUT_US 1000U
+/* Upper bound for an operation mode change, in polling iterations */
+#define RLIN3_MODE_WAIT_LOOPS 10000U
 
 /* Check whether the device is idle */
 static bool uart_rh850_rlin3_is_idle(const struct device *dev)
@@ -407,12 +407,13 @@ static int uart_rh850_rlin3_set_mode(R_RLN30_Type *reg, uint8_t lcuc)
 {
 	reg->LCUC = lcuc;
 
-	if (!WAIT_FOR(reg->LMST_b.OMM0 == (lcuc & R_RLN30_LCUC_OM0_Msk),
-		      RLIN3_PM_MODE_TIMEOUT_US, arch_nop())) {
-		return -ETIMEDOUT;
+	for (uint32_t i = 0U; i < RLIN3_MODE_WAIT_LOOPS; i++) {
+		if (reg->LMST_b.OMM0 == (lcuc & R_RLN30_LCUC_OM0_Msk)) {
+			return 0;
+		}
 	}
 
-	return 0;
+	return -ETIMEDOUT;
 }
 
 static int uart_rh850_rlin3_suspend(const struct device *dev)
