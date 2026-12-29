@@ -10,7 +10,7 @@
 
 #include <mem.h>
 
-&mfis {
+&mfis_scp {
 	status = "disabled";
 };
 
