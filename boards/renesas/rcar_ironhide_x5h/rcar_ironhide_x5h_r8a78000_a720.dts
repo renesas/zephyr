@@ -30,3 +30,7 @@
 	pinctrl-names = "default";
 	status = "okay";
 };
+
+&mfis_scp {
+	status = "okay";
+};
