@@ -24,7 +24,7 @@ static ALWAYS_INLINE uint32_t rh850_get_core_id(void)
 /* One slot per hardware PE under /cpus; sizeof() = highest PEID + 1. */
 #define Z_RH850_PE_SLOT(node) char UTIL_CAT(pe_, node)[DT_REG_ADDR(node) + 1];
 union z_rh850_pe_slots {
-	DT_FOREACH_CHILD(DT_PATH(cpus), Z_RH850_PE_SLOT)
+	DT_FOREACH_CPU_STATUS_OKAY(Z_RH850_PE_SLOT)
 };
 #define RH850_MAX_NUM_PE sizeof(union z_rh850_pe_slots)
 
