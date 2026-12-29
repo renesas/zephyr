@@ -12,14 +12,19 @@
 #include <zephyr/drivers/mbox.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/barrier.h>
+#include <zephyr/sys/device_mmio.h>
 #include <zephyr/sys/util.h>
 #include "rp_mfis_mbox.h"
+#include "rp_mfis_scp_mbox.h"
 
 LOG_MODULE_REGISTER(mbox_renesas_rcar_mfis, CONFIG_MBOX_LOG_LEVEL);
 
 #define MBOX_RCAR_MFIS_MAX_MSG_SIZE        4
 #define MBOX_RCAR_MFIS_COMMON_MAX_CHANNELS 64
-#define MBOX_RCAR_MFIS_SCP_MAX_CHANNELS    12
+
+/* The HAL uses fixed register addresses, so MMIO mappings must preserve VA = PA. */
+BUILD_ASSERT(!IS_ENABLED(CONFIG_MMU) || IS_ENABLED(CONFIG_KERNEL_DIRECT_MAP),
+	     "The MFIS HAL requires identity-mapped MMIO");
 
 typedef enum mfis_domain {
 	MFIS_COMMON,
@@ -27,6 +32,8 @@ typedef enum mfis_domain {
 } mbox_rcar_mfis_domain_t;
 
 struct mbox_rcar_mfis_config {
+	DEVICE_MMIO_ROM;
+	DEVICE_MMIO_NAMED_ROM(unlock);
 	mbox_rcar_mfis_domain_t domain;
 	uint32_t max_channels;
 	uint64_t channel_mask;
@@ -41,10 +48,15 @@ struct mbox_rcar_mfis_chan_data {
 };
 
 struct mbox_rcar_mfis_data {
+	DEVICE_MMIO_RAM;
+	DEVICE_MMIO_NAMED_RAM(unlock);
 	struct mbox_rcar_mfis_chan_data *channels;
 	struct mfis_channel *common_channels;
 	struct k_spinlock data_lock;
 };
+
+#define DEV_CFG(dev) ((const struct mbox_rcar_mfis_config *)(dev)->config)
+#define DEV_DATA(dev) ((struct mbox_rcar_mfis_data *)(dev)->data)
 
 static const char *mbox_rcar_mfis_domain_name(mbox_rcar_mfis_domain_t domain)
 {
@@ -171,7 +183,7 @@ static int mbox_rcar_mfis_send(const struct device *dev, mbox_channel_id_t chann
 
 	if (msg != NULL) {
 		if (msg->size > MBOX_RCAR_MFIS_MAX_MSG_SIZE) {
-			LOG_ERR("Message size %d is not valid. Maximum size is %d", msg->size,
+			LOG_ERR("Message size %zu is not valid. Maximum size is %d", msg->size,
 				MBOX_RCAR_MFIS_MAX_MSG_SIZE);
 			return -EMSGSIZE;
 		}
@@ -340,7 +352,10 @@ static int mbox_rcar_mfis_init(const struct device *dev)
 {
 	const struct mbox_rcar_mfis_config *config = dev->config;
 
+	DEVICE_MMIO_MAP(dev, K_MEM_CACHE_NONE);
+
 	if (config->domain == MFIS_COMMON) {
+		DEVICE_MMIO_NAMED_MAP(dev, unlock, K_MEM_CACHE_NONE);
 		rp_mfis_common_unlock_write();
 	}
 
@@ -402,7 +417,7 @@ static int mbox_rcar_mfis_init(const struct device *dev)
 	DT_INST_FOREACH_CHILD_STATUS_OKAY(inst, MBOX_RCAR_MFIS_COMMON_CHANNEL_ASSERT)
 
 #define MBOX_RCAR_MFIS_SCP_ASSERTS(inst)                                                           \
-	BUILD_ASSERT(DT_INST_NUM_IRQS(inst) <= MBOX_RCAR_MFIS_SCP_MAX_CHANNELS,                    \
+	BUILD_ASSERT(DT_INST_NUM_IRQS(inst) <= MFIS_SCP_MAX_CHANNELS,                              \
 		     "MFIS SCP interrupt count exceeds maximum channel count");
 
 #define MBOX_RCAR_MFIS_ISR_NAME(node_id) CONCAT(mbox_rcar_mfis_isr_common_, node_id)
@@ -458,6 +473,8 @@ static int mbox_rcar_mfis_init(const struct device *dev)
 	static const unsigned int mfis_common_irqs_##inst[MBOX_RCAR_MFIS_COMMON_MAX_CHANNELS] = {  \
 		DT_INST_FOREACH_CHILD_STATUS_OKAY(inst, MBOX_RCAR_MFIS_COMMON_IRQ_INIT)};          \
 	static const struct mbox_rcar_mfis_config mbox_rcar_mfis_common_##inst##_config = {        \
+		DEVICE_MMIO_ROM_INIT(DT_DRV_INST(inst)),                                           \
+		DEVICE_MMIO_NAMED_ROM_INIT_BY_NAME(unlock, DT_DRV_INST(inst)),                     \
 		.max_channels = MBOX_RCAR_MFIS_COMMON_MAX_CHANNELS,                                \
 		.domain = MFIS_COMMON,                                                             \
 		.channel_mask = MBOX_RCAR_MFIS_COMMON_CHANNEL_MASK(inst),                          \
@@ -484,11 +501,12 @@ DT_INST_FOREACH_STATUS_OKAY(MBOX_RCAR_MFIS_COMMON_INIT)
 	LISTIFY(DT_INST_NUM_IRQS(inst), MBOX_RCAR_MFIS_SCP_ISR_DEFINE, (), inst)                   \
 	MBOX_RCAR_MFIS_SCP_IRQ_CONFIGURE(inst)                                                     \
 	static struct mbox_rcar_mfis_chan_data                                                     \
-		mfis_common_channels_data_scp_##inst[MBOX_RCAR_MFIS_SCP_MAX_CHANNELS];             \
-	static const unsigned int mfis_scp_irqs_##inst[MBOX_RCAR_MFIS_SCP_MAX_CHANNELS] = {        \
+		mfis_common_channels_data_scp_##inst[MFIS_SCP_MAX_CHANNELS];                       \
+	static const unsigned int mfis_scp_irqs_##inst[MFIS_SCP_MAX_CHANNELS] = {                  \
 		LISTIFY(DT_INST_NUM_IRQS(inst), MBOX_RCAR_MFIS_SCP_IRQ_INIT, (), inst)};           \
 	static const struct mbox_rcar_mfis_config mbox_rcar_mfis_scp_##inst##_config = {           \
-		.max_channels = MBOX_RCAR_MFIS_SCP_MAX_CHANNELS,                                   \
+		DEVICE_MMIO_ROM_INIT(DT_DRV_INST(inst)),                                           \
+		.max_channels = MFIS_SCP_MAX_CHANNELS,                                             \
 		.domain = MFIS_SCP,                                                                \
 		.channel_mask = MBOX_RCAR_MFIS_SCP_CHANNEL_MASK(inst),                             \
 		.irqs = mfis_scp_irqs_##inst,                                                      \

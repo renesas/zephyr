@@ -15,6 +15,14 @@ compatible: "renesas,rcar-mfis-common-mbox"
 include: renesas,rcar-mfis-mbox-base.yaml
 
 properties:
+  reg:
+    description: Mailbox channel register window and write-protection unlock register.
+
+  reg-names:
+    description: |
+      Must contain "channels" and "unlock", identifying the mailbox channel
+      register window and the write-protection unlock register, respectively.
+
   interrupts:
     required: true
     description: |
