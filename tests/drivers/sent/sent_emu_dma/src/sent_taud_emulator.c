@@ -73,10 +73,10 @@ BUILD_ASSERT(EMU_SLAVE_CH == 1U,
 
 #define EMU_CH_MASK (BIT(EMU_MASTER_CH) | BIT(EMU_SLAVE_CH))
 
-/* The new binding routes every child pin through the primary node. */
-PINCTRL_DT_DEFINE(EMU_MASTER_NODE);
-static const struct pinctrl_dev_config *const emulator_pinctrl =
-	PINCTRL_DT_DEV_CONFIG_GET(EMU_MASTER_NODE);
+/* The output pin belongs to the emulator (output) channel node. */
+PINCTRL_DT_DEFINE(SENT_TAUD_EMULATOR_NODE);
+static const struct pinctrl_dev_config *emulator_pinctrl =
+	PINCTRL_DT_DEV_CONFIG_GET(SENT_TAUD_EMULATOR_NODE);
 
 /*
  * The current TAUD configuration produces a 10 MHz counter clock.

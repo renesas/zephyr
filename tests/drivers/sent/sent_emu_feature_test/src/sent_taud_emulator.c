@@ -147,14 +147,25 @@ BUILD_ASSERT(
 	(BIT(EMU_MASTER_CH) | BIT(EMU_SLAVE_CH) | EMU_SECONDARY_CH_MASK)
 
 /*
- * The standard binding routes all synchronized output pins through the
- * primary TAUD node.
+ * Each output pin belongs to its own slave (output) channel node.
  */
-PINCTRL_DT_DEFINE(EMU_MASTER_NODE);
+PINCTRL_DT_DEFINE(SENT_TAUD_EMULATOR_NODE);
 
 static const struct pinctrl_dev_config *const emulator_pinctrl =
 	PINCTRL_DT_DEV_CONFIG_GET(
-		EMU_MASTER_NODE);
+		SENT_TAUD_EMULATOR_NODE);
+
+#if EMU_HAS_SECONDARY_SLAVE
+#if !DT_PINCTRL_HAS_NAME(SENT_TAUD_EMULATOR_SECONDARY_NODE, default)
+#error "sent-taud-emulator-secondary node has no default pinctrl state"
+#endif
+
+PINCTRL_DT_DEFINE(SENT_TAUD_EMULATOR_SECONDARY_NODE);
+
+static const struct pinctrl_dev_config *const emulator_secondary_pinctrl =
+	PINCTRL_DT_DEV_CONFIG_GET(
+		SENT_TAUD_EMULATOR_SECONDARY_NODE);
+#endif
 
 /*
  * The current TAUD configuration produces a 10 MHz counter clock.
@@ -327,6 +338,20 @@ int sent_taud_emulator_open(void)
 
 		return ret;
 	}
+
+#if EMU_HAS_SECONDARY_SLAVE
+	ret = pinctrl_apply_state(
+		emulator_secondary_pinctrl,
+		PINCTRL_STATE_DEFAULT);
+
+	if (ret < 0) {
+		LOG_ERR(
+			"Failed to apply secondary TAUD output pinctrl: %d",
+			ret);
+
+		return ret;
+	}
+#endif
 
 	/*
 	 * Ensure both channels are stopped before reconfiguration.

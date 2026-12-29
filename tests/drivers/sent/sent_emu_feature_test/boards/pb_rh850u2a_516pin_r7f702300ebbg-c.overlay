@@ -12,8 +12,6 @@
 };
 
 &pwm0_ch0 {
-	pinctrl-0 = <&pwm_default>;
-	pinctrl-names = "default";
 	status = "okay";
 };
 
