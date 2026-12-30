@@ -32,9 +32,9 @@ description: |
             };
     };
 
-  RH850/U2B TAUD3 interrupts only reach the interrupt controller through an INTSEL
-  node. When CONFIG_PWM_EVENT or a TAUD3 capture channel is used, enable the INTSEL
-  node of each TAUD3 channel whose interrupt is used:
+  On RH850/U2B, TAUD3 interrupts only reach the interrupt controller
+  through an INTSEL node. When CONFIG_PWM_EVENT or a TAUD3 capture channel is used,
+  enable the INTSEL node of each TAUD3 channel whose interrupt is used:
     &taud30i_sel {
             status = "okay";
     };
