@@ -11,6 +11,10 @@ config DMA_RENESAS_RCAR
 
 if DMA_RENESAS_RCAR
 
+config DMA_RENESAS_RCAR_HAS_IOMMU
+	def_bool $(dt_compat_any_has_prop,$(DT_COMPAT_RENESAS_RCAR_DMA),iommus)
+	depends on ARM_SMMU_V3
+
 config DMA_RENESAS_RCAR_NUM_DESCRIPTOR
 	int "Maximum number of descriptor"
 	default 128

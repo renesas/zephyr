@@ -659,9 +659,50 @@ static int dma_renesas_rcar_init(const struct device *dev)
 		.mod_clk = {.subsys = NULL}                                                        \
 	))
 
+#define DMA_RCAR_IOMMU_PROVIDER(node, prop, idx) DT_PHANDLE_BY_IDX(node, prop, idx)
+
+#define DMA_RCAR_IOMMU_PROVIDER_ENABLED(node, prop, idx)                                       \
+	UTIL_AND(DT_NODE_HAS_STATUS_OKAY(DMA_RCAR_IOMMU_PROVIDER(node, prop, idx)),             \
+		 DT_NODE_HAS_COMPAT(DMA_RCAR_IOMMU_PROVIDER(node, prop, idx), arm_smmu_v3))
+
+#define DMA_RCAR_IOMMU_PROVIDER_PRESENT(node, prop, idx)                                       \
+	IF_ENABLED(DMA_RCAR_IOMMU_PROVIDER_ENABLED(node, prop, idx), (1))
+
+#define DMA_RCAR_HAS_IOMMU(index)                                                               \
+	COND_CODE_1(UTIL_AND(IS_ENABLED(CONFIG_ARM_SMMU_V3),                                    \
+			     DT_INST_NODE_HAS_PROP(index, iommus)),                                \
+		    (UTIL_NOT(IS_EMPTY(DT_INST_FOREACH_PROP_ELEM(                               \
+			    index, iommus, DMA_RCAR_IOMMU_PROVIDER_PRESENT)))),                    \
+		    (0))
+
+#define DMA_RCAR_IOMMU_READY(node, prop, idx)                                                     \
+	IF_ENABLED(DMA_RCAR_IOMMU_PROVIDER_ENABLED(node, prop, idx),                             \
+		   (device_is_ready(DEVICE_DT_GET(DMA_RCAR_IOMMU_PROVIDER(node, prop, idx))) &&))
+
+#define DMA_RCAR_DEFINE_IOMMU_INIT(index)                                                         \
+	IF_ENABLED(DMA_RCAR_HAS_IOMMU(index),                                                   \
+		(static int dma_renesas_rcar_iommu_init_##index(const struct device *dev)        \
+		{                                                                               \
+			bool ready = DT_INST_FOREACH_PROP_ELEM(index, iommus,                    \
+						       DMA_RCAR_IOMMU_READY) true;               \
+			return ready ? dma_renesas_rcar_init(dev) : -ENODEV;                      \
+		}))
+
+#define DMA_RCAR_INIT_FN(index)                                                                  \
+	COND_CODE_1(DMA_RCAR_HAS_IOMMU(index),                                                  \
+		    (dma_renesas_rcar_iommu_init_##index), (dma_renesas_rcar_init))
+
+#define DMA_RCAR_INIT_LEVEL(index)                                                                \
+	COND_CODE_1(DMA_RCAR_HAS_IOMMU(index), (POST_KERNEL), (PRE_KERNEL_1))
+
+#define DMA_RCAR_INIT_PRIORITY(index)                                                             \
+	COND_CODE_1(DMA_RCAR_HAS_IOMMU(index),                                                    \
+		    (UTIL_INC(CONFIG_IOMMU_INIT_PRIORITY)), (CONFIG_DMA_INIT_PRIORITY))
+
 #define DMA_RENESAS_RCAR_INIT(index)                                                               \
                                                                                                    \
 	DMA_RENESAS_RCAR_ISR_DEFINE(index)                                                         \
+	DMA_RCAR_DEFINE_IOMMU_INIT(index)                                                         \
                                                                                                    \
 	static void dma_renesas_rcar_irq_config_##index(void){DMA_RCAR_IRQ_CONFIG(index)}          \
                                                                                                    \
@@ -694,8 +735,9 @@ static int dma_renesas_rcar_init(const struct device *dev)
 		.channel_data = dma_rcar_channel_data##index,                                      \
 	};                                                                                         \
                                                                                                    \
-	DEVICE_DT_INST_DEFINE(index, dma_renesas_rcar_init, PM_DEVICE_DT_INST_GET(index),          \
-			      &dma_rcar_data##index, &dma_rcar_config##index, PRE_KERNEL_1,        \
-			      CONFIG_DMA_INIT_PRIORITY, &dma_renesas_rcar_driver_api);
+	DEVICE_DT_INST_DEFINE(index, DMA_RCAR_INIT_FN(index), PM_DEVICE_DT_INST_GET(index),       \
+			      &dma_rcar_data##index, &dma_rcar_config##index,                      \
+			      DMA_RCAR_INIT_LEVEL(index), DMA_RCAR_INIT_PRIORITY(index),           \
+			      &dma_renesas_rcar_driver_api);
 
 DT_INST_FOREACH_STATUS_OKAY(DMA_RENESAS_RCAR_INIT)

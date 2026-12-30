@@ -13,9 +13,12 @@ if IOMMU
 config IOMMU_INIT_PRIORITY
 	int "IOMMU POST_KERNEL initialization priority"
 	default 40
+	range 0 998 if DMA_RENESAS_RCAR_HAS_IOMMU
 	range 0 999
 	help
 	  Must precede consumer DMA initialization at the same init level.
+	  R-Car DMA controllers with an IOMMU use the next priority, so the
+	  maximum IOMMU priority is 998 when any such controller is enabled.
 	  Consumers at PRE_KERNEL run earlier regardless of numeric priority and
 	  must remain held until protection is online. Review the full boot flow.
 
