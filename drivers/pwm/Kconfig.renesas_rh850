@@ -18,10 +18,11 @@ config RH850_TAUD_MAX_UNITS
 	default 4 if SOC_SERIES_RH850U2B
 	default 3 if SOC_SERIES_RH850U2C
 	default 1
+	range 1 3 if SOC_SERIES_RH850U2A || SOC_SERIES_RH850U2C
 	range 1 4
 	help
 	  Maximum number of TAUD units that can be used for PWM.
-	  RH850/U2A: Supports up to TAUD0-TAUD2 (3 units)
-	  RH850/U2B: Supports up to TAUD0-TAUD3 (4 units)
-	  RH850/U2C: Supports up to TAUD0-TAUD2 (3 units)
+	  RH850/U2A devices: up to TAUD0-TAUD2 (3 units)
+	  RH850/U2B devices: up to TAUD0-TAUD3 (4 units)
+	  RH850/U2C devices: up to TAUD0-TAUD2 (3 units)
 	  Set to minimum needed for your application.
