@@ -11,3 +11,10 @@ config DEFAULT_PWM_PORT
 	default 0
 	help
 	  PWM port matching the channel associated with PWM pin.
+
+config SECOND_PWM_PORT
+	int "Second PWM port/channel"
+	default 2
+	help
+	  Second PWM port used by the multiple channel test. It must be enabled on the
+	  same PWM device as DEFAULT_PWM_PORT and be a different channel.

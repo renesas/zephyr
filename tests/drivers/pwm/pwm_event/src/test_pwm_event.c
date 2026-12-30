@@ -19,8 +19,11 @@
 
 #define PWM_NODE DT_ALIAS(pwm_event)
 
-/* Synchronized channel of the primary channel selected by the pwm-event alias */
-#define PWM_SYNC_CHANNEL CONFIG_DEFAULT_PWM_PORT
+/* Synchronized channels of the primary channel selected by the pwm-event alias */
+#define PWM_SYNC_CHANNEL  CONFIG_DEFAULT_PWM_PORT
+#define PWM_SYNC_CHANNEL2 CONFIG_SECOND_PWM_PORT
+
+BUILD_ASSERT(PWM_SYNC_CHANNEL != PWM_SYNC_CHANNEL2, "The two PWM channels must be different");
 
 const struct device *get_pwm_device(void)
 {
@@ -56,7 +59,7 @@ static void test_event_callback_ch1(const struct device *dev,
 				    struct pwm_event_callback *callback, uint32_t channel,
 				    pwm_events_t events)
 {
-	if (channel == 1) {
+	if (channel == PWM_SYNC_CHANNEL) {
 		ch1_actual_count++;
 	}
 }
@@ -65,7 +68,7 @@ static void test_event_callback_ch2(const struct device *dev,
 				    struct pwm_event_callback *callback, uint32_t channel,
 				    pwm_events_t events)
 {
-	if (channel == 2) {
+	if (channel == PWM_SYNC_CHANNEL2) {
 		ch2_actual_count++;
 	}
 }
@@ -257,13 +260,13 @@ ZTEST(pwm_event_suite, test_pwm_event_multiple_slaves)
 
 	*cb1 = (struct pwm_event_callback){
 		.handler = test_event_callback_ch1,
-		.channel = 1,
+		.channel = PWM_SYNC_CHANNEL,
 		.event_mask = PWM_EVENT_TYPE_PERIOD,
 	};
 
 	*cb2 = (struct pwm_event_callback){
 		.handler = test_event_callback_ch2,
-		.channel = 2,
+		.channel = PWM_SYNC_CHANNEL2,
 		.event_mask = PWM_EVENT_TYPE_PERIOD,
 	};
 
@@ -277,22 +280,22 @@ ZTEST(pwm_event_suite, test_pwm_event_multiple_slaves)
 	ch1_actual_count = 0;
 	ch2_actual_count = 0;
 
-	/* Set PWM on synchronized channel 1 */
-	zassert_ok(pwm_set_cycles(pwm_dev, 1, 1000, 500, 0),
-		   "Failed to set PWM on synchronized channel 1");
+	/* Set PWM on the first synchronized channel */
+	zassert_ok(pwm_set_cycles(pwm_dev, PWM_SYNC_CHANNEL, 1000, 500, 0),
+		   "Failed to set PWM on synchronized channel %u", PWM_SYNC_CHANNEL);
 
-	/* Set PWM on synchronized channel 2 - must succeed for multi-channel test */
-	zassert_ok(pwm_set_cycles(pwm_dev, 2, 1000, 500, 0),
-		   "Failed to set PWM on synchronized channel 2");
+	/* Set PWM on the second synchronized channel - must succeed for multi-channel test */
+	zassert_ok(pwm_set_cycles(pwm_dev, PWM_SYNC_CHANNEL2, 1000, 500, 0),
+		   "Failed to set PWM on synchronized channel %u", PWM_SYNC_CHANNEL2);
 
 	/* Wait for multiple periods */
 	k_sleep(K_MSEC(10));
 
 	/* Both channels should have fired callbacks to verify multi-channel support */
-	zassert_true(ch1_actual_count >= 1, "Channel 1 callback did not fire (ch1=%u)",
-		     ch1_actual_count);
-	zassert_true(ch2_actual_count >= 1, "Channel 2 callback did not fire (ch2=%u)",
-		     ch2_actual_count);
+	zassert_true(ch1_actual_count >= 1, "Channel %u callback did not fire (count=%u)",
+		     PWM_SYNC_CHANNEL, ch1_actual_count);
+	zassert_true(ch2_actual_count >= 1, "Channel %u callback did not fire (count=%u)",
+		     PWM_SYNC_CHANNEL2, ch2_actual_count);
 
 	/* Deregister callbacks first to prevent new callbacks */
 	pwm_remove_event_callback(pwm_dev, cb1);
@@ -309,8 +312,10 @@ ZTEST(pwm_event_suite, test_pwm_event_multiple_slaves)
 	k_sleep(K_MSEC(10));
 
 	/* Verify callbacks don't fire after deregistration */
-	zassert_equal(ch1_actual_count, 0, "ch1 callback fired after deregister");
-	zassert_equal(ch2_actual_count, 0, "ch2 callback fired after deregister");
+	zassert_equal(ch1_actual_count, 0, "Channel %u callback fired after deregister",
+		      PWM_SYNC_CHANNEL);
+	zassert_equal(ch2_actual_count, 0, "Channel %u callback fired after deregister",
+		      PWM_SYNC_CHANNEL2);
 }
 
 /* ============================================================ */
