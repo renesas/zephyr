@@ -16,5 +16,6 @@ System information, synchronization, DMA, and diagnostics.
    crc.rst
    peci.rst
    dma.rst
+   iommu.rst
    mux.rst
    error_controller.rst
