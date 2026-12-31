@@ -239,15 +239,19 @@ reset_flags:
 	data->int_data.rxi_flag = false;
 	data->int_data.txi_flag = false;
 	data->int_data.eri_flag = false;
-	data->int_data.irq_rx_enable = false;
-	pm_device_busy_clear(dev);
-	data->int_data.irq_tx_enable = false;
 
 	/* The TXI interrupt also clears tx_busy and puts the policy lock */
 	if (data->int_data.tx_busy) {
 		data->int_data.tx_busy = false;
 		pm_policy_state_lock_put(PM_STATE_SUSPEND_TO_IDLE, PM_ALL_SUBSTATES);
 	}
+
+#ifdef CONFIG_UART_INTERRUPT_DRIVEN
+	/* A byte aborted by close() raises no TXI: trigger it to resume transmission */
+	if (data->int_data.irq_tx_enable && !data->suspended) {
+		WRITE_BIT(*(data->txi_trigger_reg), 12, 1);
+	}
+#endif /* CONFIG_UART_INTERRUPT_DRIVEN */
 
 unlock:
 	k_spin_unlock(&data->lock, key);
@@ -528,6 +532,14 @@ static int uart_rh850_rlin3_resume(const struct device *dev)
 
 	data->cfg_pending = false;
 	data->suspended = false;
+
+#ifdef CONFIG_UART_INTERRUPT_DRIVEN
+	/* configure() did not trigger TXI while suspended: resume transmission here */
+	if (data->int_data.irq_tx_enable) {
+		WRITE_BIT(*(data->txi_trigger_reg), 12, 1);
+	}
+#endif /* CONFIG_UART_INTERRUPT_DRIVEN */
+
 	goto unlock;
 
 restore_mode:
