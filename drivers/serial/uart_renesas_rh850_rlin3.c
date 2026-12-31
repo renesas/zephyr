@@ -53,6 +53,10 @@ struct uart_rh850_rlin3_data {
 	uint8_t pm_luoer;
 	/* LEST errors not yet read by err_check() when LIN reset mode cleared them */
 	uint8_t pm_lest;
+	/* Set by configure() while suspended, applied by the next resume */
+	bool cfg_pending;
+	/* Clock gate closed by suspend, changed only with lock held */
+	bool suspended;
 };
 
 static void eri_status_clear(struct uart_rh850_rlin3_data *data);
@@ -187,33 +191,51 @@ static int uart_rh850_rlin3_configure(const struct device *dev, const struct uar
 	struct uart_rh850_rlin3_data *data = dev->data;
 	uart_cfg_t *fsp_cfg = data->fsp_cfg;
 	const rlin3_uart_extended_cfg_t *fsp_config_extend = fsp_cfg->p_extend;
+	struct uart_config old_config;
 	k_spinlock_key_t key;
 	int err = 0;
 
+	/* Keep suspend and resume out until the configuration is applied or pending */
+	key = k_spin_lock(&data->lock);
+
+	old_config = data->uart_config;
 	memcpy(&data->uart_config, cfg, sizeof(struct uart_config));
 
 	err = uart_rh850_rlin3_apply_config(dev);
 
 	if (err != 0) {
-		return err;
+		/* Restore the last accepted configuration, partly overwritten above */
+		data->uart_config = old_config;
+		(void)uart_rh850_rlin3_apply_config(dev);
+		goto unlock;
+	}
+
+	/* The gate is closed while suspended: leave the registers to resume */
+	if (data->suspended) {
+		data->cfg_pending = true;
+		goto reset_flags;
 	}
 
 	if (FSP_SUCCESS != config->fsp_api->close(data->fsp_ctrl)) {
-		return -EIO;
+		err = -EIO;
+		goto unlock;
 	}
 
 	if (FSP_SUCCESS != config->fsp_api->open(data->fsp_ctrl, data->fsp_cfg)) {
-		return -EIO;
+		err = -EIO;
+		goto unlock;
 	}
 
 	if (FSP_SUCCESS != config->fsp_api->baudSet(data->fsp_ctrl,
 				fsp_config_extend->p_baud_setting)) {
-		return -EIO;
+		err = -EIO;
+		goto unlock;
 	}
 
 	/* Clear UART error status register */
 	eri_status_clear(data);
 
+reset_flags:
 	data->int_data.rxi_flag = false;
 	data->int_data.txi_flag = false;
 	data->int_data.eri_flag = false;
@@ -221,12 +243,13 @@ static int uart_rh850_rlin3_configure(const struct device *dev, const struct uar
 	pm_device_busy_clear(dev);
 	data->int_data.irq_tx_enable = false;
 
-	/* Avoid a race with the TXI interrupt, which clears tx_busy and puts the lock */
-	key = k_spin_lock(&data->lock);
+	/* The TXI interrupt also clears tx_busy and puts the policy lock */
 	if (data->int_data.tx_busy) {
 		data->int_data.tx_busy = false;
 		pm_policy_state_lock_put(PM_STATE_SUSPEND_TO_IDLE, PM_ALL_SUBSTATES);
 	}
+
+unlock:
 	k_spin_unlock(&data->lock, key);
 
 	return err;
@@ -448,6 +471,7 @@ static int uart_rh850_rlin3_suspend(const struct device *dev)
 	/* Close the clock gate of this RLIN3 channel */
 	ret = clock_control_off(config->clock_dev, config->clock_subsys);
 	if (ret == 0) {
+		data->suspended = true;
 		goto unlock;
 	}
 
@@ -465,26 +489,66 @@ static int uart_rh850_rlin3_resume(const struct device *dev)
 {
 	const struct uart_rh850_rlin3_config *config = dev->config;
 	struct uart_rh850_rlin3_data *data = dev->data;
+	const rlin3_uart_extended_cfg_t *fsp_config_extend = data->fsp_cfg->p_extend;
 	R_RLN30_Type *reg = data->fsp_ctrl->p_reg;
+	k_spinlock_key_t key;
 	int ret;
+
+	/* Keep configure() out until the registers are accessible again */
+	key = k_spin_lock(&data->lock);
 
 	ret = clock_control_on(config->clock_dev, config->clock_subsys);
 	if (ret != 0) {
-		return ret;
+		goto unlock;
 	}
 
+	if (!data->cfg_pending) {
+		goto restore_mode;
+	}
+
+	/* Apply the configuration set while suspended: open() also enters UART mode */
+	if (FSP_SUCCESS != config->fsp_api->close(data->fsp_ctrl)) {
+		ret = -EIO;
+		goto stay_suspended;
+	}
+
+	if (FSP_SUCCESS != config->fsp_api->open(data->fsp_ctrl, data->fsp_cfg)) {
+		ret = -EIO;
+		goto stay_suspended;
+	}
+
+	if (FSP_SUCCESS != config->fsp_api->baudSet(data->fsp_ctrl,
+				fsp_config_extend->p_baud_setting)) {
+		ret = -EIO;
+		goto stay_suspended;
+	}
+
+	/* Clear UART error status register */
+	eri_status_clear(data);
+
+	data->cfg_pending = false;
+	data->suspended = false;
+	goto unlock;
+
+restore_mode:
 	/* Leave LIN reset mode and re-enable transmission and reception */
 	ret = uart_rh850_rlin3_set_mode(reg, data->pm_lcuc);
 	if (ret != 0) {
-		/* Stay suspended as the PM core expects: back to reset mode, gate closed */
-		(void)uart_rh850_rlin3_set_mode(reg, 0U);
-		(void)clock_control_off(config->clock_dev, config->clock_subsys);
-		return ret;
+		goto stay_suspended;
 	}
 
 	reg->LUOER = data->pm_luoer;
+	data->suspended = false;
+	goto unlock;
 
-	return 0;
+stay_suspended:
+	/* Stay suspended as the PM core expects: back to reset mode, gate closed */
+	(void)uart_rh850_rlin3_set_mode(reg, 0U);
+	(void)clock_control_off(config->clock_dev, config->clock_subsys);
+unlock:
+	k_spin_unlock(&data->lock, key);
+
+	return ret;
 }
 
 /* Configure the channel from reset and leave it suspended with the gate closed */
