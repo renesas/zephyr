@@ -11,11 +11,11 @@
 #include <zephyr/drivers/clock_control.h>
 #include <zephyr/logging/log.h>
 #include <r_ostm.h>
+#include <rp_bsp_ecm.h>
 
 LOG_MODULE_REGISTER(rh850_ostm_counter, CONFIG_COUNTER_LOG_LEVEL);
 
 #define RH850_OSTM_TOP_VALUE UINT32_MAX
-#define counter_rh850_ostm_clear_pending(irq)              R_BSP_IrqStatusClear(irq)
 #define counter_rh850_ostm_set_pending(irq_reg)            WRITE_BIT(*(irq_reg), 12, 1)
 #define counter_rh850_ostm_is_pending                      R_FSP_CurrentIrqGet()
 
@@ -27,6 +27,8 @@ struct counter_rh850_ostm_config {
 	const timer_api_t *fsp_api;
 	const struct device *clock_dev;
 	clock_control_subsys_t clock_subsys;
+	/* ECM error source of the OSTM interrupt, 0 if it is not routed to the ECM */
+	uint32_t ecm_source;
 };
 
 struct counter_rh850_ostm_data {
@@ -46,6 +48,29 @@ struct counter_rh850_ostm_data {
 
 	volatile uint16_t *const ovf_trigger_reg;
 };
+
+/*
+ * The interrupt request of every OSTM unit except OSTM0 is also an ECM error source. The ECM
+ * latches it in an error status flag even if the interrupt is masked in the INTC, and the flag
+ * survives an external reset. A flash programmer cannot connect to the device while the flag is
+ * set, so clear it whenever the interrupt request is handled or discarded.
+ */
+static void counter_rh850_ostm_clear_ecm_status(const struct device *dev)
+{
+	const struct counter_rh850_ostm_config *cfg = dev->config;
+
+	if (cfg->ecm_source != 0U) {
+		(void)RP_BSP_EcmErrorStatusClear((ecm_error_source_t)cfg->ecm_source);
+	}
+}
+
+static void counter_rh850_ostm_clear_pending(const struct device *dev)
+{
+	struct counter_rh850_ostm_data *data = dev->data;
+
+	R_BSP_IrqStatusClear(data->fsp_cfg->cycle_end_irq);
+	counter_rh850_ostm_clear_ecm_status(dev);
+}
 
 static int counter_rh850_ostm_get_value(const struct device *dev, uint32_t *ticks)
 {
@@ -165,7 +190,7 @@ static int counter_rh850_ostm_start(const struct device *dev)
 		return -EIO;
 	}
 
-	counter_rh850_ostm_clear_pending(data->fsp_cfg->cycle_end_irq);
+	counter_rh850_ostm_clear_pending(dev);
 	data->is_started = true;
 	if (data->top_cb) {
 		irq_enable(data->fsp_cfg->cycle_end_irq);
@@ -199,7 +224,7 @@ static int counter_rh850_ostm_stop(const struct device *dev)
 
 	/* Disable irq */
 	irq_disable(data->fsp_cfg->cycle_end_irq);
-	counter_rh850_ostm_clear_pending(data->fsp_cfg->cycle_end_irq);
+	counter_rh850_ostm_clear_pending(dev);
 
 	data->top_cb = NULL;
 	data->alarm_cb = NULL;
@@ -350,7 +375,7 @@ static int counter_rh850_ostm_set_alarm(const struct device *dev, uint8_t chan,
 			irq_enable(data->fsp_cfg->cycle_end_irq);
 			counter_rh850_ostm_set_pending(data->ovf_trigger_reg);
 		} else {
-			counter_rh850_ostm_clear_pending(data->fsp_cfg->cycle_end_irq);
+			counter_rh850_ostm_clear_pending(dev);
 			irq_enable(data->fsp_cfg->cycle_end_irq);
 		}
 	}
@@ -362,6 +387,7 @@ static int counter_rh850_ostm_set_alarm(const struct device *dev, uint8_t chan,
 
 static int counter_rh850_ostm_cancel_alarm(const struct device *dev, uint8_t chan)
 {
+	const struct counter_rh850_ostm_config *cfg = dev->config;
 	struct counter_rh850_ostm_data *data = dev->data;
 	k_spinlock_key_t key;
 
@@ -379,8 +405,15 @@ static int counter_rh850_ostm_cancel_alarm(const struct device *dev, uint8_t cha
 		return 0;
 	}
 
-	irq_disable(data->fsp_cfg->cycle_end_irq);
-	counter_rh850_ostm_clear_pending(data->fsp_cfg->cycle_end_irq);
+	/*
+	 * The counter keeps running and still matches the old compare value. If the interrupt is
+	 * routed to the ECM, leave it enabled so that the ISR clears the ECM status, it does
+	 * nothing else without a callback.
+	 */
+	if (cfg->ecm_source == 0U) {
+		irq_disable(data->fsp_cfg->cycle_end_irq);
+	}
+	counter_rh850_ostm_clear_pending(dev);
 	data->alarm_cb = NULL;
 	data->user_data = NULL;
 
@@ -417,7 +450,7 @@ static int counter_rh850_ostm_set_top_value(const struct device *dev,
 	if (top_cfg->ticks == RH850_OSTM_TOP_VALUE) {
 		/* Restore free running mode */
 		irq_disable(data->fsp_cfg->cycle_end_irq);
-		counter_rh850_ostm_clear_pending(data->fsp_cfg->cycle_end_irq);
+		counter_rh850_ostm_clear_pending(dev);
 		data->top_cb = NULL;
 		data->user_data = NULL;
 		data->top_val = RH850_OSTM_TOP_VALUE;
@@ -429,7 +462,7 @@ static int counter_rh850_ostm_set_top_value(const struct device *dev,
 				k_spin_unlock(&data->lock, key);
 				return -EIO;
 			}
-			counter_rh850_ostm_clear_pending(data->fsp_cfg->cycle_end_irq);
+			counter_rh850_ostm_clear_pending(dev);
 		}
 		goto exit_unlock;
 	}
@@ -462,16 +495,18 @@ static int counter_rh850_ostm_set_top_value(const struct device *dev,
 		}
 
 		if (data->top_cb) {
-			counter_rh850_ostm_clear_pending(data->fsp_cfg->cycle_end_irq);
+			counter_rh850_ostm_clear_pending(dev);
 			irq_enable(data->fsp_cfg->cycle_end_irq);
 		}
 		goto exit_unlock;
 	}
 
 	if (!data->top_cb) {
-		/* New top cfg is without callback - stop IRQs */
-		irq_disable(data->fsp_cfg->cycle_end_irq);
-		counter_rh850_ostm_clear_pending(data->fsp_cfg->cycle_end_irq);
+		/* Without a callback the ISR is only needed to clear the ECM status */
+		if (cfg->ecm_source == 0U) {
+			irq_disable(data->fsp_cfg->cycle_end_irq);
+		}
+		counter_rh850_ostm_clear_pending(dev);
 	}
 	/* Timer already in interval mode - only change top value */
 	data->fsp_cfg->period_counts = data->top_val;
@@ -608,15 +643,21 @@ static DEVICE_API(counter, counter_rh850_ostm_driver_api) = {
 
 void counter_rh850_ostm_ovf_isr(const struct device *dev)
 {
-	struct counter_rh850_ostm_data *data = dev->data;
-
 	ostm_int_isr();
+	/* After ostm_int_isr(): a later request sets the interrupt pending again */
+	counter_rh850_ostm_clear_ecm_status(dev);
 }
 
 
 #define RH850_OSTM(idx) DT_INST_PARENT(idx)
 
 #define RH850_OSTM_GET_IRQ_FLAGS(idx, irq_name) 0
+
+/* OSTM0 is the only unit whose interrupt request is not routed to the ECM */
+#define RH850_OSTM_ECM_SOURCE(idx)                                                         \
+	COND_CODE_0(DT_PROP(RH850_OSTM(idx), channel), (0U),                               \
+		    (CONCAT(ECM_ERROR_SOURCE_OS_TIMER_, DT_PROP(RH850_OSTM(idx), channel), \
+			    _INTERRUPT)))
 
 #define COUNTER_RH850_OSTM_INIT(inst)                                                      \
 	static ostm_instance_ctrl_t g_timer##inst##_ctrl;                                      \
@@ -647,6 +688,7 @@ void counter_rh850_ostm_ovf_isr(const struct device *dev)
 		.clock_dev = DEVICE_DT_GET(DT_CLOCKS_CTLR(RH850_OSTM(inst))),             \
 		.clock_subsys = (clock_control_subsys_t)(uintptr_t)                       \
 				DT_CLOCKS_CELL(RH850_OSTM(inst), clk_id),                 \
+		.ecm_source = RH850_OSTM_ECM_SOURCE(inst),                                \
 	};                                                                            \
 	static struct counter_rh850_ostm_data counter_rh850_ostm_data_##inst = {      \
 		.fsp_cfg = &g_timer##inst##_cfg,         \
