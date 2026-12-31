@@ -584,8 +584,8 @@ static int spi_rh850_configure(const struct device *dev, const struct spi_config
 	}
 
 	/* SPI mode */
-	if (SPI_OP_MODE_GET(spi_cfg->operation) == SPI_OP_MODE_SLAVE) {
-		if (IS_ENABLED(CONFIG_SPI_SLAVE)) {
+	if (SPI_OP_MODE_GET(spi_cfg->operation) == SPI_OP_MODE_PERIPHERAL) {
+		if (IS_ENABLED(CONFIG_SPI_PERIPHERAL)) {
 			data->fsp_config->operating_mode = SPI_MODE_SLAVE;
 			spi_config_extend->mspi_ctl1.mspi_bit_control_register_1.mspi_mode_selection
 						= SPI_MODE_SLAVE;
@@ -603,7 +603,7 @@ static int spi_rh850_configure(const struct device *dev, const struct spi_config
 	/* SPI polarity */
 	if (SPI_MODE_GET(spi_cfg->operation) & SPI_MODE_CPOL) {
 		/* Configure SCK is high during idle time only when SPI is in master mode */
-		if (SPI_OP_MODE_GET(spi_cfg->operation) != SPI_OP_MODE_SLAVE) {
+		if (SPI_OP_MODE_GET(spi_cfg->operation) != SPI_OP_MODE_PERIPHERAL) {
 			data->fsp_config->clk_polarity = SPI_CLK_POLARITY_HIGH;
 			spi_config_extend->p_mspi_config_cfg1
 				->mspi_chip_select_cfg1.mspi_sck_polarity = MSPI_POLARITY_HIGH;
@@ -656,7 +656,7 @@ static int spi_rh850_configure(const struct device *dev, const struct spi_config
 	spi_config_extend->mspi_select = MSPI_SELECTABLE_MODE_TRANSMIT_RECEIVE;
 
 	/* Chip select */
-	uint8_t chip_select = spi_cfg->slave;
+	uint8_t chip_select = spi_cfg->peripheral;
 
 	if (chip_select >= spi_config_extend->mspi_number_of_cs) {
 		LOG_ERR("%s: Chip select not supported", dev->name);
@@ -674,7 +674,7 @@ static int spi_rh850_configure(const struct device *dev, const struct spi_config
 
 	/* Calculate the baud rate from the clock rate reported by the clock driver. */
 	if ((spi_cfg->frequency > 0U) &&
-		(SPI_OP_MODE_GET(spi_cfg->operation) != SPI_OP_MODE_SLAVE)) {
+		(SPI_OP_MODE_GET(spi_cfg->operation) != SPI_OP_MODE_PERIPHERAL)) {
 		uint32_t clock_rate;
 		int ret;
 
@@ -790,12 +790,12 @@ static int transceive(const struct device *dev, const struct spi_config *spi_cfg
 
 end_transceive:
 
-#ifdef CONFIG_SPI_SLAVE
+#ifdef CONFIG_SPI_PERIPHERAL
 	/* If it's in slave mode, update the return value with the receive frames value */
-	if (spi_context_is_slave(spi_ctx) && !ret) {
+	if (spi_context_is_peripheral(spi_ctx) && !ret) {
 		ret = spi_ctx->recv_frames;
 	}
-#endif /* CONFIG_SPI_SLAVE */
+#endif /* CONFIG_SPI_PERIPHERAL */
 
 	spi_context_cs_control(spi_ctx, false);
 
