@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#define LIN_TEST_COMMANDER lin2
+#define LIN_TEST_RESPONDER lin4
+
 &rlin32 {
 	status = "okay";
 };

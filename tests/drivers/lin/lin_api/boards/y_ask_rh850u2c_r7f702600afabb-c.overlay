@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#define LIN_TEST_COMMANDER lin1
+#define LIN_TEST_RESPONDER lin8
+
 &ioport21 {
 	status = "okay";
 
